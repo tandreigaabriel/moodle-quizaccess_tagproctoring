@@ -367,7 +367,6 @@ $string['settings_emailrecipients_desc'] = 'Introduzca las direcciones de correo
 $string['settings_enableevents'] = 'Activar seguimiento de eventos sospechosos';
 $string['settings_enableevents_desc'] = 'Registrar cambios de pestaña, copiar/pegar, DevTools y otros eventos sospechosos.';
 $string['settings_enableroomscan'] = 'Activar el paso de escaneo de la sala';
-$string['settings_enableroomscan_desc'] = 'Si está activado, los estudiantes deben grabar un breve vídeo de escaneo de la sala antes de comenzar el examen.';
 $string['settings_enablescreenshots'] = 'Activar capturas de webcam';
 $string['settings_enablescreenshots_desc'] = 'Capturar capturas periódicas de la webcam durante los intentos de cuestionario.';
 $string['settings_event_dedupe_seconds'] = 'Ventana de repetición del mismo evento (segundos)';
@@ -433,8 +432,6 @@ $string['settings_s3_prefix_desc'] = 'Carpeta dentro del bucket; los objetos se 
 $string['settings_s3_region'] = 'Región';
 $string['settings_s3_region_desc'] = 'Región usada para firmar las solicitudes (p. ej. eu-west-2, eu-central-1). Los servicios compatibles con S3 suelen aceptar la región mostrada en su panel.';
 $string['settings_s3_secret'] = 'Clave de acceso secreta';
-$string['settings_scanduration'] = 'Duración máxima del escaneo de la sala (segundos)';
-$string['settings_scanduration_desc'] = 'Duración máxima de la grabación del escaneo de la sala (45 segundos por defecto). El mínimo aplicado es de 30 segundos.';
 $string['settings_screenshot_quality'] = 'Calidad JPEG de las capturas (1-100)';
 $string['settings_screenshot_quality_desc'] = 'Más bajo = archivos más pequeños. Predeterminado: 55.';
 $string['settings_screenshot_width'] = 'Ancho de la captura de pantalla (píxeles)';

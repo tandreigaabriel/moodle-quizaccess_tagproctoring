@@ -8,7 +8,7 @@
                 <FIELD NAME="quizid" TYPE="int" LENGTH="10" NOTNULL="true"/>
                 <FIELD NAME="enabled" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0"/>
                 <FIELD NAME="enableroomscan" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="1"/>
-                <FIELD NAME="durationsec" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="45"/>
+                <FIELD NAME="durationsec" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" COMMENT="Room scan seconds for this quiz; 0 = use the site setting"/>
                 <FIELD NAME="rescanperattempt" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" COMMENT="1 = require new room scan for every new attempt"/>
             </FIELDS>
             <KEYS>
@@ -37,7 +37,7 @@
                 <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
             </KEYS>
             <INDEXES>
-                <INDEX NAME="quizid_userid" UNIQUE="false" FIELDS="quizid, userid"/>
+                <INDEX NAME="quizid_userid" UNIQUE="true" FIELDS="quizid, userid" COMMENT="One scan row per student and quiz"/>
                 <INDEX NAME="attemptid" UNIQUE="false" FIELDS="attemptid"/>
                 <INDEX NAME="timecreated" UNIQUE="false" FIELDS="timecreated"/>
             </INDEXES>

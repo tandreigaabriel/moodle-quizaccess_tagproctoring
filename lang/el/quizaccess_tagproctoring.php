@@ -367,7 +367,6 @@ $string['settings_emailrecipients_desc'] = 'Εισαγάγετε τις διευ
 $string['settings_enableevents'] = 'Ενεργοποίηση παρακολούθησης ύποπτων συμβάντων';
 $string['settings_enableevents_desc'] = 'Καταγραφή εναλλαγών καρτελών, αντιγραφής/επικόλλησης, DevTools και άλλων ύποπτων συμβάντων.';
 $string['settings_enableroomscan'] = 'Ενεργοποίηση βήματος σάρωσης δωματίου';
-$string['settings_enableroomscan_desc'] = 'Όταν είναι ενεργοποιημένο, οι φοιτητές πρέπει να καταγράψουν ένα σύντομο βίντεο σάρωσης δωματίου πριν ξεκινήσουν την εξέταση.';
 $string['settings_enablescreenshots'] = 'Ενεργοποίηση στιγμιότυπων webcam';
 $string['settings_enablescreenshots_desc'] = 'Λήψη περιοδικών στιγμιότυπων webcam κατά τη διάρκεια απόπειρων κουίζ.';
 $string['settings_event_dedupe_seconds'] = 'Παράθυρο επανάληψης ίδιου συμβάντος (δευτερόλεπτα)';
@@ -433,8 +432,6 @@ $string['settings_s3_prefix_desc'] = 'Φάκελος μέσα στο bucket· τ
 $string['settings_s3_region'] = 'Περιοχή';
 $string['settings_s3_region_desc'] = 'Περιοχή που χρησιμοποιείται για την υπογραφή αιτημάτων (π.χ. eu-west-2, eu-central-1). Οι υπηρεσίες συμβατές με S3 συνήθως δέχονται την περιοχή που εμφανίζεται στον πίνακα ελέγχου τους.';
 $string['settings_s3_secret'] = 'Μυστικό κλειδί πρόσβασης';
-$string['settings_scanduration'] = 'Μέγιστη διάρκεια σάρωσης δωματίου (δευτερόλεπτα)';
-$string['settings_scanduration_desc'] = 'Μέγιστη διάρκεια της εγγραφής σάρωσης δωματίου (προεπιλογή 45 δευτερόλεπτα). Το ελάχιστο που επιβάλλεται είναι 30 δευτερόλεπτα.';
 $string['settings_screenshot_quality'] = 'Ποιότητα JPEG στιγμιότυπων (1-100)';
 $string['settings_screenshot_quality_desc'] = 'Χαμηλότερη = μικρότερα αρχεία. Προεπιλογή: 55.';
 $string['settings_screenshot_width'] = 'Πλάτος λήψης οθόνης (pixel)';

@@ -1,5 +1,12 @@
 # Changes
 
+## 1.0.6
+
+- Apply site room-scan duration (30–180 seconds) and master switch, with optional quiz override.
+- Merge duplicate scan records and enforce one per quiz and student. Existing 45-second quiz values follow the site setting after upgrade.
+- Add an administrator S3 connection test.
+- Add PHPUnit and Behat coverage; remove unused report_list.php.
+
 ## 1.0.5 (2026-11-25)
 
 - Copyright holder: TAG Digital Solutions Ltd (trading as TAG Web Design & Development); author Andrei Toma. No functional change.

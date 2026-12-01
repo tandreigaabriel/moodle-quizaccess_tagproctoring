@@ -231,5 +231,33 @@ function xmldb_quizaccess_tagproctoring_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026111200, 'quizaccess', 'tagproctoring');
     }
 
+    // Room scan duration: the site setting now applies to every quiz; durationsec 0 = use the site setting.
+    // 45 was filled in automatically (hard-coded default), so those quizzes now follow the site setting,
+    // which is also 45 unless an administrator changed it.
+    if ($oldversion < 2026120101) {
+        $table = new xmldb_table('quizaccess_tagproctoring_settings');
+        $field = new xmldb_field('durationsec', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0', 'enableroomscan');
+        $dbman->change_field_default($table, $field);
+        $DB->set_field('quizaccess_tagproctoring_settings', 'durationsec', 0, ['durationsec' => 45]);
+        upgrade_plugin_savepoint(true, 2026120101, 'quizaccess', 'tagproctoring');
+    }
+
+    // One scan row per quiz and student: merge existing duplicates, then make the (quizid, userid) index unique.
+    if ($oldversion < 2026120103) {
+        require_once(__DIR__ . '/upgradelib.php');
+        xmldb_quizaccess_tagproctoring_merge_duplicate_scans();
+
+        $table = new xmldb_table('quizaccess_tagproctoring_scan');
+        $oldindex = new xmldb_index('quizid_userid', XMLDB_INDEX_NOTUNIQUE, ['quizid', 'userid']);
+        if ($dbman->index_exists($table, $oldindex)) {
+            $dbman->drop_index($table, $oldindex);
+        }
+        $newindex = new xmldb_index('quizid_userid', XMLDB_INDEX_UNIQUE, ['quizid', 'userid']);
+        if (!$dbman->index_exists($table, $newindex)) {
+            $dbman->add_index($table, $newindex);
+        }
+        upgrade_plugin_savepoint(true, 2026120103, 'quizaccess', 'tagproctoring');
+    }
+
     return true;
 }

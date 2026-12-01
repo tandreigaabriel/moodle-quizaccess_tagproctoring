@@ -1,0 +1,87 @@
+<?php
+// This file is part of Moodle - https://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
+/**
+ * Upgrade helpers for TAG Proctoring quiz access rule.
+ *
+ * @package    quizaccess_tagproctoring
+ * @copyright  2026 TAG Digital Solutions Ltd <https://tandreig.com>
+ * @author     Andrei Toma
+ * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+
+/**
+ * Merge duplicate scan rows into one per quiz + student (needed before the unique key can be added).
+ *
+ * The newest row (highest id) is kept. Its empty evidence fields (room scan, selfie, ID photo and the
+ * matching detection / face-match data) are filled from the newest older row that has them, a teacher's
+ * "new check" request and the attempt link are kept if any row has them, and the other rows are deleted.
+ * Stored files are not touched: they belong to the student and area, not to a row.
+ *
+ * @return int Number of rows deleted.
+ */
+function xmldb_quizaccess_tagproctoring_merge_duplicate_scans(): int {
+    global $DB;
+    $pairs = $DB->get_records_sql(
+        'SELECT ' . $DB->sql_concat('quizid', "'-'", 'userid') . ' AS pairkey, quizid, userid
+           FROM {quizaccess_tagproctoring_scan}
+       GROUP BY quizid, userid
+         HAVING COUNT(1) > 1'
+    );
+    $deleted = 0;
+    foreach ($pairs as $pair) {
+        $rows = array_values($DB->get_records(
+            'quizaccess_tagproctoring_scan',
+            ['quizid' => $pair->quizid, 'userid' => $pair->userid],
+            'id DESC'
+        ));
+        $keep = array_shift($rows);
+        $update = (object) ['id' => $keep->id];
+        foreach ($rows as $older) {
+            if ((string) $keep->filename === '' && !isset($update->filename) && (string) $older->filename !== '') {
+                $update->filename = $older->filename;
+                $update->scan_objects = $older->scan_objects;
+                $update->scan_suspicious = $older->scan_suspicious;
+            }
+            if (
+                (string) $keep->selfie_filename === '' && !isset($update->selfie_filename)
+                    && (string) $older->selfie_filename !== ''
+            ) {
+                $update->selfie_filename = $older->selfie_filename;
+            }
+            if (
+                (string) $keep->idphoto_filename === '' && !isset($update->idphoto_filename)
+                    && (string) $older->idphoto_filename !== ''
+            ) {
+                $update->idphoto_filename = $older->idphoto_filename;
+                $update->face_match_verified = $older->face_match_verified;
+                $update->face_match_distance = $older->face_match_distance;
+            }
+            if (!empty($older->needs_rescan)) {
+                $update->needs_rescan = 1;
+            }
+            if (empty($keep->attemptid) && !empty($older->attemptid) && !isset($update->attemptid)) {
+                $update->attemptid = $older->attemptid;
+            }
+            $DB->delete_records('quizaccess_tagproctoring_scan', ['id' => $older->id]);
+            $deleted++;
+        }
+        if (count((array) $update) > 1) {
+            $DB->update_record('quizaccess_tagproctoring_scan', $update);
+        }
+    }
+    return $deleted;
+}

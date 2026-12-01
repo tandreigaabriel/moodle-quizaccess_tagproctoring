@@ -367,7 +367,6 @@ $string['settings_emailrecipients_desc'] = 'Введіть електронні 
 $string['settings_enableevents'] = 'Увімкнути відстеження підозрілих подій';
 $string['settings_enableevents_desc'] = 'Реєструвати перемикання вкладок, копіювання/вставку, DevTools та інші підозрілі події.';
 $string['settings_enableroomscan'] = 'Увімкнути крок сканування кімнати';
-$string['settings_enableroomscan_desc'] = 'Якщо ввімкнено, студенти мають записати коротке відео сканування кімнати перед початком іспиту.';
 $string['settings_enablescreenshots'] = 'Увімкнути знімки з веб-камери';
 $string['settings_enablescreenshots_desc'] = 'Робити періодичні знімки з веб-камери під час спроб тесту.';
 $string['settings_event_dedupe_seconds'] = 'Вікно повтору однакової події (секунди)';
@@ -433,8 +432,6 @@ $string['settings_s3_prefix_desc'] = 'Тека всередині bucket; об\'
 $string['settings_s3_region'] = 'Регіон';
 $string['settings_s3_region_desc'] = 'Регіон, що використовується для підписання запитів (напр. eu-west-2, eu-central-1). S3-сумісні сервіси зазвичай приймають регіон, показаний у їхній панелі керування.';
 $string['settings_s3_secret'] = 'Секретний ключ доступу';
-$string['settings_scanduration'] = 'Максимальна тривалість сканування кімнати (секунди)';
-$string['settings_scanduration_desc'] = 'Максимальна тривалість запису сканування кімнати (типово 45 секунд). Примусовий мінімум — 30 секунд.';
 $string['settings_screenshot_quality'] = 'Якість JPEG знімків (1-100)';
 $string['settings_screenshot_quality_desc'] = 'Нижче = менші файли. Типово: 55.';
 $string['settings_screenshot_width'] = 'Ширина знімка екрана (пікселі)';

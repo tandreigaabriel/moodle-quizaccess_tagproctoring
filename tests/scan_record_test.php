@@ -113,6 +113,71 @@ final class scan_record_test extends \advanced_testcase {
         $this->assertTrue(scan_record::replacement_allowed($quiz->id, $user->id));
     }
 
+    /**
+     * One scan row per quiz and student: upsert creates it once and then updates it; the database
+     * refuses a second row (unique key on quizid + userid).
+     *
+     * @covers \quizaccess_tagproctoring\local\scan_record
+     */
+    public function test_one_scan_row_per_student_and_quiz(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $id = scan_record::upsert(5, 7, ['selfie_filename' => 'selfie.jpg']);
+        $this->assertSame($id, scan_record::upsert(5, 7, ['filename' => 'scan.webm', 'scan_suspicious' => 1]));
+        scan_record::save_image(5, 7, 'idphoto', 'id.jpg');
+        $this->assertSame(1, $DB->count_records('quizaccess_tagproctoring_scan', ['quizid' => 5, 'userid' => 7]));
+        $row = $DB->get_record('quizaccess_tagproctoring_scan', ['id' => $id]);
+        $this->assertSame(['scan.webm', 'selfie.jpg', 'id.jpg', 1], [
+            $row->filename, $row->selfie_filename, $row->idphoto_filename, (int) $row->scan_suspicious,
+        ]);
+        $this->assertNotSame($id, scan_record::upsert(5, 8, []), 'Another student gets an own row.');
+
+        $this->expectException(\dml_write_exception::class);
+        $DB->insert_record('quizaccess_tagproctoring_scan', (object) [
+            'quizid' => 5, 'userid' => 7, 'attemptid' => 0, 'timecreated' => time(), 'filename' => '',
+        ]);
+    }
+
+    /**
+     * The site setting "Enable room scan step" is a master switch over the quiz's own setting.
+     *
+     * @covers \quizaccess_tagproctoring\local\scan_record
+     */
+    public function test_room_scan_site_master_switch(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $on = (object) ['enableroomscan' => 1];
+        $off = (object) ['enableroomscan' => 0];
+
+        unset_config('enableroomscan', 'quizaccess_tagproctoring');
+        $this->assertTrue(scan_record::room_scan_required($on), 'Never saved: site on.');
+        $this->assertTrue(scan_record::room_scan_required(false), 'No quiz row: required.');
+
+        set_config('enableroomscan', 1, 'quizaccess_tagproctoring');
+        $this->assertTrue(scan_record::room_scan_required($on));
+        $this->assertFalse(scan_record::room_scan_required($off), 'Site on: the quiz decides.');
+
+        set_config('enableroomscan', 0, 'quizaccess_tagproctoring');
+        $this->assertFalse(scan_record::room_scan_required($on), 'Site off wins over the quiz.');
+        $this->assertFalse(scan_record::room_scan_required($off));
+        $this->assertFalse(scan_record::room_scan_required(false));
+
+        // Site off: selfie + ID complete the check, so the evidence is locked without a room scan.
+        $user = $this->getDataGenerator()->create_user();
+        $course = $this->getDataGenerator()->create_course();
+        $quiz = $this->getDataGenerator()->create_module('quiz', ['course' => $course->id]);
+        $DB->delete_records('quizaccess_tagproctoring_settings', ['quizid' => $quiz->id]);
+        $DB->insert_record('quizaccess_tagproctoring_settings', (object) [
+            'quizid' => $quiz->id, 'enabled' => 1, 'enableroomscan' => 1, 'durationsec' => 0, 'rescanperattempt' => 0,
+        ]);
+        scan_record::save_image($quiz->id, $user->id, 'selfie', 'selfie.jpg');
+        scan_record::save_image($quiz->id, $user->id, 'idphoto', 'id.jpg');
+        $this->assertFalse(scan_record::replacement_allowed($quiz->id, $user->id));
+        set_config('enableroomscan', 1, 'quizaccess_tagproctoring');
+        $this->assertTrue(scan_record::replacement_allowed($quiz->id, $user->id), 'Site on again: room scan missing.');
+    }
+
+
     public function test_override_clear_preserves_review(): void {
         global $DB;
         $this->resetAfterTest();

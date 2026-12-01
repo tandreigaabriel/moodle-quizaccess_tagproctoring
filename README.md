@@ -201,3 +201,9 @@ The video check validates the container type; it does not transcode or decode ev
 
 Regression tests in `tests/` require Moodle's separate PHPUnit database and dataroot.
 Never initialise or run that suite against a restored site containing user data.
+
+### Room scan and S3 settings
+
+In site administration, TAG Proctoring settings provide a room-scan master switch and a site duration from 30 to 180 seconds (default 45). A quiz can override the duration; an empty quiz setting follows the site value. During upgrade, existing 45-second values become site defaults, including values entered explicitly.
+
+Save the S3 settings and use **Test S3 connection** to check upload, listing, signed download and deletion. The test also works while S3 storage is disabled.
