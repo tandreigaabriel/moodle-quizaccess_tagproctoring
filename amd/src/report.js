@@ -564,7 +564,7 @@ function(Str, Templates, Notification, I18n) {
             var isHighlighted = hasSourceShots
                 ? shot.source === highlightSource
                 : !!(highlightTimes && highlightTimes.some(function(t) {
-                    return Math.abs(shot.time - t) <= CFG2.timings.report_shot_match_seconds;
+                    return Math.abs(shot.time - t) <= (Number(CFG2.timings && CFG2.timings.report_shot_match_seconds) || 90);
                 }));
             var isSuspicious = allEventTimes.some(function(t) {
                 return Math.abs(shot.time - t) <= 5;
@@ -886,8 +886,8 @@ function(Str, Templates, Notification, I18n) {
          */
         init: function() {
             var data = null;
-            var cfg = window.tagproctoringReportConfig;
             return I18n.load().then(function() {
+            var cfg = window.tagproctoringReportConfig || {};
             // Student data may be passed inline or embedded in a <script id="tagrep-data"> tag
             // (the latter avoids Moodle's 1024-char js_call_amd argument limit).
             if (data === null || data === undefined) {

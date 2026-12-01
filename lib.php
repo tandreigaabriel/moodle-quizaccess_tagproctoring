@@ -273,7 +273,7 @@ function quizaccess_tagproctoring_attempt_cap(
 function quizaccess_tagproctoring_timing(string $name): int {
     $defaults = quizaccess_tagproctoring_timing_defaults();
     $raw = get_config('quizaccess_tagproctoring', $name);
-    $zeroallowed = ['devtools_size_threshold', 'event_shot_grace_ms', 'scan_countdown_seconds',
+    $zeroallowed = ['event_shot_grace_ms', 'scan_countdown_seconds',
         'min_brightness', 'min_brightness_idphoto', 'idbox_change_threshold', 'idbox_edge_min',
         'max_event_screenshots', 'maxevents_per_hour', 'maxscreenshots_per_hour', 'event_dedupe_seconds'];
     $default = $raw === false || $raw === '' || ((float) $raw == 0 && !in_array($name, $zeroallowed, true));

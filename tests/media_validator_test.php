@@ -110,6 +110,11 @@ final class media_validator_test extends \advanced_testcase {
         $this->assertSame(display_size(1000), media_validator::request_too_large([], 66537));
         $this->assertSame('', media_validator::request_too_large([], 66537, true));
         $this->assertSame(display_size(2000), media_validator::request_too_large([], 67537, true));
-        $this->assertSame('', media_validator::request_too_large([['error' => UPLOAD_ERR_OK]], 67537));
+        $this->assertSame(display_size(1000), media_validator::request_too_large([['error' => UPLOAD_ERR_OK]], 67537));
+        $this->assertSame(display_size(2000), media_validator::request_too_large(
+            [['error' => UPLOAD_ERR_OK, 'size' => 2001]],
+            2100,
+            true
+        ));
     }
 }

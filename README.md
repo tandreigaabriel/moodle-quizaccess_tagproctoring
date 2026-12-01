@@ -173,7 +173,7 @@ Nothing is hard-coded: the monitor stops **storing** evidence for an attempt onc
 | -------------------------------------- | -------------------------------------------------------------------------- |
 | Enable TAG Proctoring                  | Activates proctoring for this quiz                                         |
 | Require room scan                      | Forces the room scan step in the wizard                                    |
-| Room scan duration                     | Maximum recording time in seconds for this quiz (overrides global, min 30) |
+| Room scan duration                     | Maximum recording time in seconds for this quiz (overrides global, within configured bounds) |
 | Require new room scan for each attempt | Student must re-scan before each attempt, not just the first               |
 
 ## Author & Support
@@ -210,7 +210,7 @@ Never initialise or run that suite against a restored site containing user data.
 
 ### Room scan and S3 settings
 
-In site administration, TAG Proctoring settings provide a room-scan master switch and a site duration from 30 to 180 seconds (default 45). A quiz can override the duration; an empty quiz setting follows the site value. During upgrade, existing 45-second values become site defaults, including values entered explicitly.
+In site administration, TAG Proctoring settings provide a room-scan master switch and a site duration between the configured minimum and maximum (defaults 30 and 180 seconds; duration default 45). A quiz can override the duration; an empty quiz setting follows the site value. During upgrade, existing 45-second values become site defaults, including values entered explicitly.
 
 Save the S3 settings and use **Test S3 connection** to check upload, listing, signed download and deletion. The test also works while S3 storage is disabled.
 
@@ -235,7 +235,7 @@ Site administration → Plugins → Activity modules → Quiz → TAG Proctoring
 
 | Display name | Key | Default | Allowed range | Purpose |
 |---|---|---:|---|---|
-| Developer tools size threshold (pixels) | `devtools_size_threshold` | 160 | 0–5000 | Window size difference above which developer tools may be open |
+| Developer tools size threshold (pixels) | `devtools_size_threshold` | 160 | 1–5000 | Window size difference above which developer tools may be open |
 | Frame cache ms | `frame_cache_ms` | 2000 | 500–10000 | Frame cache ms |
 | Sync interval ms | `sync_interval_ms` | 2000 | 500–10000 | Sync interval ms |
 | Event shot grace ms | `event_shot_grace_ms` | 500 | 0–5000 | Event shot grace ms |
@@ -266,4 +266,4 @@ Site administration → Plugins → Activity modules → Quiz → TAG Proctoring
 
 ## Limits
 
-Site administration → Plugins → Activity modules → Quiz → TAG Proctoring → Limits controls media sizes and image pixels, S3 timeouts and link lifetime, and scan duration bounds. The minimum scan duration must be lower than the maximum; save them in an order that preserves this relationship. PHP and site upload limits also apply. Multipart requests need space for form fields and boundaries. Existing settings retain their previous defaults.
+Site administration → Plugins → Activity modules → Quiz → TAG Proctoring → Limits controls media sizes and image pixels, S3 timeouts and link lifetime, and scan duration bounds. The minimum scan duration must be lower than the maximum; save them in an order that preserves this relationship. PHP and site upload limits also apply. Multipart requests need space for form fields and boundaries. Saved site and quiz durations outside the bounds are clamped at runtime; re-save quizzes to see the effective values. Existing settings retain their previous defaults.

@@ -329,7 +329,7 @@ if ($ADMIN->fulltree) {
         get_string('settings_timings_desc', 'quizaccess_tagproctoring')
     ));
     $tuningranges = [
-        'devtools_size_threshold' => [0, 5000],
+        'devtools_size_threshold' => [1, 5000],
         'frame_cache_ms' => [500, 10000],
         'sync_interval_ms' => [500, 10000],
         'event_shot_grace_ms' => [0, 5000],

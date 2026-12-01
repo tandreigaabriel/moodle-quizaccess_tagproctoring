@@ -24,6 +24,10 @@
 
 namespace quizaccess_tagproctoring;
 
+defined('MOODLE_INTERNAL') || die();
+
+require_once($CFG->libdir . '/adminlib.php');
+
 /**
  * Admin text setting with a numeric range.
  *

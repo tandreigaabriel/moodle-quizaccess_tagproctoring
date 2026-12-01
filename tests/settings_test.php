@@ -217,6 +217,8 @@ final class settings_test extends \advanced_testcase {
         set_config('maxevents', '0', 'quizaccess_tagproctoring');
         set_config('maxscreenshots', '25', 'quizaccess_tagproctoring');
         unset_config('risk_score_screenshare', 'quizaccess_tagproctoring');
+        set_config('devtools_size_threshold', '0', 'quizaccess_tagproctoring');
+        $this->assertSame(160, quizaccess_tagproctoring_timing('devtools_size_threshold'));
         set_config('face_check_interval', '0', 'quizaccess_tagproctoring');
         $this->assertSame(3, quizaccess_tagproctoring_timing('face_check_interval'));
         $changed = xmldb_quizaccess_tagproctoring_migrate_legacy_zeroes();

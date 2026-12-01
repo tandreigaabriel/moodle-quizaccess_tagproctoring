@@ -802,8 +802,10 @@ $string['settings_s3_timeout_seconds_desc'] = 'Default: 600.';
 $string['settings_s3_connect_timeout_seconds'] = 'S3 connection timeout in seconds';
 $string['settings_s3_connect_timeout_seconds_desc'] = 'Default: 20.';
 $string['settings_scan_min_seconds'] = 'Minimum scan duration in seconds';
-$string['settings_scan_min_seconds_desc'] = 'Default: 30.';
+$string['settings_scan_min_seconds_desc'] = 'Default: 30. Saved site and quiz durations outside the bounds are clamped at runtime; re-save quizzes to see the effective values.';
 $string['settings_scan_max_seconds'] = 'Maximum scan duration in seconds';
-$string['settings_scan_max_seconds_desc'] = 'Default: 180.';
+$string['settings_scan_max_seconds_desc'] = 'Default: 180. Saved site and quiz durations outside the bounds are clamped at runtime; re-save quizzes to see the effective values.';
 
 $string['settings_empty_default'] = 'Empty = default ({$a}).';
+
+$string['duration_effective'] = 'Effective duration with the current site limits: {$a} seconds. Re-save this quiz to update its saved value.';

@@ -1132,6 +1132,9 @@ function(Ajax, I18n, Templates, Notification) {
      */
     function detectDevTools() {
         var threshold = T.devtoolsSizeThreshold;
+        if (!(threshold > 0)) {
+            return;
+        }
         var devToolsOpen = false;
         setInterval(function() {
             var widthDiff  = window.outerWidth - window.innerWidth;
@@ -1186,6 +1189,7 @@ function(Ajax, I18n, Templates, Notification) {
             // are separate and capped by "Max event logs per attempt" on the server.
             var periodicEvery = parseInt(cfg.interval, 10) || 0;
             var periodicMax = parseInt(cfg.maxscreenshots, 10);
+            periodicMax = Number.isFinite(periodicMax) ? periodicMax : 20;
             if (cfg.enablescreenshots && periodicEvery > 0) {
                 setInterval(function() {
                     if (periodicShots < periodicMax) {

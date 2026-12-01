@@ -24,6 +24,10 @@
 
 namespace quizaccess_tagproctoring\admin;
 
+defined('MOODLE_INTERNAL') || die();
+
+require_once($CFG->libdir . '/adminlib.php');
+
 /**
  * Validate a scan bound against the currently saved other bound.
  *

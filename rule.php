@@ -108,6 +108,17 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
             'tagproctoring_durationsec',
             ($existing && (int) $existing->durationsec > 0) ? (int) $existing->durationsec : ''
         );
+        if ($existing && (int) $existing->durationsec > 0) {
+            $effective = quizaccess_tagproctoring_scan_duration((int) $existing->durationsec);
+            if ($effective !== (int) $existing->durationsec) {
+                $mform->addElement(
+                    'static',
+                    'tagproctoring_durationeffective',
+                    '',
+                    get_string('duration_effective', 'quizaccess_tagproctoring', $effective)
+                );
+            }
+        }
         $mform->disabledIf('tagproctoring_durationsec', 'tagproctoring_enabled', 'notchecked');
         $mform->disabledIf('tagproctoring_durationsec', 'tagproctoring_enableroomscan', 'notchecked');
         $mform->addElement(
