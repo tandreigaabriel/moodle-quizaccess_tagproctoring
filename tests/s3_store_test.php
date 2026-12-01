@@ -180,7 +180,9 @@ final class s3_store_test extends \advanced_testcase {
                 return [200, ''];
             }
             if ($method === 'GET' && strpos($url, 'list-type=2') !== false) {
-                return [200, '<ListBucketResult><Contents><Key>' . $stored[0] . '</Key></Contents></ListBucketResult>'];
+                $xml = $stored ? '<ListBucketResult><Contents><Key>' . $stored[0] . '</Key></Contents></ListBucketResult>'
+                    : '<ListBucketResult/>';
+                return [200, $xml];
             }
             if ($method === 'GET') {
                 return [200, $stored[1]];
@@ -193,9 +195,9 @@ final class s3_store_test extends \advanced_testcase {
         $this->assertSame(['upload', 'list', 'download', 'delete'], array_column($steps, 'name'));
         $this->assertSame([true, true, true, true], array_column($steps, 'ok'));
         $this->assertStringStartsWith('proctoring/_connectiontest/', $stored[0]);
-        $this->assertStringContainsString('X-Amz-Signature=', $calls[2][1], 'Download uses a presigned link.');
-        $this->assertSame([], $calls[2][2], 'Presigned download sends no Authorization header.');
-        $this->assertSame('https://s3.example.com/b/' . $stored[0], $calls[3][1], 'The test object is deleted.');
+        $this->assertStringContainsString('X-Amz-Signature=', $calls[3][1], 'Download uses a presigned link.');
+        $this->assertSame([], $calls[3][2], 'Presigned download sends no Authorization header.');
+        $this->assertSame('https://s3.example.com/b/' . $stored[0], $calls[4][1], 'The test object is deleted.');
     }
 
     /**
@@ -237,5 +239,26 @@ final class s3_store_test extends \advanced_testcase {
 
         $this->assertSame('network', $steps[0]['code']);
         $this->assertSame('Could not resolve host: s3.example.invalid', $steps[0]['message']);
+    }
+    /**
+     * Failed downloads still trigger object cleanup.
+     *
+     * @covers \quizaccess_tagproctoring\local\s3_store
+     */
+    public function test_failed_download_still_deletes_object(): void {
+        $this->resetAfterTest();
+        $methods = [];
+        $transport = function (string $method, string $url) use (&$methods): array {
+            $methods[] = $method;
+            if ($method === 'GET' && strpos($url, 'list-type=2') !== false) {
+                return [200, '<ListBucketResult/>'];
+            }
+            return $method === 'GET' ? [500, ''] : [200, ''];
+        };
+        $store = new s3_store('https://s3.example.com', 'eu-west-1', 'b', 'k', 's', true, 'p', $transport);
+        $steps = $store->check();
+        $this->assertFalse($steps[2]['ok']);
+        $this->assertTrue($steps[3]['ok']);
+        $this->assertSame('DELETE', end($methods));
     }
 }

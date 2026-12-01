@@ -103,7 +103,7 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
         );
 
         // Empty (0) = follow the site setting "Room scan duration"; a number overrides it for this quiz only.
-        $mform->setType('tagproctoring_durationsec', PARAM_INT);
+        $mform->setType('tagproctoring_durationsec', PARAM_RAW_TRIMMED);
         $mform->setDefault(
             'tagproctoring_durationsec',
             ($existing && (int) $existing->durationsec > 0) ? (int) $existing->durationsec : ''

@@ -44,7 +44,6 @@ $string['deletescan_description'] = 'Tämä poistaa pysyvästi tämän opiskelij
 $string['deletescan_heading'] = 'Poistetaanko {$a->user} skannaustiedot (Tentti: {$a->quiz})?';
 $string['deletescan_success'] = 'Skannaustiedot poistettu.';
 $string['deletescan_title'] = 'Poista skannaustiedot';
-$string['duration'] = 'Huoneentarkastuksen kesto (sekuntia)';
 $string['email_attempt_body'] = 'Opiskelija on palauttanut valvotun tenttisuorituksen, johon on kirjattu valvontamerkintöjä.
 
 Opiskelija:     {$a->student}

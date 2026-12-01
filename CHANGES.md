@@ -1,6 +1,10 @@
 # Changes
 
+Upgrades preserve the previous site-wide room-scan behaviour (45 seconds, enabled); administrators can re-save settings afterwards.
+
 ## 1.0.6
+
+- Fix quiz and site scan-duration validation, preserve database write errors, and clean up S3 connection-test objects.
 
 - Apply site room-scan duration (30–180 seconds) and master switch, with optional quiz override.
 - Merge duplicate scan records and enforce one per quiz and student. Existing 45-second quiz values follow the site setting after upgrade.

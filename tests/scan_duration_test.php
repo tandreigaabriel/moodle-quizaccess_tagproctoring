@@ -30,6 +30,7 @@ defined('MOODLE_INTERNAL') || die();
 global $CFG;
 require_once($CFG->dirroot . '/mod/quiz/accessrule/tagproctoring/rule.php');
 require_once($CFG->dirroot . '/mod/quiz/mod_form.php');
+require_once($CFG->dirroot . '/mod/quiz/accessrule/tagproctoring/db/upgradelib.php');
 
 /**
  * Tests for the room scan duration.
@@ -113,6 +114,58 @@ final class scan_duration_test extends \advanced_testcase {
         $this->assertArrayHasKey('tagproctoring_durationsec', $validate('181'));
         $this->assertArrayHasKey('tagproctoring_durationsec', $validate('29'));
         $this->assertArrayHasKey('tagproctoring_durationsec', $validate('abc'));
+        $this->assertArrayHasKey('tagproctoring_durationsec', $validate('45abc'));
         $this->assertSame([], $validate('10', 0), 'Room scan off: duration not checked.');
+    }
+    /**
+     * Empty site setting persists as zero and resolves to the default.
+     *
+     * @covers \quizaccess_tagproctoring\admin\setting_seconds
+     */
+    public function test_empty_admin_setting(): void {
+        $this->resetAfterTest();
+        $setting = new \quizaccess_tagproctoring\admin\setting_seconds(
+            'quizaccess_tagproctoring/scanduration',
+            'Duration',
+            '',
+            45,
+            30,
+            180
+        );
+        $this->assertSame('', $setting->write_setting(''));
+        $this->assertSame('', (string) get_config('quizaccess_tagproctoring', 'scanduration'));
+        $this->assertSame(45, quizaccess_tagproctoring_scan_duration(0));
+        $this->assertSame('', $setting->write_setting('0'));
+        $this->assertSame(45, quizaccess_tagproctoring_scan_duration(0));
+        $this->assertNotSame(true, $setting->validate('29'));
+    }
+    /**
+     * Upgrade preserves the effective settings of previous releases.
+     *
+     * @covers ::xmldb_quizaccess_tagproctoring_keep_site_scan_behaviour
+     */
+    public function test_upgrade_preserves_site_scan_behaviour(): void {
+        $this->resetAfterTest();
+        $component = 'quizaccess_tagproctoring';
+        unset_config('scanduration', $component);
+        unset_config('enableroomscan', $component);
+        $this->assertSame([], xmldb_quizaccess_tagproctoring_keep_site_scan_behaviour());
+        $this->assertFalse(get_config($component, 'scanduration'));
+        $this->assertFalse(get_config($component, 'enableroomscan'));
+        set_config('scanduration', '', $component);
+        $this->assertSame([], xmldb_quizaccess_tagproctoring_keep_site_scan_behaviour());
+        $this->assertSame('', get_config($component, 'scanduration'));
+        set_config('scanduration', 45, $component);
+        set_config('enableroomscan', 1, $component);
+        $this->assertSame([], xmldb_quizaccess_tagproctoring_keep_site_scan_behaviour());
+        set_config('scanduration', 120, $component);
+        set_config('enableroomscan', 0, $component);
+        $this->assertSame(
+            ['scanduration' => '120', 'enableroomscan' => '0'],
+            xmldb_quizaccess_tagproctoring_keep_site_scan_behaviour()
+        );
+        $this->assertSame('45', get_config($component, 'scanduration'));
+        $this->assertSame('1', get_config($component, 'enableroomscan'));
+        $this->assertSame([], xmldb_quizaccess_tagproctoring_keep_site_scan_behaviour());
     }
 }

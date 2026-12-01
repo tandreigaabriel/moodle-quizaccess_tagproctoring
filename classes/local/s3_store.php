@@ -168,7 +168,13 @@ class s3_store {
      *         'notlisted' or 'mismatch'), message (S3 or cURL message).
      */
     public function check(): array {
-        $key = ($this->prefix !== '' ? $this->prefix . '/' : '') . '_connectiontest/'
+        $testprefix = ($this->prefix !== '' ? $this->prefix . '/' : '') . '_connectiontest/';
+        try {
+            $this->delete_prefix($testprefix);
+        } catch (\Throwable $e) {
+            debugging('Could not clean up previous S3 connection tests.', DEBUG_DEVELOPER);
+        }
+        $key = $testprefix
             . gmdate('Ymd\THis\Z', $this->now()) . '_' . random_string(8) . '.txt';
         $content = 'TAG Proctoring connection test ' . gmdate('c', $this->now());
         $path = make_request_directory() . '/connectiontest.txt';
@@ -176,40 +182,49 @@ class s3_store {
 
         $steps = [];
 
-        $url = $this->object_url($key);
-        $headers = $this->signed_headers(
-            'PUT',
-            $url,
-            hash('sha256', $content),
-            ['content-type' => 'text/plain', 'content-length' => (string) strlen($content)]
-        );
-        $steps[] = self::step('upload', $this->request('PUT', $url, $headers, $path));
-        $uploaded = $steps[0]['ok'];
-
-        $url = $this->bucket_url() . '?' . self::canonical_query(['list-type' => '2', 'prefix' => $key, 'max-keys' => '1']);
-        $result = $this->request('GET', $url, $this->signed_headers('GET', $url, self::EMPTY_HASH), null);
-        $list = self::step('list', $result);
-        if ($list['ok'] && $uploaded && strpos($result[1], '<Key>' . htmlspecialchars($key, ENT_XML1) . '</Key>') === false) {
-            $list['ok'] = false;
-            $list['code'] = 'notlisted';
-        }
-        $steps[] = $list;
-
-        if ($uploaded) {
-            $result = $this->request('GET', $this->presigned_url($key, 60), [], null);
-            $download = self::step('download', $result);
-            if ($download['ok'] && $result[1] !== $content) {
-                $download['ok'] = false;
-                $download['code'] = 'mismatch';
-            }
-            $steps[] = $download;
-
+        try {
             $url = $this->object_url($key);
-            $result = $this->request('DELETE', $url, $this->signed_headers('DELETE', $url, self::EMPTY_HASH), null);
-            $steps[] = self::step('delete', $result);
-        } else {
-            $steps[] = ['name' => 'download', 'ok' => null, 'status' => 0, 'code' => '', 'message' => ''];
-            $steps[] = ['name' => 'delete', 'ok' => null, 'status' => 0, 'code' => '', 'message' => ''];
+            $headers = $this->signed_headers(
+                'PUT',
+                $url,
+                hash('sha256', $content),
+                ['content-type' => 'text/plain', 'content-length' => (string) strlen($content)]
+            );
+            $steps[] = self::step('upload', $this->request('PUT', $url, $headers, $path));
+            $uploaded = $steps[0]['ok'];
+
+            $url = $this->bucket_url() . '?' . self::canonical_query(['list-type' => '2', 'prefix' => $key, 'max-keys' => '1']);
+            $result = $this->request('GET', $url, $this->signed_headers('GET', $url, self::EMPTY_HASH), null);
+            $list = self::step('list', $result);
+            if ($list['ok'] && $uploaded && strpos($result[1], '<Key>' . htmlspecialchars($key, ENT_XML1) . '</Key>') === false) {
+                $list['ok'] = false;
+                $list['code'] = 'notlisted';
+            }
+            $steps[] = $list;
+
+            if ($uploaded) {
+                $result = $this->request('GET', $this->presigned_url($key, 60), [], null);
+                $download = self::step('download', $result);
+                if ($download['ok'] && $result[1] !== $content) {
+                    $download['ok'] = false;
+                    $download['code'] = 'mismatch';
+                }
+                $steps[] = $download;
+            } else {
+                $steps[] = ['name' => 'download', 'ok' => null, 'status' => 0, 'code' => '', 'message' => ''];
+            }
+        } finally {
+            try {
+                $url = $this->object_url($key);
+                $result = $this->request('DELETE', $url, $this->signed_headers('DELETE', $url, self::EMPTY_HASH), null);
+                if (!empty($uploaded)) {
+                    $steps[] = self::step('delete', $result);
+                } else {
+                    $steps[] = ['name' => 'delete', 'ok' => null, 'status' => 0, 'code' => '', 'message' => ''];
+                }
+            } catch (\Throwable $e) {
+                debugging('Could not clean up the S3 connection test object.', DEBUG_DEVELOPER);
+            }
         }
         return $steps;
     }

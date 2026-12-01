@@ -44,7 +44,6 @@ $string['deletescan_description'] = 'Detta tar permanent bort rumsgenomsöknings
 $string['deletescan_heading'] = 'Ta bort genomsökningsdata för {$a->user} (Quiz: {$a->quiz})?';
 $string['deletescan_success'] = 'Genomsökningsdata borttagen.';
 $string['deletescan_title'] = 'Ta bort genomsökningsdata';
-$string['duration'] = 'Rumsgenomsökningens längd (sekunder)';
 $string['email_attempt_body'] = 'En student har lämnat in ett övervakat quizförsök med registrerade övervakningsflaggor.
 
 Student:        {$a->student}

@@ -193,4 +193,27 @@ final class scan_record_test extends \advanced_testcase {
             $this->assertSame($before->$field, $after->$field, $field);
         }
     }
+    /**
+     * Unrelated database errors retain their original exception.
+     *
+     * @covers \quizaccess_tagproctoring\local\scan_record::upsert
+     */
+    public function test_upsert_preserves_unrelated_write_exception(): void {
+        global $DB;
+        $originaldb = $DB;
+        $exception = new \dml_write_exception('synthetic failure');
+        $mock = $this->getMockBuilder(\moodle_database::class)->disableOriginalConstructor()
+            ->onlyMethods(['get_record', 'insert_record'])->getMockForAbstractClass();
+        $mock->method('get_record')->willReturn(false);
+        $mock->method('insert_record')->willThrowException($exception);
+        $DB = $mock;
+        try {
+            \quizaccess_tagproctoring\local\scan_record::upsert(1, 2, []);
+            $this->fail('Expected the original write exception');
+        } catch (\dml_write_exception $caught) {
+            $this->assertSame($exception, $caught);
+        } finally {
+            $DB = $originaldb;
+        }
+    }
 }

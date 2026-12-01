@@ -468,7 +468,7 @@ $string['settings_risk_threshold_high_desc'] = 'Minimum score to classify an att
 $string['settings_risk_threshold_medium'] = 'Medium risk threshold';
 $string['settings_risk_threshold_medium_desc'] = 'Minimum score to classify an attempt as Medium risk. Default: 20.';
 $string['settings_scanduration'] = 'Room scan duration (seconds)';
-$string['settings_scanduration_desc'] = 'Length of the room scan recording for every quiz. A quiz uses its own value only if a teacher entered one in that quiz\'s settings (the field is empty by default). In seconds: default 45, allowed {$a->min} to {$a->max}.';
+$string['settings_scanduration_desc'] = 'Length of the room scan recording for every quiz. A quiz uses its own value only if a teacher entered one in that quiz\'s settings (the field is empty by default). In seconds: empty = 45, allowed {$a->min} to {$a->max}.';
 $string['settings_screenshotevents'] = 'Screenshot on these events';
 $string['settings_screenshotevents_desc'] = 'A screenshot (shared screen, or webcam for face / screen-sharing events) is taken when one of the ticked events happens, in addition to the event log entry. Untick an event to log it without a picture.';
 $string['settings_screenshotinterval'] = 'Screenshot interval (seconds)';

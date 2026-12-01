@@ -97,7 +97,10 @@ class scan_record {
                 return (int) $DB->insert_record('quizaccess_tagproctoring_scan', $record);
             } catch (\dml_write_exception $e) {
                 // Another request created the row in the meantime: fall through and update it.
-                $existing = $DB->get_record('quizaccess_tagproctoring_scan', $conditions, 'id', MUST_EXIST);
+                $existing = $DB->get_record('quizaccess_tagproctoring_scan', $conditions, 'id');
+                if (!$existing) {
+                    throw $e;
+                }
             }
         }
         $DB->update_record('quizaccess_tagproctoring_scan', (object) (['id' => $existing->id] + $fields));
