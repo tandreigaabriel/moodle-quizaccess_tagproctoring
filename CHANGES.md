@@ -2,6 +2,10 @@
 
 Upgrades preserve the previous site-wide room-scan behaviour (45 seconds, enabled); administrators can re-save settings afterwards.
 
+## 1.0.7
+
+- Make remaining risk weights and the DevTools size threshold configurable; preserve zero for risk and AI settings.
+
 ## 1.0.6
 
 - Fix quiz and site scan-duration validation, preserve database write errors, and clean up S3 connection-test objects.

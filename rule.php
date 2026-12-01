@@ -324,7 +324,8 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
 
         $scanduration = quizaccess_tagproctoring_scan_duration($quizsetting ? (int) $quizsetting->durationsec : 0);
 
-        $aiconfidence = (float) (get_config('quizaccess_tagproctoring', 'ai_confidence_threshold') ?: 0.35);
+        $aiconfidence = get_config('quizaccess_tagproctoring', 'ai_confidence_threshold');
+        $aiconfidence = ($aiconfidence === false || $aiconfidence === '') ? 0.35 : (float) $aiconfidence;
         $rawflagged = get_config('quizaccess_tagproctoring', 'ai_flagged_objects');
         $flaggedobjects = $rawflagged
             ? array_values(array_filter(array_map('trim', explode("\n", $rawflagged))))
@@ -464,7 +465,9 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
         $rawev = get_config('quizaccess_tagproctoring', 'enableevents');
         $enableevents = ($rawev !== false) ? (int) $rawev : 1;
 
-        $faceturnsensitivity = (float) (get_config('quizaccess_tagproctoring', 'faceturn_sensitivity') ?: 0.30);
+        $faceturnsensitivity = get_config('quizaccess_tagproctoring', 'faceturn_sensitivity');
+        $faceturnsensitivity = ($faceturnsensitivity === false || $faceturnsensitivity === '')
+            ? 0.30 : (float) $faceturnsensitivity;
 
         $page->requires->js_call_amd(
             'quizaccess_tagproctoring/monitor',

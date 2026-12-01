@@ -413,6 +413,62 @@ if ($ADMIN->fulltree) {
         PARAM_INT
     ));
 
+    $settings->add(new admin_setting_configtext(
+        'quizaccess_tagproctoring/risk_score_multiplefaces',
+        get_string('settings_risk_score_multiplefaces', 'quizaccess_tagproctoring'),
+        get_string('settings_risk_score_multiplefaces_desc', 'quizaccess_tagproctoring'),
+        40,
+        PARAM_INT
+    ));
+
+    $settings->add(new admin_setting_configtext(
+        'quizaccess_tagproctoring/risk_score_noface',
+        get_string('settings_risk_score_noface', 'quizaccess_tagproctoring'),
+        get_string('settings_risk_score_noface_desc', 'quizaccess_tagproctoring'),
+        20,
+        PARAM_INT
+    ));
+
+    $settings->add(new admin_setting_configtext(
+        'quizaccess_tagproctoring/risk_score_faceaway',
+        get_string('settings_risk_score_faceaway', 'quizaccess_tagproctoring'),
+        get_string('settings_risk_score_faceaway_desc', 'quizaccess_tagproctoring'),
+        20,
+        PARAM_INT
+    ));
+
+    $settings->add(new admin_setting_configtext(
+        'quizaccess_tagproctoring/risk_score_faceturn',
+        get_string('settings_risk_score_faceturn', 'quizaccess_tagproctoring'),
+        get_string('settings_risk_score_faceturn_desc', 'quizaccess_tagproctoring'),
+        10,
+        PARAM_INT
+    ));
+
+    $settings->add(new admin_setting_configtext(
+        'quizaccess_tagproctoring/risk_score_capabilitywarning',
+        get_string('settings_risk_score_capabilitywarning', 'quizaccess_tagproctoring'),
+        get_string('settings_risk_score_capabilitywarning_desc', 'quizaccess_tagproctoring'),
+        20,
+        PARAM_INT
+    ));
+
+    $settings->add(new admin_setting_configtext(
+        'quizaccess_tagproctoring/risk_score_facematch_mismatch',
+        get_string('settings_risk_score_facematch_mismatch', 'quizaccess_tagproctoring'),
+        get_string('settings_risk_score_facematch_mismatch_desc', 'quizaccess_tagproctoring'),
+        40,
+        PARAM_INT
+    ));
+
+    $settings->add(new admin_setting_configtext(
+        'quizaccess_tagproctoring/risk_score_facematch_unknown',
+        get_string('settings_risk_score_facematch_unknown', 'quizaccess_tagproctoring'),
+        get_string('settings_risk_score_facematch_unknown_desc', 'quizaccess_tagproctoring'),
+        10,
+        PARAM_INT
+    ));
+
     // Object store (S3-compatible) for room-scan videos, selfies, ID photos and screenshots.
     $settings->add(new admin_setting_heading(
         'quizaccess_tagproctoring/s3heading',

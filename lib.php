@@ -154,6 +154,7 @@ function quizaccess_tagproctoring_timing_defaults(): array {
         'multiplefaces_seconds' => 6,
         'face_alert_cooldown' => 30,
         'devtools_check_interval' => 10,
+        'devtools_size_threshold' => 160,
         'multiplescreen_wait' => 300,
         'event_dedupe_seconds' => 5,
         'screenshot_width' => 960,
@@ -225,6 +226,7 @@ function quizaccess_tagproctoring_monitor_timings(): array {
         'multipleFacesSeconds' => quizaccess_tagproctoring_timing('multiplefaces_seconds'),
         'faceAlertCooldown' => quizaccess_tagproctoring_timing('face_alert_cooldown'),
         'devtoolsCheckInterval' => quizaccess_tagproctoring_timing('devtools_check_interval'),
+        'devtoolsSizeThreshold' => quizaccess_tagproctoring_timing('devtools_size_threshold'),
         'multipleScreenWait' => quizaccess_tagproctoring_timing('multiplescreen_wait'),
         'screenshotWidth' => quizaccess_tagproctoring_timing('screenshot_width'),
         'webcamWidth' => quizaccess_tagproctoring_timing('webcam_width'),
@@ -243,6 +245,18 @@ function quizaccess_tagproctoring_screenshot_min_gap(): int {
 }
 
 /**
+ * Read a risk weight, retaining zero as a valid configured value.
+ *
+ * @param string $name Setting name.
+ * @param int $default Default weight.
+ * @return int Configured weight or default.
+ */
+function quizaccess_tagproctoring_risk_weight(string $name, int $default): int {
+    $value = get_config('quizaccess_tagproctoring', $name);
+    return ($value === false || $value === '') ? $default : (int) $value;
+}
+
+/**
  * Calculate risk score and level for one attempt.
  *
  * @param array    $eventcounts   Associative array of eventtype => count.
@@ -258,24 +272,24 @@ function quizaccess_tagproctoring_calculate_attempt_risk(
     $plg = 'quizaccess_tagproctoring';
 
     $highrisk = [
-        'screenshare'     => (int) (get_config($plg, 'risk_score_screenshare') ?: 50),
-        'screensharestop' => (int) (get_config($plg, 'risk_score_screenshare') ?: 50),
-        'multiplescreen'  => (int) (get_config($plg, 'risk_score_multiplescreen') ?: 50),
-        'multiplefaces'   => 40,
-        'noface'          => 20,
-        'faceaway'        => 20,
+        'screenshare'     => quizaccess_tagproctoring_risk_weight('risk_score_screenshare', 50),
+        'screensharestop' => quizaccess_tagproctoring_risk_weight('risk_score_screenshare', 50),
+        'multiplescreen'  => quizaccess_tagproctoring_risk_weight('risk_score_multiplescreen', 50),
+        'multiplefaces'   => quizaccess_tagproctoring_risk_weight('risk_score_multiplefaces', 40),
+        'noface'          => quizaccess_tagproctoring_risk_weight('risk_score_noface', 20),
+        'faceaway'        => quizaccess_tagproctoring_risk_weight('risk_score_faceaway', 20),
     ];
     $medrisk = [
-        'fullscreenexit'   => (int) (get_config($plg, 'risk_score_fullscreenexit') ?: 20),
-        'tabswitch'        => (int) (get_config($plg, 'risk_score_tabswitch') ?: 10),
-        'windowblur'       => (int) (get_config($plg, 'risk_score_tabswitch') ?: 10),
-        'visibilityhidden' => (int) (get_config($plg, 'risk_score_visibilityhidden') ?: 10),
-        'copypaste'        => (int) (get_config($plg, 'risk_score_copypaste') ?: 10),
-        'devtools'         => (int) (get_config($plg, 'risk_score_devtools') ?: 5),
-        'faceturn'         => 10,
-        'capabilitywarning' => 20,
+        'fullscreenexit'   => quizaccess_tagproctoring_risk_weight('risk_score_fullscreenexit', 20),
+        'tabswitch'        => quizaccess_tagproctoring_risk_weight('risk_score_tabswitch', 10),
+        'windowblur'       => quizaccess_tagproctoring_risk_weight('risk_score_tabswitch', 10),
+        'visibilityhidden' => quizaccess_tagproctoring_risk_weight('risk_score_visibilityhidden', 10),
+        'copypaste'        => quizaccess_tagproctoring_risk_weight('risk_score_copypaste', 10),
+        'devtools'         => quizaccess_tagproctoring_risk_weight('risk_score_devtools', 5),
+        'faceturn'         => quizaccess_tagproctoring_risk_weight('risk_score_faceturn', 10),
+        'capabilitywarning' => quizaccess_tagproctoring_risk_weight('risk_score_capabilitywarning', 20),
     ];
-    $scanscore       = (int) (get_config($plg, 'risk_score_suspicious_scan') ?: 30);
+    $scanscore       = quizaccess_tagproctoring_risk_weight('risk_score_suspicious_scan', 30);
     $thresholdhigh   = (int) (get_config($plg, 'risk_threshold_high') ?: 50);
     $thresholdmedium = (int) (get_config($plg, 'risk_threshold_medium') ?: 20);
 
@@ -300,9 +314,9 @@ function quizaccess_tagproctoring_calculate_attempt_risk(
     // Face-match penalty (selfie vs ID photo comparison during room scan).
     if ($facematch !== null) {
         if ($facematch === 0) {
-            $score += 40; // Clear mismatch.
+            $score += quizaccess_tagproctoring_risk_weight('risk_score_facematch_mismatch', 40);
         } else if ($facematch === -1) {
-            $score += 10; // Unknown, no face detected in selfie.
+            $score += quizaccess_tagproctoring_risk_weight('risk_score_facematch_unknown', 10);
         }
     }
 

@@ -732,3 +732,27 @@ $string['wizard_id_preview'] = 'ID photo preview';
 $string['report_student_count'] = 'Students: {$a}';
 $string['report_attempt_count'] = 'Completed attempts: {$a}';
 $string['report_event_count'] = 'Events: {$a}';
+
+$string['settings_risk_score_multiplefaces'] = 'Score: multiple faces';
+$string['settings_risk_score_multiplefaces_desc'] = 'Points once per attempt. Default: 40.';
+
+$string['settings_risk_score_noface'] = 'Score: no face';
+$string['settings_risk_score_noface_desc'] = 'Points once per attempt. Default: 20.';
+
+$string['settings_risk_score_faceaway'] = 'Score: face away';
+$string['settings_risk_score_faceaway_desc'] = 'Points once per attempt. Default: 20.';
+
+$string['settings_risk_score_faceturn'] = 'Score: face turned';
+$string['settings_risk_score_faceturn_desc'] = 'Points per event, capped at three. Default: 10.';
+
+$string['settings_risk_score_capabilitywarning'] = 'Score: capability warning';
+$string['settings_risk_score_capabilitywarning_desc'] = 'Points per event, capped at three. Default: 20.';
+
+$string['settings_risk_score_facematch_mismatch'] = 'Score: face match mismatch';
+$string['settings_risk_score_facematch_mismatch_desc'] = 'Points once per attempt. Default: 40.';
+
+$string['settings_risk_score_facematch_unknown'] = 'Score: face match unknown';
+$string['settings_risk_score_facematch_unknown_desc'] = 'Points once per attempt. Default: 10.';
+
+$string['settings_devtools_size_threshold'] = 'Developer tools size threshold (pixels)';
+$string['settings_devtools_size_threshold_desc'] = 'Window size difference above which developer tools may be open. Default: 160 pixels.';

@@ -68,7 +68,7 @@ function(Ajax, I18n, Templates, Notification) {
     var lastEventShotSent = 0;     // time of the last event-triggered capture (periodic ones excluded)
     var T = {};                    // admin "Timings and limits" (cfg.timings), filled in init()
     var TIMING_DEFAULTS = {faceCheckInterval: 3, faceAwaySeconds: 9, faceTurnSeconds: 9, multipleFacesSeconds: 6,
-        faceAlertCooldown: 30, devtoolsCheckInterval: 10, multipleScreenWait: 300, screenshotWidth: 960,
+        faceAlertCooldown: 30, devtoolsCheckInterval: 10, devtoolsSizeThreshold: 160, multipleScreenWait: 300, screenshotWidth: 960,
         webcamWidth: 480, screenshotQuality: 55};
 
     // Set to true while we are requesting our own screen share so detectScreenShare()
@@ -1130,7 +1130,7 @@ function(Ajax, I18n, Templates, Notification) {
      * Periodically detect if DevTools may be open via window-size heuristic.
      */
     function detectDevTools() {
-        var threshold = 160;
+        var threshold = T.devtoolsSizeThreshold;
         var devToolsOpen = false;
         setInterval(function() {
             var widthDiff  = window.outerWidth - window.innerWidth;
