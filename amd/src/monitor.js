@@ -420,7 +420,7 @@ function(Ajax, I18n, Templates, Notification) {
         if (evidenceSending || !evidenceQueue.length) {
             return;
         }
-        var wait = lastEventShotSent ? (lastEventShotSent + minGapMs() + 500 - Date.now()) : 0;
+        var wait = lastEventShotSent ? (lastEventShotSent + minGapMs() + cfg.timings.event_shot_grace_ms - Date.now()) : 0;
         if (wait > 0) {
             setTimeout(pumpEvidenceQueue, wait);
             return;
@@ -718,7 +718,7 @@ function(Ajax, I18n, Templates, Notification) {
                 updateStatusWebcam(true);
                 // Cache the latest video frame every 2 s so screenshots work
                 // even if videos are momentarily paused on tab switch / window blur.
-                setInterval(cacheLatestFrame, 2000);
+                setInterval(cacheLatestFrame, cfg.timings.frame_cache_ms);
                 // Load face detection in the background — non-blocking.
                 loadFaceDetection();
             })
@@ -759,7 +759,7 @@ function(Ajax, I18n, Templates, Notification) {
         if (typeof window.screen.addEventListener === 'function') {
             window.screen.addEventListener('change', sync);
         }
-        setInterval(sync, 2000);
+        setInterval(sync, cfg.timings.sync_interval_ms);
     }
 
     /**
@@ -1183,7 +1183,7 @@ function(Ajax, I18n, Templates, Notification) {
             // minimum 10 when on) capped by "Max screenshots per attempt". Event-triggered captures
             // are separate and capped by "Max event logs per attempt" on the server.
             var periodicEvery = parseInt(cfg.interval, 10) || 0;
-            var periodicMax = parseInt(cfg.maxscreenshots, 10) || 20;
+            var periodicMax = parseInt(cfg.maxscreenshots, 10);
             if (cfg.enablescreenshots && periodicEvery > 0) {
                 setInterval(function() {
                     if (periodicShots < periodicMax) {

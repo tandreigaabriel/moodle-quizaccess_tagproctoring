@@ -116,8 +116,8 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
             '',
             get_string('duration_sitedefault', 'quizaccess_tagproctoring', (object) [
                 'seconds' => quizaccess_tagproctoring_site_scan_duration(),
-                'minimum' => QUIZACCESS_TAGPROCTORING_MIN_SCAN_SECONDS,
-                'maximum' => QUIZACCESS_TAGPROCTORING_MAX_SCAN_SECONDS,
+                'minimum' => quizaccess_tagproctoring_limit('scan_min_seconds'),
+                'maximum' => quizaccess_tagproctoring_limit('scan_max_seconds'),
             ])
         );
 
@@ -191,12 +191,12 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
             return $errors;
         }
         if (
-            !preg_match('/^\d+$/', $raw) || (int) $raw < QUIZACCESS_TAGPROCTORING_MIN_SCAN_SECONDS
-                || (int) $raw > QUIZACCESS_TAGPROCTORING_MAX_SCAN_SECONDS
+            !preg_match('/^\d+$/', $raw) || (int) $raw < quizaccess_tagproctoring_limit('scan_min_seconds')
+                || (int) $raw > quizaccess_tagproctoring_limit('scan_max_seconds')
         ) {
             $errors['tagproctoring_durationsec'] = get_string('error_scan_duration_range', 'quizaccess_tagproctoring', (object) [
-                'min' => QUIZACCESS_TAGPROCTORING_MIN_SCAN_SECONDS,
-                'max' => QUIZACCESS_TAGPROCTORING_MAX_SCAN_SECONDS,
+                'min' => quizaccess_tagproctoring_limit('scan_min_seconds'),
+                'max' => quizaccess_tagproctoring_limit('scan_max_seconds'),
             ]);
         }
         return $errors;
@@ -352,6 +352,7 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
                 'scanDuration'    => $scanduration,
                 'aiConfidence'    => $aiconfidence,
                 'flaggedObjects'  => $flaggedobjects,
+                'timings'         => quizaccess_tagproctoring_monitor_timings(),
             ]]
         );
     }
@@ -469,6 +470,9 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
         $faceturnsensitivity = ($faceturnsensitivity === false || $faceturnsensitivity === '')
             ? 0.30 : (float) $faceturnsensitivity;
 
+        $rawmaxscreenshots = get_config('quizaccess_tagproctoring', 'maxscreenshots');
+        $maxscreenshots = ($rawmaxscreenshots === false || $rawmaxscreenshots === '') ? 20 : (int) $rawmaxscreenshots;
+
         $page->requires->js_call_amd(
             'quizaccess_tagproctoring/monitor',
             'init',
@@ -477,7 +481,7 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
             'cmid'                => (int) $this->quizobj->get_cm()->id,
             'attemptid'           => (int) $attemptid,
             'interval'            => $interval,
-            'maxscreenshots'      => (int) (get_config('quizaccess_tagproctoring', 'maxscreenshots') ?: 20),
+            'maxscreenshots'      => $maxscreenshots,
             'enablescreenshots'   => $enablescreenshots,
             'enableevents'        => $enableevents,
             'faceTurnSensitivity' => $faceturnsensitivity,

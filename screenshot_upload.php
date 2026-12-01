@@ -84,7 +84,7 @@ try {
     } else {
         // Admin "Max event screenshots per attempt"; 0 = same cap as the event log.
         $maxshots = quizaccess_tagproctoring_timing('max_event_screenshots')
-            ?: quizaccess_tagproctoring_attempt_cap('maxevents', 500, 'maxevents_per_hour', (int) $quizid);
+            ?: quizaccess_tagproctoring_event_cap((int) $quizid);
         $existingcount = $DB->count_records('quizaccess_tagproctoring_screenshots', ['attemptid' => $attemptid]);
     }
     if ($existingcount >= $maxshots) {

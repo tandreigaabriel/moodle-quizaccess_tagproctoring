@@ -210,3 +210,58 @@ Never initialise or run that suite against a restored site containing user data.
 In site administration, TAG Proctoring settings provide a room-scan master switch and a site duration from 30 to 180 seconds (default 45). A quiz can override the duration; an empty quiz setting follows the site value. During upgrade, existing 45-second values become site defaults, including values entered explicitly.
 
 Save the S3 settings and use **Test S3 connection** to check upload, listing, signed download and deletion. The test also works while S3 storage is disabled.
+
+## Settings added in 1.0.7
+
+Site administration → Plugins → Activity modules → Quiz → TAG Proctoring. Integer denotes a field with no explicit range; it is not a validated non-negative range. Empty or missing reader values use defaults; zero is retained for risk weights.
+
+
+### Risk scoring
+
+| Display name | Key | Default | Allowed range | Purpose |
+|---|---|---:|---|---|
+| Score: multiple faces | `risk_score_multiplefaces` | 40 | Integer | Points once per attempt |
+| Score: no face | `risk_score_noface` | 20 | Integer | Points once per attempt |
+| Score: face away | `risk_score_faceaway` | 20 | Integer | Points once per attempt |
+| Score: face turned | `risk_score_faceturn` | 10 | Integer | Points per event, capped at three |
+| Score: capability warning | `risk_score_capabilitywarning` | 20 | Integer | Points per event, capped at three |
+| Score: face match mismatch | `risk_score_facematch_mismatch` | 40 | Integer | Points once per attempt |
+| Score: face match unknown | `risk_score_facematch_unknown` | 10 | Integer | Points once per attempt |
+
+### Timings
+
+| Display name | Key | Default | Allowed range | Purpose |
+|---|---|---:|---|---|
+| Developer tools size threshold (pixels) | `devtools_size_threshold` | 160 | Integer | Window size difference above which developer tools may be open |
+| Frame cache ms | `frame_cache_ms` | 2000 | 500–10000 | Frame cache ms |
+| Sync interval ms | `sync_interval_ms` | 2000 | 500–10000 | Sync interval ms |
+| Event shot grace ms | `event_shot_grace_ms` | 500 | 0–5000 | Event shot grace ms |
+| Scan countdown seconds | `scan_countdown_seconds` | 5 | 0–30 | Scan countdown seconds |
+| Scan min record seconds | `scan_min_record_seconds` | 10 | 1–60 | Scan min record seconds |
+| Selfie min face ratio | `selfie_min_face_ratio` | 0.05 | 0.01–0.5 | Selfie min face ratio |
+| Min brightness | `min_brightness` | 30 | 0–128 | Min brightness |
+| Min brightness idphoto | `min_brightness_idphoto` | 25 | 0–128 | Min brightness idphoto |
+| Idbox change threshold | `idbox_change_threshold` | 30 | 0–255 | Idbox change threshold |
+| Idbox changed ratio | `idbox_changed_ratio` | 0.35 | 0–1 | Idbox changed ratio |
+| Idbox edge min | `idbox_edge_min` | 6 | 0–255 | Idbox edge min |
+| Selfie max face y | `selfie_max_face_y` | 0.65 | 0.3–1 | Selfie max face y |
+| Scan video bitrate | `scan_video_bitrate` | 1000000 | 100000–8000000 | Scan video bitrate |
+| Report shot match seconds | `report_shot_match_seconds` | 90 | 5–600 | Report shot match seconds |
+
+### Limits
+
+| Display name | Key | Default | Allowed range | Purpose |
+|---|---|---:|---|---|
+| Maximum image bytes | `max_image_bytes` | 10485760 | 1–1073741824 | Maximum image bytes |
+| Maximum video bytes | `max_video_bytes` | 104857600 | 1–1073741824 | Maximum video bytes |
+| Maximum image pixels | `max_image_pixels` | 16000000 | 1–100000000 | Maximum image pixels |
+| S3 link lifetime in seconds | `s3_presigned_seconds` | 600 | 60–3600 | S3 link lifetime in seconds |
+| S3 request timeout in seconds | `s3_timeout_seconds` | 600 | 30–3600 | S3 request timeout in seconds |
+| S3 connection timeout in seconds | `s3_connect_timeout_seconds` | 20 | 5–120 | S3 connection timeout in seconds |
+| Minimum scan duration in seconds | `scan_min_seconds` | 30 | 1–3599; less than maximum | Minimum scan duration in seconds |
+| Maximum scan duration in seconds | `scan_max_seconds` | 180 | 2–3600; greater than minimum | Maximum scan duration in seconds |
+| Default maximum events per attempt | `maxevents_absolute` | 500 | 50–5000 | Default maximum events per attempt |
+
+## Limits
+
+Site administration → Plugins → Quiz access rules → TAG Proctoring → Limits controls media sizes and image pixels, S3 timeouts and link lifetime, scan duration bounds, and the default event cap. The minimum scan duration must be lower than the maximum; save them in an order that preserves this relationship. PHP and site upload limits also apply. Multipart requests need space for form fields and boundaries. Existing settings retain their previous defaults.

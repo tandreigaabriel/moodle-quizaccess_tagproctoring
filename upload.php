@@ -34,7 +34,7 @@ header('Content-Type: application/json');
 try {
     require_login();
 
-    $toolarge = \quizaccess_tagproctoring\local\media_validator::request_too_large();
+    $toolarge = \quizaccess_tagproctoring\local\media_validator::request_too_large(null, null, true);
     if ($toolarge !== '') {
         http_response_code(413);
         echo json_encode([

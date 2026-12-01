@@ -121,7 +121,56 @@ function quizaccess_tagproctoring_site_scan_duration(): int {
  * @return int Seconds between QUIZACCESS_TAGPROCTORING_MIN_SCAN_SECONDS and QUIZACCESS_TAGPROCTORING_MAX_SCAN_SECONDS.
  */
 function quizaccess_tagproctoring_clamp_scan_duration(int $seconds): int {
-    return min(QUIZACCESS_TAGPROCTORING_MAX_SCAN_SECONDS, max(QUIZACCESS_TAGPROCTORING_MIN_SCAN_SECONDS, $seconds));
+    return min(
+        quizaccess_tagproctoring_limit('scan_max_seconds'),
+        max(quizaccess_tagproctoring_limit('scan_min_seconds'), $seconds)
+    );
+}
+
+/**
+ * Defaults for server-side limits.
+ *
+ * @return int[] Limits indexed by setting name.
+ */
+function quizaccess_tagproctoring_limit_defaults(): array {
+    return [
+        'max_image_bytes' => \quizaccess_tagproctoring\local\media_validator::IMAGE_BYTES,
+        'max_video_bytes' => \quizaccess_tagproctoring\local\media_validator::VIDEO_BYTES,
+        'max_image_pixels' => \quizaccess_tagproctoring\local\media_validator::IMAGE_PIXELS,
+        's3_presigned_seconds' => 600,
+        's3_timeout_seconds' => 600,
+        's3_connect_timeout_seconds' => 20,
+        'scan_min_seconds' => QUIZACCESS_TAGPROCTORING_MIN_SCAN_SECONDS,
+        'scan_max_seconds' => QUIZACCESS_TAGPROCTORING_MAX_SCAN_SECONDS,
+        'maxevents_absolute' => 500,
+    ];
+}
+
+/**
+ * Read a server-side limit, retaining zero when configured.
+ *
+ * @param string $name Setting name.
+ * @return int Configured value or default.
+ */
+function quizaccess_tagproctoring_limit(string $name): int {
+    $defaults = quizaccess_tagproctoring_limit_defaults();
+    $raw = get_config('quizaccess_tagproctoring', $name);
+    return (int) (($raw === false || $raw === '') ? ($defaults[$name] ?? 0) : $raw);
+}
+
+/**
+ * Calculate the event cap for an attempt.
+ *
+ * @param int $quizid Quiz id.
+ * @return int Event cap.
+ */
+function quizaccess_tagproctoring_event_cap(int $quizid): int {
+    return quizaccess_tagproctoring_attempt_cap(
+        'maxevents',
+        quizaccess_tagproctoring_limit('maxevents_absolute'),
+        'maxevents_per_hour',
+        $quizid
+    );
 }
 
 /**
@@ -144,7 +193,7 @@ function quizaccess_tagproctoring_screenshot_events(): array {
 /**
  * Defaults of the admin-adjustable timings and limits ("Timings and limits" settings).
  *
- * @return int[] name => default
+ * @return array name => default
  */
 function quizaccess_tagproctoring_timing_defaults(): array {
     return [
@@ -163,6 +212,20 @@ function quizaccess_tagproctoring_timing_defaults(): array {
         'max_event_screenshots' => 0,
         'maxevents_per_hour' => 200,
         'maxscreenshots_per_hour' => 120,
+        'frame_cache_ms' => 2000,
+        'sync_interval_ms' => 2000,
+        'event_shot_grace_ms' => 500,
+        'scan_countdown_seconds' => 5,
+        'scan_min_record_seconds' => 10,
+        'selfie_min_face_ratio' => 0.05,
+        'min_brightness' => 30,
+        'min_brightness_idphoto' => 25,
+        'idbox_change_threshold' => 30,
+        'idbox_changed_ratio' => 0.35,
+        'idbox_edge_min' => 6,
+        'selfie_max_face_y' => 0.65,
+        'scan_video_bitrate' => 1000000,
+        'report_shot_match_seconds' => 90,
     ];
 }
 
@@ -214,9 +277,21 @@ function quizaccess_tagproctoring_timing(string $name): int {
 }
 
 /**
+ * Read a floating-point tuning value, preserving zero.
+ *
+ * @param string $name Setting name.
+ * @return float Configured value or default.
+ */
+function quizaccess_tagproctoring_tuning(string $name): float {
+    $defaults = quizaccess_tagproctoring_timing_defaults();
+    $raw = get_config('quizaccess_tagproctoring', $name);
+    return ($raw === false || $raw === '') ? (float) $defaults[$name] : (float) $raw;
+}
+
+/**
  * Timings passed to the in-exam monitor (amd/src/monitor.js), keyed as the JS expects them.
  *
- * @return int[]
+ * @return array
  */
 function quizaccess_tagproctoring_monitor_timings(): array {
     return [
@@ -231,6 +306,20 @@ function quizaccess_tagproctoring_monitor_timings(): array {
         'screenshotWidth' => quizaccess_tagproctoring_timing('screenshot_width'),
         'webcamWidth' => quizaccess_tagproctoring_timing('webcam_width'),
         'screenshotQuality' => quizaccess_tagproctoring_timing('screenshot_quality'),
+        'frame_cache_ms' => quizaccess_tagproctoring_timing('frame_cache_ms'),
+        'sync_interval_ms' => quizaccess_tagproctoring_timing('sync_interval_ms'),
+        'event_shot_grace_ms' => quizaccess_tagproctoring_timing('event_shot_grace_ms'),
+        'scan_countdown_seconds' => quizaccess_tagproctoring_timing('scan_countdown_seconds'),
+        'scan_min_record_seconds' => quizaccess_tagproctoring_timing('scan_min_record_seconds'),
+        'selfie_min_face_ratio' => quizaccess_tagproctoring_tuning('selfie_min_face_ratio'),
+        'min_brightness' => quizaccess_tagproctoring_timing('min_brightness'),
+        'min_brightness_idphoto' => quizaccess_tagproctoring_timing('min_brightness_idphoto'),
+        'idbox_change_threshold' => quizaccess_tagproctoring_timing('idbox_change_threshold'),
+        'idbox_changed_ratio' => quizaccess_tagproctoring_tuning('idbox_changed_ratio'),
+        'idbox_edge_min' => quizaccess_tagproctoring_timing('idbox_edge_min'),
+        'selfie_max_face_y' => quizaccess_tagproctoring_tuning('selfie_max_face_y'),
+        'scan_video_bitrate' => quizaccess_tagproctoring_timing('scan_video_bitrate'),
+        'report_shot_match_seconds' => quizaccess_tagproctoring_timing('report_shot_match_seconds'),
     ];
 }
 

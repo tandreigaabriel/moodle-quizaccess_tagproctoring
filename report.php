@@ -322,6 +322,7 @@ $PAGE->requires->js_call_amd('quizaccess_tagproctoring/report', 'init', [
         'grantRescanUrl'  => $grantrescanurl,
         'sesskey'         => $reportsesskey,
         'quizid'          => (int) $quiz->id,
+        'timings'         => ['report_shot_match_seconds' => quizaccess_tagproctoring_timing('report_shot_match_seconds')],
     ],
 ]);
 

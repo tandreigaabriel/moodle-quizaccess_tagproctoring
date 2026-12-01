@@ -166,12 +166,12 @@ if ($ADMIN->fulltree) {
         'quizaccess_tagproctoring/scanduration',
         get_string('settings_scanduration', 'quizaccess_tagproctoring'),
         get_string('settings_scanduration_desc', 'quizaccess_tagproctoring', (object) [
-            'min' => QUIZACCESS_TAGPROCTORING_MIN_SCAN_SECONDS,
-            'max' => QUIZACCESS_TAGPROCTORING_MAX_SCAN_SECONDS,
+            'min' => quizaccess_tagproctoring_limit('scan_min_seconds'),
+            'max' => quizaccess_tagproctoring_limit('scan_max_seconds'),
         ]),
         QUIZACCESS_TAGPROCTORING_DEFAULT_SCAN_SECONDS,
-        QUIZACCESS_TAGPROCTORING_MIN_SCAN_SECONDS,
-        QUIZACCESS_TAGPROCTORING_MAX_SCAN_SECONDS
+        quizaccess_tagproctoring_limit('scan_min_seconds'),
+        quizaccess_tagproctoring_limit('scan_max_seconds')
     ));
 
     // Retention days for videos and screenshots.
@@ -316,13 +316,73 @@ if ($ADMIN->fulltree) {
         get_string('settings_timings', 'quizaccess_tagproctoring'),
         get_string('settings_timings_desc', 'quizaccess_tagproctoring')
     ));
+    $tuningranges = [
+        'frame_cache_ms' => [500, 10000],
+        'sync_interval_ms' => [500, 10000],
+        'event_shot_grace_ms' => [0, 5000],
+        'scan_countdown_seconds' => [0, 30],
+        'scan_min_record_seconds' => [1, 60],
+        'selfie_min_face_ratio' => [0.01, 0.5],
+        'min_brightness' => [0, 128],
+        'min_brightness_idphoto' => [0, 128],
+        'idbox_change_threshold' => [0, 255],
+        'idbox_changed_ratio' => [0, 1],
+        'idbox_edge_min' => [0, 255],
+        'selfie_max_face_y' => [0.3, 1],
+        'scan_video_bitrate' => [100000, 8000000],
+        'report_shot_match_seconds' => [5, 600],
+    ];
     foreach (quizaccess_tagproctoring_timing_defaults() as $timingname => $timingdefault) {
+        if (isset($tuningranges[$timingname])) {
+            $settings->add(new \quizaccess_tagproctoring\admin_setting_range(
+                'quizaccess_tagproctoring/' . $timingname,
+                get_string('settings_' . $timingname, 'quizaccess_tagproctoring'),
+                get_string('settings_' . $timingname . '_desc', 'quizaccess_tagproctoring'),
+                $timingdefault,
+                is_float($timingdefault) ? PARAM_FLOAT : PARAM_INT,
+                $tuningranges[$timingname][0],
+                $tuningranges[$timingname][1]
+            ));
+            continue;
+        }
         $settings->add(new admin_setting_configtext(
             'quizaccess_tagproctoring/' . $timingname,
             get_string('settings_' . $timingname, 'quizaccess_tagproctoring'),
             get_string('settings_' . $timingname . '_desc', 'quizaccess_tagproctoring'),
             $timingdefault,
             PARAM_INT
+        ));
+    }
+
+    // Server-side limits.
+    $settings->add(new admin_setting_heading(
+        'quizaccess_tagproctoring/limits_heading',
+        get_string('settings_limits', 'quizaccess_tagproctoring'),
+        get_string('settings_limits_desc', 'quizaccess_tagproctoring')
+    ));
+    $limitranges = [
+        'max_image_bytes' => [1, 1073741824],
+        'max_video_bytes' => [1, 1073741824],
+        'max_image_pixels' => [1, 100000000],
+        's3_presigned_seconds' => [60, 3600],
+        's3_timeout_seconds' => [30, 3600],
+        's3_connect_timeout_seconds' => [5, 120],
+        'scan_min_seconds' => [1, 3599],
+        'scan_max_seconds' => [2, 3600],
+        'maxevents_absolute' => [50, 5000],
+    ];
+    foreach (quizaccess_tagproctoring_limit_defaults() as $limitname => $limitdefault) {
+        $class = in_array($limitname, ['scan_min_seconds', 'scan_max_seconds'], true)
+            ? \quizaccess_tagproctoring\admin\setting_scan_limit::class
+            : \quizaccess_tagproctoring\admin_setting_range::class;
+        $settings->add(new $class(
+            'quizaccess_tagproctoring/' . $limitname,
+            get_string('settings_' . $limitname, 'quizaccess_tagproctoring'),
+            get_string('settings_' . $limitname . '_desc', 'quizaccess_tagproctoring'),
+            $limitdefault,
+            PARAM_INT,
+            $limitranges[$limitname][0],
+            $limitranges[$limitname][1]
         ));
     }
 

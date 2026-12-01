@@ -287,7 +287,10 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
                                 tfModel.detect(videoEl).then(function(objects) {
                                     var personBoxes = [];
                                     objects.forEach(function(o) {
-                                        if (o.score < (cfg.aiConfidence || 0.35)) {
+                                        var confidence = cfg.aiConfidence !== undefined && cfg.aiConfidence !== null
+                                            && cfg.aiConfidence !== ''
+                                            ? cfg.aiConfidence : 0.35;
+                                        if (o.score < confidence) {
                                             return;
                                         }
                                         var cls = o.class;
@@ -507,7 +510,7 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
         var MAX_SEC = (cfg && cfg.scanDuration && parseInt(cfg.scanDuration, 10) > 0)
             ? parseInt(cfg.scanDuration, 10)
             : 45;
-        var MIN_SEC = Math.min(10, MAX_SEC);
+        var MIN_SEC = Math.min(cfg.timings.scan_min_record_seconds, MAX_SEC);
         var elapsed = 0;
         var tickInterval = null;
         var started = false;
@@ -534,7 +537,7 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
             try {
                 // Cap the bitrate: browsers default to ~2.5 Mbps, which pushes a
                 // 45-second scan past common PHP post_max_size limits (8 MB).
-                var recorderOptions = {videoBitsPerSecond: 1000000};
+                var recorderOptions = {videoBitsPerSecond: cfg.timings.scan_video_bitrate};
                 if (recordingFormat.mimeType) {
                     recorderOptions.mimeType = recordingFormat.mimeType;
                 }
@@ -564,11 +567,12 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
                 if (mediaRecorder.state === 'inactive' && !started) {
                     // 5-second get-ready countdown before recording begins.
                     startBtn.disabled = true;
-                    var countdown = 5;
+                    var countdown = cfg.timings.scan_countdown_seconds;
                     statusEl.textContent = '';
                     timerEl.textContent = I18n.get('wizard_start_countdown', countdown);
 
-                    var cdInterval = setInterval(function() {
+                    var cdInterval;
+                    var countdownTick = function() {
                         countdown--;
                         if (countdown <= 0) {
                             clearInterval(cdInterval);
@@ -599,7 +603,12 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
                         } else {
                             timerEl.textContent = I18n.get('wizard_start_countdown', countdown);
                         }
-                    }, 1000);
+                    };
+                    if (countdown === 0) {
+                        countdownTick();
+                    } else {
+                        cdInterval = setInterval(countdownTick, 1000);
+                    }
 
                 } else if (mediaRecorder.state === 'recording') {
                     if (elapsed < MIN_SEC) {
@@ -864,7 +873,7 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
             var tl       = face.topLeft;
             var br       = face.bottomRight;
             var faceArea = (br[0] - tl[0]) * (br[1] - tl[1]);
-            if (faceArea / (640 * 480) < 0.05) {
+            if (faceArea / (640 * 480) < cfg.timings.selfie_min_face_ratio) {
                 ovalColor    = 'rgba(249,115,22,0.85)';
                 ovalDash     = [8, 4];
                 stableFrames = 0;
@@ -947,7 +956,7 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
                 lumaCount++;
             }
             avgLuma = lumaCount > 0 ? lumaSum / lumaCount : 128;
-            if (avgLuma < 30) {
+            if (avgLuma < cfg.timings.min_brightness) {
                 return {ok: false, reason: I18n.get('ui_lighting_too_dark_move_to_a_brighter_spot')};
             }
 
@@ -1179,7 +1188,7 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
                 for (bxi = bx0; bxi < bx1; bxi++) {
                     bp = byi * 128 + bxi;
                     btotal++;
-                    if (Math.abs(bluma[bp] - boxBaseline[bp]) > 30) {
+                    if (Math.abs(bluma[bp] - boxBaseline[bp]) > cfg.timings.idbox_change_threshold) {
                         bchanged++;
                     }
                     if (byi > by0 && byi < by1 - 1 && bxi > bx0 && bxi < bx1 - 1) {
@@ -1188,7 +1197,8 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
                     }
                 }
             }
-            return btotal > 0 && bedgeCount > 0 && (bchanged / btotal) >= 0.35 && (bedgeSum / bedgeCount) >= 6;
+            return btotal > 0 && bedgeCount > 0 && (bchanged / btotal) >= cfg.timings.idbox_changed_ratio
+                && (bedgeSum / bedgeCount) >= cfg.timings.idbox_edge_min;
         }
 
         /**
@@ -1263,7 +1273,7 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
             }
             avgLuma = lumaCount > 0 ? lumaSum / lumaCount : 128;
 
-            if (avgLuma < 25) {
+            if (avgLuma < cfg.timings.min_brightness_idphoto) {
                 cancelCountdown();
                 stableFrames = 0;
                 setGuide('rgba(249,115,22,.85)', I18n.get('ui_improve_room_lighting'));
@@ -1284,7 +1294,7 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
             var bottomRight = faces[0].bottomRight;
             if (!topLeft || !bottomRight) { return; }
             var faceCy = ((topLeft[1] + bottomRight[1]) / 2) / videoH;
-            if (faceCy > 0.65) {
+            if (faceCy > cfg.timings.selfie_max_face_y) {
                 cancelCountdown();
                 stableFrames = 0;
                 setGuide('rgba(249,115,22,.85)', I18n.get('ui_move_your_face_higher_in_the_frame'));
@@ -1364,7 +1374,7 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
                 lumaCount++;
             }
             avgLuma = lumaCount > 0 ? lumaSum / lumaCount : 128;
-            if (avgLuma < 30) { return {ok: false, reason: I18n.get('ui_lighting_too_dark')}; }
+            if (avgLuma < cfg.timings.min_brightness) { return {ok: false, reason: I18n.get('ui_lighting_too_dark')}; }
 
             lapSum = 0; lapCount = 0;
             for (ly = 1; ly < H - 1; ly += 4) {

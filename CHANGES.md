@@ -4,6 +4,14 @@ Upgrades preserve the previous site-wide room-scan behaviour (45 seconds, enable
 
 ## 1.0.7
 
+- Add settings regression coverage and document defaults and validation ranges.
+
+- Make media, S3, scan duration and default event limits configurable.
+
+- Make monitor frame caching, synchronization and event capture grace configurable.
+- Make room scan and identity capture thresholds configurable.
+- Make report screenshot matching configurable and preserve zero AI confidence.
+
 - Make remaining risk weights and the DevTools size threshold configurable; preserve zero for risk and AI settings.
 
 ## 1.0.6

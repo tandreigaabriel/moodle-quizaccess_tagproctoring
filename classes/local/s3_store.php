@@ -25,6 +25,10 @@
 
 namespace quizaccess_tagproctoring\local;
 
+defined('MOODLE_INTERNAL') || die();
+
+require_once(__DIR__ . '/../../lib.php');
+
 /**
  * Minimal S3 client (Signature Version 4) for room-scan videos, selfies, ID photos and screenshots.
  *
@@ -360,10 +364,11 @@ class s3_store {
      * Presigned GET URL (query-string authentication).
      *
      * @param string $key Object key.
-     * @param int $expires Lifetime in seconds (default 10 minutes).
+     * @param int|null $expires Lifetime in seconds (null uses the configured default).
      * @return string
      */
-    public function presigned_url(string $key, int $expires = 600): string {
+    public function presigned_url(string $key, ?int $expires = null): string {
+        $expires = $expires ?? quizaccess_tagproctoring_limit('s3_presigned_seconds');
         $url = $this->object_url($key);
         $parts = parse_url($url);
         $amzdate = gmdate('Ymd\THis\Z', $this->now());
@@ -554,7 +559,11 @@ class s3_store {
         require_once($CFG->libdir . '/filelib.php');
         $curl = new \curl(['ignoresecurity' => true]);
         $curl->setHeader($headers);
-        $options = ['CURLOPT_CONNECTTIMEOUT' => 20, 'CURLOPT_TIMEOUT' => 600, 'CURLOPT_RETURNTRANSFER' => true];
+        $options = [
+            'CURLOPT_CONNECTTIMEOUT' => quizaccess_tagproctoring_limit('s3_connect_timeout_seconds'),
+            'CURLOPT_TIMEOUT' => quizaccess_tagproctoring_limit('s3_timeout_seconds'),
+            'CURLOPT_RETURNTRANSFER' => true,
+        ];
         if ($method === 'PUT') {
             $body = (string) $curl->put($url, ['file' => $bodypath], $options);
         } else if ($method === 'DELETE') {

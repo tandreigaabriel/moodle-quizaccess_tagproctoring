@@ -564,7 +564,7 @@ function(Str, Templates, Notification, I18n) {
             var isHighlighted = hasSourceShots
                 ? shot.source === highlightSource
                 : !!(highlightTimes && highlightTimes.some(function(t) {
-                    return Math.abs(shot.time - t) <= 90;
+                    return Math.abs(shot.time - t) <= CFG2.timings.report_shot_match_seconds;
                 }));
             var isSuspicious = allEventTimes.some(function(t) {
                 return Math.abs(shot.time - t) <= 5;

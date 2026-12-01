@@ -69,10 +69,12 @@ class setting_seconds extends \admin_setting_configtext {
         if ($data === '' || $data === '0') {
             return true;
         }
-        if (!preg_match('/^\d+$/', $data) || (int) $data < $this->minimum || (int) $data > $this->maximum) {
+        $minimum = quizaccess_tagproctoring_limit('scan_min_seconds');
+        $maximum = quizaccess_tagproctoring_limit('scan_max_seconds');
+        if (!preg_match('/^\d+$/', $data) || (int) $data < $minimum || (int) $data > $maximum) {
             return get_string('error_scan_duration_range', 'quizaccess_tagproctoring', (object) [
-                'min' => $this->minimum,
-                'max' => $this->maximum,
+                'min' => $minimum,
+                'max' => $maximum,
             ]);
         }
         return true;
