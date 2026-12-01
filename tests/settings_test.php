@@ -175,4 +175,37 @@ final class settings_test extends \advanced_testcase {
         $this->assertTrue($setting->validate('.5'));
         $this->assertNotTrue($setting->validate('1.1'));
     }
+    /**
+     * Verify empty settings are stored and read as defaults.
+     */
+    public function test_empty_settings_are_preserved(): void {
+        $this->resetAfterTest();
+        foreach (
+            [['frame_cache_ms', 2000, PARAM_INT, 500, 10000],
+                  ['idbox_changed_ratio', 0.35, PARAM_FLOAT, 0, 1]] as [$name, $default, $type, $min, $max]
+        ) {
+            $setting = new admin_setting_range('quizaccess_tagproctoring/' . $name, 'Test', '', $default, $type, $min, $max);
+            $this->assertSame('', $setting->write_setting(''));
+            $this->assertSame('', get_config('quizaccess_tagproctoring', $name));
+            $reader = $type === PARAM_FLOAT ? 'quizaccess_tagproctoring_tuning' : 'quizaccess_tagproctoring_timing';
+            $this->assertSame($default, $reader($name));
+        }
+    }
+
+    /**
+     * Verify legacy zero migration leaves custom and missing values alone.
+     */
+    public function test_legacy_zero_migration(): void {
+        global $CFG;
+        require_once($CFG->dirroot . '/mod/quiz/accessrule/tagproctoring/db/upgradelib.php');
+        $this->resetAfterTest();
+        set_config('maxevents', '0', 'quizaccess_tagproctoring');
+        set_config('maxscreenshots', '25', 'quizaccess_tagproctoring');
+        unset_config('risk_score_screenshare', 'quizaccess_tagproctoring');
+        $changed = xmldb_quizaccess_tagproctoring_migrate_legacy_zeroes();
+        $this->assertContains('maxevents', $changed);
+        $this->assertSame('', get_config('quizaccess_tagproctoring', 'maxevents'));
+        $this->assertSame('25', get_config('quizaccess_tagproctoring', 'maxscreenshots'));
+        $this->assertFalse(get_config('quizaccess_tagproctoring', 'risk_score_screenshare'));
+    }
 }

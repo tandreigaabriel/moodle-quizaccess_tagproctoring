@@ -28,6 +28,9 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
     'use strict';
 
     var cfg = {};
+    var T = {scan_min_record_seconds: 10, scan_video_bitrate: 1000000, scan_countdown_seconds: 5,
+        selfie_min_face_ratio: 0.05, min_brightness: 30, idbox_change_threshold: 30,
+        idbox_changed_ratio: 0.35, idbox_edge_min: 6, min_brightness_idphoto: 25, selfie_max_face_y: 0.65};
     // Error strings loaded from Moodle lang on init.
     var ES = {};
 
@@ -510,7 +513,7 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
         var MAX_SEC = (cfg && cfg.scanDuration && parseInt(cfg.scanDuration, 10) > 0)
             ? parseInt(cfg.scanDuration, 10)
             : 45;
-        var MIN_SEC = Math.min(cfg.timings.scan_min_record_seconds, MAX_SEC);
+        var MIN_SEC = Math.min(T.scan_min_record_seconds, MAX_SEC);
         var elapsed = 0;
         var tickInterval = null;
         var started = false;
@@ -537,7 +540,7 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
             try {
                 // Cap the bitrate: browsers default to ~2.5 Mbps, which pushes a
                 // 45-second scan past common PHP post_max_size limits (8 MB).
-                var recorderOptions = {videoBitsPerSecond: cfg.timings.scan_video_bitrate};
+                var recorderOptions = {videoBitsPerSecond: T.scan_video_bitrate};
                 if (recordingFormat.mimeType) {
                     recorderOptions.mimeType = recordingFormat.mimeType;
                 }
@@ -567,7 +570,7 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
                 if (mediaRecorder.state === 'inactive' && !started) {
                     // 5-second get-ready countdown before recording begins.
                     startBtn.disabled = true;
-                    var countdown = cfg.timings.scan_countdown_seconds;
+                    var countdown = T.scan_countdown_seconds;
                     statusEl.textContent = '';
                     timerEl.textContent = I18n.get('wizard_start_countdown', countdown);
 
@@ -873,7 +876,7 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
             var tl       = face.topLeft;
             var br       = face.bottomRight;
             var faceArea = (br[0] - tl[0]) * (br[1] - tl[1]);
-            if (faceArea / (640 * 480) < cfg.timings.selfie_min_face_ratio) {
+            if (faceArea / (640 * 480) < T.selfie_min_face_ratio) {
                 ovalColor    = 'rgba(249,115,22,0.85)';
                 ovalDash     = [8, 4];
                 stableFrames = 0;
@@ -956,7 +959,7 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
                 lumaCount++;
             }
             avgLuma = lumaCount > 0 ? lumaSum / lumaCount : 128;
-            if (avgLuma < cfg.timings.min_brightness) {
+            if (avgLuma < T.min_brightness) {
                 return {ok: false, reason: I18n.get('ui_lighting_too_dark_move_to_a_brighter_spot')};
             }
 
@@ -1188,7 +1191,7 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
                 for (bxi = bx0; bxi < bx1; bxi++) {
                     bp = byi * 128 + bxi;
                     btotal++;
-                    if (Math.abs(bluma[bp] - boxBaseline[bp]) > cfg.timings.idbox_change_threshold) {
+                    if (Math.abs(bluma[bp] - boxBaseline[bp]) > T.idbox_change_threshold) {
                         bchanged++;
                     }
                     if (byi > by0 && byi < by1 - 1 && bxi > bx0 && bxi < bx1 - 1) {
@@ -1197,8 +1200,8 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
                     }
                 }
             }
-            return btotal > 0 && bedgeCount > 0 && (bchanged / btotal) >= cfg.timings.idbox_changed_ratio
-                && (bedgeSum / bedgeCount) >= cfg.timings.idbox_edge_min;
+            return btotal > 0 && bedgeCount > 0 && (bchanged / btotal) >= T.idbox_changed_ratio
+                && (bedgeSum / bedgeCount) >= T.idbox_edge_min;
         }
 
         /**
@@ -1273,7 +1276,7 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
             }
             avgLuma = lumaCount > 0 ? lumaSum / lumaCount : 128;
 
-            if (avgLuma < cfg.timings.min_brightness_idphoto) {
+            if (avgLuma < T.min_brightness_idphoto) {
                 cancelCountdown();
                 stableFrames = 0;
                 setGuide('rgba(249,115,22,.85)', I18n.get('ui_improve_room_lighting'));
@@ -1294,7 +1297,7 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
             var bottomRight = faces[0].bottomRight;
             if (!topLeft || !bottomRight) { return; }
             var faceCy = ((topLeft[1] + bottomRight[1]) / 2) / videoH;
-            if (faceCy > cfg.timings.selfie_max_face_y) {
+            if (faceCy > T.selfie_max_face_y) {
                 cancelCountdown();
                 stableFrames = 0;
                 setGuide('rgba(249,115,22,.85)', I18n.get('ui_move_your_face_higher_in_the_frame'));
@@ -1374,7 +1377,7 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
                 lumaCount++;
             }
             avgLuma = lumaCount > 0 ? lumaSum / lumaCount : 128;
-            if (avgLuma < cfg.timings.min_brightness) { return {ok: false, reason: I18n.get('ui_lighting_too_dark')}; }
+            if (avgLuma < T.min_brightness) { return {ok: false, reason: I18n.get('ui_lighting_too_dark')}; }
 
             lapSum = 0; lapCount = 0;
             for (ly = 1; ly < H - 1; ly += 4) {
@@ -1669,7 +1672,14 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
          */
         init: function() {
             return I18n.load().then(function() {
-            cfg = window.tagproctoringRecorderConfig;
+            cfg = window.tagproctoringRecorderConfig || {};
+            Object.keys(T).forEach(function(key) {
+                var raw = cfg.timings && cfg.timings[key];
+                var value = raw === null || raw === undefined || raw === '' ? NaN : Number(raw);
+                if (Number.isFinite(value) && value >= 0) {
+                    T[key] = value;
+                }
+            });
             Str.get_strings([
                 {key: 'error_media_unavailable', component: 'quizaccess_tagproctoring'},
             ]).then(function(strs) {

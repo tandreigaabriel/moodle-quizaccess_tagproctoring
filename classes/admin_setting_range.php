@@ -47,9 +47,26 @@ class admin_setting_range extends \admin_setting_configtext {
      * @param float $maximum Maximum value.
      */
     public function __construct($name, $title, $description, $default, $type, $minimum, $maximum) {
-        parent::__construct($name, $title, $description, $default, $type);
+        parent::__construct($name, $title, $description . ' ' . get_string(
+            'settings_empty_default',
+            'quizaccess_tagproctoring',
+            $default
+        ), $default, $type);
         $this->minimum = $minimum;
         $this->maximum = $maximum;
+    }
+
+    /**
+     * Preserve an empty value instead of Moodle's integer conversion to zero.
+     *
+     * @param string $data Submitted value.
+     * @return string Error message or empty string on success.
+     */
+    public function write_setting($data) {
+        if (trim((string) $data) === '') {
+            return $this->config_write($this->name, '') ? '' : get_string('errorsetting', 'admin');
+        }
+        return parent::write_setting($data);
     }
 
     /**
@@ -59,6 +76,9 @@ class admin_setting_range extends \admin_setting_configtext {
      * @return mixed True or an error string.
      */
     public function validate($data) {
+        if (trim((string) $data) === '') {
+            return true;
+        }
         $result = $this->paramtype === PARAM_FLOAT ? true : parent::validate($data);
         if ($result !== true || !is_numeric($data) || $data < $this->minimum || $data > $this->maximum) {
             return get_string('validateerror', 'admin');

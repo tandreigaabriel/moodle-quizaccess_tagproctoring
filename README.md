@@ -109,6 +109,8 @@ using it on a site requires a licence key for that site.
 
 ### Global settings — Site administration → Plugins → Quiz access rules → TAG Proctoring
 
+For numeric tuning and limits below, empty means the default and 0 means zero where allowed.
+
 | Setting                     | Description                                                             |
 | --------------------------- | ----------------------------------------------------------------------- |
 | Licence key                 | External activation key — contact the provider for terms                          |

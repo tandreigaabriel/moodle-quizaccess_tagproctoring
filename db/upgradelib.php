@@ -106,3 +106,24 @@ function xmldb_quizaccess_tagproctoring_keep_site_scan_behaviour(): array {
     }
     return $changed;
 }
+
+/**
+ * Preserve legacy zero-as-default settings during upgrade.
+ *
+ * @return array Names of settings changed.
+ */
+function xmldb_quizaccess_tagproctoring_migrate_legacy_zeroes(): array {
+    $names = ['maxevents', 'maxscreenshots', 'risk_score_screenshare', 'risk_score_multiplescreen',
+        'risk_score_fullscreenexit', 'risk_score_tabswitch', 'risk_score_visibilityhidden', 'risk_score_copypaste',
+        'risk_score_devtools', 'risk_score_suspicious_scan', 'risk_threshold_high', 'risk_threshold_medium',
+        'ai_confidence_threshold', 'faceturn_sensitivity'];
+    $changed = [];
+    foreach ($names as $name) {
+        $value = get_config('quizaccess_tagproctoring', $name);
+        if ($value !== false && (string) $value === '0') {
+            set_config($name, '', 'quizaccess_tagproctoring');
+            $changed[] = $name;
+        }
+    }
+    return $changed;
+}

@@ -77,10 +77,10 @@ function quizaccess_tagproctoring_get_report_url($cid, $cmid, $quizid) {
     ]);
 }
 
-/** @var int Shortest room scan allowed, in seconds (site setting and per-quiz override). */
+/** @var int Default minimum room scan duration; adjustable using scan_min_seconds. */
 define('QUIZACCESS_TAGPROCTORING_MIN_SCAN_SECONDS', 30);
 
-/** @var int Longest room scan allowed, in seconds (about 22 MB of video at the 1 Mbps recording rate). */
+/** @var int Default maximum room scan duration; adjustable using scan_max_seconds. Video bitrate is configurable. */
 define('QUIZACCESS_TAGPROCTORING_MAX_SCAN_SECONDS', 180);
 
 /** @var int Room scan length used when the site setting has never been saved. */
@@ -118,7 +118,7 @@ function quizaccess_tagproctoring_site_scan_duration(): int {
  * Keep a room scan length within the allowed range.
  *
  * @param int $seconds Requested seconds.
- * @return int Seconds between QUIZACCESS_TAGPROCTORING_MIN_SCAN_SECONDS and QUIZACCESS_TAGPROCTORING_MAX_SCAN_SECONDS.
+ * @return int Seconds between the configured scan_min_seconds and scan_max_seconds.
  */
 function quizaccess_tagproctoring_clamp_scan_duration(int $seconds): int {
     return min(

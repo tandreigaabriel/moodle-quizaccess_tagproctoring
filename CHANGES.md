@@ -4,6 +4,8 @@ Upgrades preserve the previous site-wide room-scan behaviour (45 seconds, enable
 
 ## 1.0.7
 
+- Migrate legacy zero values that previously meant default to empty settings during upgrade.
+
 - Add settings regression coverage and document defaults and validation ranges.
 
 - Make media, S3, scan duration and default event limits configurable.

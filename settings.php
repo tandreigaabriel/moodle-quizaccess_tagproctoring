@@ -346,12 +346,15 @@ if ($ADMIN->fulltree) {
             ));
             continue;
         }
-        $settings->add(new admin_setting_configtext(
+        $settings->add(new \quizaccess_tagproctoring\admin_setting_range(
             'quizaccess_tagproctoring/' . $timingname,
             get_string('settings_' . $timingname, 'quizaccess_tagproctoring'),
             get_string('settings_' . $timingname . '_desc', 'quizaccess_tagproctoring'),
             $timingdefault,
-            PARAM_INT
+            PARAM_INT,
+            in_array($timingname, ['max_event_screenshots', 'maxevents_per_hour', 'maxscreenshots_per_hour',
+                'event_dedupe_seconds'], true) ? 0 : 1,
+            PHP_INT_MAX
         ));
     }
 

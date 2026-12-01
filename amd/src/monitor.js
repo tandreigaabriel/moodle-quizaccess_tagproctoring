@@ -1169,10 +1169,11 @@ function(Ajax, I18n, Templates, Notification) {
                 return;
             }
 
-            // Admin "Timings and limits"; a missing or non-positive value falls back to the default.
+            // Zero is meaningful for the DevTools threshold and event screenshot grace.
             Object.keys(TIMING_DEFAULTS).forEach(function(k) {
                 var v = cfg.timings ? parseInt(cfg.timings[k], 10) : NaN;
-                T[k] = (v > 0) ? v : TIMING_DEFAULTS[k];
+                T[k] = Number.isFinite(v) && (v > 0 || (v === 0 &&
+                    (k === 'devtoolsSizeThreshold' || k === 'eventShotGraceMs'))) ? v : TIMING_DEFAULTS[k];
             });
 
             // Log browser and OS info once at session start so invigilators can

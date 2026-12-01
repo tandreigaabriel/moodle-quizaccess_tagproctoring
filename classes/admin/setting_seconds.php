@@ -30,6 +30,19 @@ require_once($CFG->libdir . '/adminlib.php');
  */
 class setting_seconds extends \admin_setting_configtext {
     /**
+     * Preserve an empty site setting.
+     *
+     * @param string $data Submitted value.
+     * @return string Error message or empty string on success.
+     */
+    public function write_setting($data) {
+        if (trim((string) $data) === '') {
+            return $this->config_write($this->name, '') ? '' : get_string('errorsetting', 'admin');
+        }
+        return parent::write_setting($data);
+    }
+
+    /**
      * Accept only whole numbers between the minimum and the maximum.
      *
      * @param string $data Submitted value.
@@ -40,16 +53,18 @@ class setting_seconds extends \admin_setting_configtext {
         if ($data === '' || $data === '0') {
             return true;
         }
-        $minimum = optional_param(
-            's_quizaccess_tagproctoring_scan_min_seconds',
-            quizaccess_tagproctoring_limit('scan_min_seconds'),
-            PARAM_INT
-        );
-        $maximum = optional_param(
-            's_quizaccess_tagproctoring_scan_max_seconds',
-            quizaccess_tagproctoring_limit('scan_max_seconds'),
-            PARAM_INT
-        );
+        $minimum = quizaccess_tagproctoring_limit('scan_min_seconds');
+        $maximum = quizaccess_tagproctoring_limit('scan_max_seconds');
+        foreach (['scan_min_seconds' => [1, 3599], 'scan_max_seconds' => [2, 3600]] as $name => $range) {
+            $raw = optional_param('s_quizaccess_tagproctoring_' . $name, '', PARAM_RAW_TRIMMED);
+            if (preg_match('/^\d+$/', $raw) && (int) $raw >= $range[0] && (int) $raw <= $range[1]) {
+                if ($name === 'scan_min_seconds') {
+                    $minimum = (int) $raw;
+                } else {
+                    $maximum = (int) $raw;
+                }
+            }
+        }
         if (!preg_match('/^\d+$/', $data) || (int) $data < $minimum || (int) $data > $maximum) {
             return get_string('error_scan_duration_range', 'quizaccess_tagproctoring', (object) [
                 'min' => $minimum,
