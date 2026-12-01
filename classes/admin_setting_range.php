@@ -63,7 +63,7 @@ class admin_setting_range extends \admin_setting_configtext {
      * @return string Error message or empty string on success.
      */
     public function write_setting($data) {
-        if (trim((string) $data) === '') {
+        if (trim((string) $data) === '' || ($this->minimum > 0 && is_numeric($data) && (float) $data == 0)) {
             return $this->config_write($this->name, '') ? '' : get_string('errorsetting', 'admin');
         }
         return parent::write_setting($data);
@@ -76,7 +76,7 @@ class admin_setting_range extends \admin_setting_configtext {
      * @return mixed True or an error string.
      */
     public function validate($data) {
-        if (trim((string) $data) === '') {
+        if (trim((string) $data) === '' || ($this->minimum > 0 && is_numeric($data) && (float) $data == 0)) {
             return true;
         }
         $result = $this->paramtype === PARAM_FLOAT ? true : parent::validate($data);

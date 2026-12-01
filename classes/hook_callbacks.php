@@ -87,7 +87,7 @@ class hook_callbacks {
                     'medium' => get_string('grades_status_medium', 'quizaccess_tagproctoring'),
                     'low'    => get_string('grades_status_low', 'quizaccess_tagproctoring'),
                 ],
-        ]);
+        ], true);
         $PAGE->requires->js_call_amd('quizaccess_tagproctoring/grades_column', 'init');
     }
 }

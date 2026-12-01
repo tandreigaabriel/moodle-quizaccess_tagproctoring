@@ -4,6 +4,8 @@ Upgrades preserve the previous site-wide room-scan behaviour (45 seconds, enable
 
 ## 1.0.7
 
+- Apply consistent empty and zero defaults, validate scan bounds together and load configuration before AMD modules.
+
 - Migrate legacy zero values that previously meant default to empty settings during upgrade.
 
 - Add settings regression coverage and document defaults and validation ranges.
@@ -12,9 +14,9 @@ Upgrades preserve the previous site-wide room-scan behaviour (45 seconds, enable
 
 - Make monitor frame caching, synchronization and event capture grace configurable.
 - Make room scan and identity capture thresholds configurable.
-- Make report screenshot matching configurable and preserve zero AI confidence.
+- Make report screenshot matching configurable and default zero AI confidence.
 
-- Make remaining risk weights and the DevTools size threshold configurable; preserve zero for risk and AI settings.
+- Make remaining risk weights and the DevTools size threshold configurable; preserve zero for risk settings.
 
 ## 1.0.6
 

@@ -226,21 +226,25 @@ if ($ADMIN->fulltree) {
     ));
 
     // Max screenshots per attempt.
-    $settings->add(new admin_setting_configtext(
+    $settings->add(new \quizaccess_tagproctoring\admin_setting_range(
         'quizaccess_tagproctoring/maxscreenshots',
         get_string('settings_maxscreenshots', 'quizaccess_tagproctoring'),
         get_string('settings_maxscreenshots_desc', 'quizaccess_tagproctoring'),
         20,
-        PARAM_INT
+        PARAM_INT,
+        1,
+        PHP_INT_MAX
     ));
 
     // Max suspicious events per attempt.
-    $settings->add(new admin_setting_configtext(
+    $settings->add(new \quizaccess_tagproctoring\admin_setting_range(
         'quizaccess_tagproctoring/maxevents',
         get_string('settings_maxevents', 'quizaccess_tagproctoring'),
         get_string('settings_maxevents_desc', 'quizaccess_tagproctoring'),
         500,
-        PARAM_INT
+        PARAM_INT,
+        1,
+        PHP_INT_MAX
     ));
 
     // Which suspicious events take a screenshot (all by default).
@@ -263,12 +267,14 @@ if ($ADMIN->fulltree) {
     ));
 
     // Minimum seconds between two screenshots of one attempt (client and server).
-    $settings->add(new admin_setting_configtext(
+    $settings->add(new \quizaccess_tagproctoring\admin_setting_range(
         'quizaccess_tagproctoring/screenshotmingap',
         get_string('settings_screenshotmingap', 'quizaccess_tagproctoring'),
         get_string('settings_screenshotmingap_desc', 'quizaccess_tagproctoring'),
         2,
-        PARAM_INT
+        PARAM_INT,
+        1,
+        PHP_INT_MAX
     ));
 
     // Detection settings.
@@ -278,20 +284,24 @@ if ($ADMIN->fulltree) {
         ''
     ));
 
-    $settings->add(new admin_setting_configtext(
+    $settings->add(new \quizaccess_tagproctoring\admin_setting_range(
         'quizaccess_tagproctoring/ai_confidence_threshold',
         get_string('settings_ai_confidence_threshold', 'quizaccess_tagproctoring'),
         get_string('settings_ai_confidence_threshold_desc', 'quizaccess_tagproctoring'),
         get_string('settings_ai_confidence_threshold_default', 'quizaccess_tagproctoring'),
-        PARAM_TEXT
+        PARAM_FLOAT,
+        0.01,
+        1
     ));
 
-    $settings->add(new admin_setting_configtext(
+    $settings->add(new \quizaccess_tagproctoring\admin_setting_range(
         'quizaccess_tagproctoring/ai_min_detections',
         get_string('settings_ai_min_detections', 'quizaccess_tagproctoring'),
         get_string('settings_ai_min_detections_desc', 'quizaccess_tagproctoring'),
         3,
-        PARAM_INT
+        PARAM_INT,
+        1,
+        PHP_INT_MAX
     ));
 
     $settings->add(new admin_setting_configtextarea(
@@ -302,12 +312,14 @@ if ($ADMIN->fulltree) {
         PARAM_TEXT
     ));
 
-    $settings->add(new admin_setting_configtext(
+    $settings->add(new \quizaccess_tagproctoring\admin_setting_range(
         'quizaccess_tagproctoring/faceturn_sensitivity',
         get_string('settings_faceturn_sensitivity', 'quizaccess_tagproctoring'),
         get_string('settings_faceturn_sensitivity_desc', 'quizaccess_tagproctoring'),
         get_string('settings_faceturn_sensitivity_default', 'quizaccess_tagproctoring'),
-        PARAM_TEXT
+        PARAM_FLOAT,
+        0.01,
+        1
     ));
 
     // Timings and limits — every interval, delay and size used by the in-exam monitor.

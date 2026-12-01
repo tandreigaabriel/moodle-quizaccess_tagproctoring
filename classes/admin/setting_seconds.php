@@ -36,7 +36,7 @@ class setting_seconds extends \admin_setting_configtext {
      * @return string Error message or empty string on success.
      */
     public function write_setting($data) {
-        if (trim((string) $data) === '') {
+        if (trim((string) $data) === '' || trim((string) $data) === '0') {
             return $this->config_write($this->name, '') ? '' : get_string('errorsetting', 'admin');
         }
         return parent::write_setting($data);
@@ -56,8 +56,11 @@ class setting_seconds extends \admin_setting_configtext {
         $minimum = quizaccess_tagproctoring_limit('scan_min_seconds');
         $maximum = quizaccess_tagproctoring_limit('scan_max_seconds');
         foreach (['scan_min_seconds' => [1, 3599], 'scan_max_seconds' => [2, 3600]] as $name => $range) {
-            $raw = optional_param('s_quizaccess_tagproctoring_' . $name, '', PARAM_RAW_TRIMMED);
-            if (preg_match('/^\d+$/', $raw) && (int) $raw >= $range[0] && (int) $raw <= $range[1]) {
+            $raw = optional_param('s_quizaccess_tagproctoring_' . $name, null, PARAM_RAW_TRIMMED);
+            if ($raw === '' || $raw === '0') {
+                $raw = quizaccess_tagproctoring_limit_defaults()[$name];
+            }
+            if ($raw !== null && preg_match('/^\d+$/', (string) $raw) && (int) $raw >= $range[0] && (int) $raw <= $range[1]) {
                 if ($name === 'scan_min_seconds') {
                     $minimum = (int) $raw;
                 } else {

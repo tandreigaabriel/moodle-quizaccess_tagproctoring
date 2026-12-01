@@ -321,7 +321,7 @@ $PAGE->requires->data_for_js('tagproctoringReportConfig', [
         'sesskey'         => $reportsesskey,
         'quizid'          => (int) $quiz->id,
         'timings'         => ['report_shot_match_seconds' => quizaccess_tagproctoring_timing('report_shot_match_seconds')],
-]);
+], true);
 $PAGE->requires->js_call_amd('quizaccess_tagproctoring/report', 'init');
 
 $quizname = format_string($quizobj->get_quiz_name());

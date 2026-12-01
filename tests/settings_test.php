@@ -149,6 +149,10 @@ final class settings_test extends \advanced_testcase {
         $this->assertSame($error, $max->validate('40'));
         $this->assertTrue($min->validate('79'));
         $this->assertTrue($max->validate('41'));
+        $_POST['s_quizaccess_tagproctoring_scan_max_seconds'] = '';
+        $this->assertTrue($min->validate('100'));
+        $this->assertSame($error, $min->validate('500'));
+        unset($_POST['s_quizaccess_tagproctoring_scan_max_seconds']);
     }
     /**
      * Verify zero caps and decimal range inputs.
@@ -158,8 +162,8 @@ final class settings_test extends \advanced_testcase {
         $component = 'quizaccess_tagproctoring';
         set_config('maxevents', 0, $component);
         set_config('maxscreenshots', 0, $component);
-        $this->assertSame(0, quizaccess_tagproctoring_event_cap(0));
-        $this->assertSame(0, quizaccess_tagproctoring_attempt_cap('maxscreenshots', 20, 'maxscreenshots_per_hour', 0));
+        $this->assertSame(500, quizaccess_tagproctoring_event_cap(0));
+        $this->assertSame(20, quizaccess_tagproctoring_attempt_cap('maxscreenshots', 20, 'maxscreenshots_per_hour', 0));
         set_config('maxevents', 42, $component);
         $this->assertSame(42, quizaccess_tagproctoring_event_cap(0));
         $setting = new \quizaccess_tagproctoring\admin_setting_range(
@@ -171,6 +175,17 @@ final class settings_test extends \advanced_testcase {
             0,
             1
         );
+        $positive = new \quizaccess_tagproctoring\admin_setting_range(
+            'quizaccess_tagproctoring/maxevents',
+            'Test',
+            '',
+            500,
+            PARAM_INT,
+            1,
+            PHP_INT_MAX
+        );
+        $this->assertSame('', $positive->write_setting('0'));
+        $this->assertSame('', get_config($component, 'maxevents'));
         $this->assertTrue($setting->validate('0.50'));
         $this->assertTrue($setting->validate('.5'));
         $this->assertNotTrue($setting->validate('1.1'));
@@ -202,7 +217,11 @@ final class settings_test extends \advanced_testcase {
         set_config('maxevents', '0', 'quizaccess_tagproctoring');
         set_config('maxscreenshots', '25', 'quizaccess_tagproctoring');
         unset_config('risk_score_screenshare', 'quizaccess_tagproctoring');
+        set_config('face_check_interval', '0', 'quizaccess_tagproctoring');
+        $this->assertSame(3, quizaccess_tagproctoring_timing('face_check_interval'));
         $changed = xmldb_quizaccess_tagproctoring_migrate_legacy_zeroes();
+        $this->assertContains('face_check_interval', $changed);
+        $this->assertSame('', get_config('quizaccess_tagproctoring', 'face_check_interval'));
         $this->assertContains('maxevents', $changed);
         $this->assertSame('', get_config('quizaccess_tagproctoring', 'maxevents'));
         $this->assertSame('25', get_config('quizaccess_tagproctoring', 'maxscreenshots'));

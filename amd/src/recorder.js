@@ -290,9 +290,9 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
                                 tfModel.detect(videoEl).then(function(objects) {
                                     var personBoxes = [];
                                     objects.forEach(function(o) {
-                                        var confidence = cfg.aiConfidence !== undefined && cfg.aiConfidence !== null
-                                            && cfg.aiConfidence !== ''
-                                            ? cfg.aiConfidence : 0.35;
+                                        var configuredConfidence = Number(cfg.aiConfidence);
+                                        var confidence = Number.isFinite(configuredConfidence) && configuredConfidence > 0
+                                            ? configuredConfidence : 0.35;
                                         if (o.score < confidence) {
                                             return;
                                         }
@@ -1676,7 +1676,9 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
             Object.keys(T).forEach(function(key) {
                 var raw = cfg.timings && cfg.timings[key];
                 var value = raw === null || raw === undefined || raw === '' ? NaN : Number(raw);
-                if (Number.isFinite(value) && value >= 0) {
+                var zeroAllowed = key === 'scan_countdown_seconds' || key.indexOf('min_brightness') === 0 ||
+                    key.indexOf('idbox_') === 0;
+                if (Number.isFinite(value) && (value > 0 || (zeroAllowed && value === 0))) {
                     T[key] = value;
                 }
             });

@@ -102,12 +102,12 @@ using it on a site requires a licence key for that site.
    mod/quiz/accessrule/tagproctoring/
    ```
 2. Log in as a Moodle administrator and go to **Site administration → Notifications** to run the database upgrade. This creates the required tables.
-3. Enter the licence key received with your Moodle Marketplace purchase (or the trial key requested from the listing — see *Commercial licence*): go to **Site administration → Plugins → Quiz access rules → TAG Proctoring** and paste it. The plugin contacts the activation service and stores the licence status.
+3. Enter the licence key received with your Moodle Marketplace purchase (or the trial key requested from the listing — see *Commercial licence*): go to **Site administration → Plugins → Activity modules → Quiz → TAG Proctoring** and paste it. The plugin contacts the activation service and stores the licence status.
 4. Enable the access rule on a quiz via **Quiz settings → Extra restrictions on attempts → Enable TAG Proctoring**.
 
 ## Configuration
 
-### Global settings — Site administration → Plugins → Quiz access rules → TAG Proctoring
+### Global settings — Site administration → Plugins → Activity modules → Quiz → TAG Proctoring
 
 For numeric tuning and limits below, empty means the default and 0 means zero where allowed.
 
@@ -215,7 +215,7 @@ Save the S3 settings and use **Test S3 connection** to check upload, listing, si
 
 ## Settings added in 1.0.7
 
-Site administration → Plugins → Activity modules → Quiz → TAG Proctoring. Empty or missing reader values use defaults; zero is retained for risk weights.
+Site administration → Plugins → Activity modules → Quiz → TAG Proctoring. Empty values use defaults; zero is literal only for numeric settings with minimum zero, while other numeric settings (including AI confidence and face-turn sensitivity, minimum 0.01) use their defaults.
 
 
 ### Risk scoring
@@ -265,4 +265,4 @@ Site administration → Plugins → Activity modules → Quiz → TAG Proctoring
 
 ## Limits
 
-Site administration → Plugins → Quiz access rules → TAG Proctoring → Limits controls media sizes and image pixels, S3 timeouts and link lifetime, scan duration bounds, and scan duration bounds. The minimum scan duration must be lower than the maximum; save them in an order that preserves this relationship. PHP and site upload limits also apply. Multipart requests need space for form fields and boundaries. Existing settings retain their previous defaults.
+Site administration → Plugins → Activity modules → Quiz → TAG Proctoring → Limits controls media sizes and image pixels, S3 timeouts and link lifetime, and scan duration bounds. The minimum scan duration must be lower than the maximum; save them in an order that preserves this relationship. PHP and site upload limits also apply. Multipart requests need space for form fields and boundaries. Existing settings retain their previous defaults.

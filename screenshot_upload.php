@@ -76,7 +76,9 @@ try {
     if (in_array($source, $periodicsources, true)) {
         $interval = get_config('quizaccess_tagproctoring', 'screenshotinterval');
         if ($interval === false || (int) $interval <= 0) {
-            throw new moodle_exception('invalidparameter', 'error');
+            ob_end_clean();
+            echo json_encode(['status' => 'ok', 'skipped' => true]);
+            exit;
         }
         $maxshots = quizaccess_tagproctoring_attempt_cap('maxscreenshots', 20, 'maxscreenshots_per_hour', (int) $quizid);
         [$insql, $inparams] = $DB->get_in_or_equal($periodicsources, SQL_PARAMS_NAMED);

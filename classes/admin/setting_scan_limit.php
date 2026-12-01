@@ -41,7 +41,7 @@ class setting_scan_limit extends \quizaccess_tagproctoring\admin_setting_range {
         if ($result !== true) {
             return $result;
         }
-        if (trim((string) $data) === '') {
+        if (trim((string) $data) === '' || trim((string) $data) === '0') {
             $data = quizaccess_tagproctoring_limit_defaults()[$this->name];
         }
         $ismin = $this->name === 'scan_min_seconds';
@@ -51,6 +51,9 @@ class setting_scan_limit extends \quizaccess_tagproctoring\admin_setting_range {
             quizaccess_tagproctoring_limit($othername),
             PARAM_RAW_TRIMMED
         );
+        if ($other === '' || $other === '0') {
+            $other = quizaccess_tagproctoring_limit_defaults()[$othername];
+        }
         $range = $ismin ? [2, 3600] : [1, 3599];
         if (!preg_match('/^\d+$/', (string) $other) || (int) $other < $range[0] || (int) $other > $range[1]) {
             $other = quizaccess_tagproctoring_limit($othername);

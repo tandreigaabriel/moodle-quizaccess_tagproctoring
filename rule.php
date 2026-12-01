@@ -325,7 +325,8 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
         $scanduration = quizaccess_tagproctoring_scan_duration($quizsetting ? (int) $quizsetting->durationsec : 0);
 
         $aiconfidence = get_config('quizaccess_tagproctoring', 'ai_confidence_threshold');
-        $aiconfidence = ($aiconfidence === false || $aiconfidence === '') ? 0.35 : (float) $aiconfidence;
+        $aiconfidence = ($aiconfidence === false || $aiconfidence === '' || (float) $aiconfidence <= 0)
+            ? 0.35 : (float) $aiconfidence;
         $rawflagged = get_config('quizaccess_tagproctoring', 'ai_flagged_objects');
         $flaggedobjects = $rawflagged
             ? array_values(array_filter(array_map('trim', explode("\n", $rawflagged))))
@@ -350,7 +351,7 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
                 'aiConfidence'    => $aiconfidence,
                 'flaggedObjects'  => $flaggedobjects,
                 'timings'         => quizaccess_tagproctoring_monitor_timings(),
-        ]);
+        ], true);
         $PAGE->requires->js_call_amd('quizaccess_tagproctoring/recorder', 'init');
     }
 
@@ -464,11 +465,12 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
         $enableevents = ($rawev !== false) ? (int) $rawev : 1;
 
         $faceturnsensitivity = get_config('quizaccess_tagproctoring', 'faceturn_sensitivity');
-        $faceturnsensitivity = ($faceturnsensitivity === false || $faceturnsensitivity === '')
+        $faceturnsensitivity = ($faceturnsensitivity === false || $faceturnsensitivity === '' || (float) $faceturnsensitivity <= 0)
             ? 0.30 : (float) $faceturnsensitivity;
 
         $rawmaxscreenshots = get_config('quizaccess_tagproctoring', 'maxscreenshots');
-        $maxscreenshots = ($rawmaxscreenshots === false || $rawmaxscreenshots === '') ? 20 : (int) $rawmaxscreenshots;
+        $maxscreenshots = ($rawmaxscreenshots === false || $rawmaxscreenshots === '' || (int) $rawmaxscreenshots <= 0)
+            ? 20 : (int) $rawmaxscreenshots;
 
         $page->requires->data_for_js('tagproctoringMonitorConfig', [
             'cmid'                => (int) $this->quizobj->get_cm()->id,
@@ -484,7 +486,7 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
             'vendorBase'          => (new moodle_url(
                 '/mod/quiz/accessrule/tagproctoring/vendor'
             ))->out(false),
-        ]);
+        ], true);
         $page->requires->js_call_amd('quizaccess_tagproctoring/monitor', 'init');
     }
 

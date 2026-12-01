@@ -579,7 +579,8 @@ function(Ajax, I18n, Templates, Notification) {
                 var eyeMidX = (lm[0][0] + lm[1][0]) / 2;
                 var eyeDist = Math.abs(lm[1][0] - lm[0][0]) || 1;
                 var turnRatio = Math.abs(lm[2][0] - eyeMidX) / eyeDist;
-                var turnThreshold = parseFloat(cfg.faceTurnSensitivity) || 0.3;
+                var turnValue = Number(cfg.faceTurnSensitivity);
+                var turnThreshold = Number.isFinite(turnValue) && turnValue > 0 ? turnValue : 0.3;
                 if (turnRatio > turnThreshold) {
                     faceTurnCount++;
                     if (faceTurnCount >= polls(T.faceTurnSeconds) &&

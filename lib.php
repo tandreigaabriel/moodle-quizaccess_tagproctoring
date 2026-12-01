@@ -146,7 +146,7 @@ function quizaccess_tagproctoring_limit_defaults(): array {
 }
 
 /**
- * Read a server-side limit, retaining zero when configured.
+ * Read a server-side limit; empty and zero use its default.
  *
  * @param string $name Setting name.
  * @return int Configured value or default.
@@ -154,7 +154,7 @@ function quizaccess_tagproctoring_limit_defaults(): array {
 function quizaccess_tagproctoring_limit(string $name): int {
     $defaults = quizaccess_tagproctoring_limit_defaults();
     $raw = get_config('quizaccess_tagproctoring', $name);
-    return (int) (($raw === false || $raw === '') ? ($defaults[$name] ?? 0) : $raw);
+    return (int) (($raw === false || $raw === '' || (float) $raw == 0) ? ($defaults[$name] ?? 0) : $raw);
 }
 
 /**
@@ -249,7 +249,7 @@ function quizaccess_tagproctoring_quiz_hours(int $quizid): int {
  * @param int $absolutedefault Default of the absolute cap.
  * @param string $perhoursetting Timing name of the per-hour value (e.g. 'maxevents_per_hour').
  * @param int $quizid Quiz id.
- * @return int Cap, or zero when disabled.
+ * @return int Cap; empty and zero use the default.
  */
 function quizaccess_tagproctoring_attempt_cap(
     string $absolutesetting,
@@ -258,17 +258,14 @@ function quizaccess_tagproctoring_attempt_cap(
     int $quizid
 ): int {
     $raw = get_config('quizaccess_tagproctoring', $absolutesetting);
-    $absolute = ($raw === false || $raw === '') ? $absolutedefault : (int) $raw;
-    if ($absolute <= 0) {
-        return 0;
-    }
+    $absolute = ($raw === false || $raw === '' || (int) $raw <= 0) ? $absolutedefault : (int) $raw;
     $perhour = quizaccess_tagproctoring_timing($perhoursetting);
     $hours = quizaccess_tagproctoring_quiz_hours($quizid);
     return max(0, ($perhour > 0 && $hours > 0) ? max($absolute, $perhour * $hours) : $absolute);
 }
 
 /**
- * One timing/limit as configured by the admin, or its default when unset.
+ * Read a timing: empty uses its default; zero is literal only for settings with minimum zero.
  *
  * @param string $name Setting name (see quizaccess_tagproctoring_timing_defaults()).
  * @return int Value, never below 0.
@@ -276,11 +273,15 @@ function quizaccess_tagproctoring_attempt_cap(
 function quizaccess_tagproctoring_timing(string $name): int {
     $defaults = quizaccess_tagproctoring_timing_defaults();
     $raw = get_config('quizaccess_tagproctoring', $name);
-    return max(0, ($raw === false || $raw === '') ? (int) ($defaults[$name] ?? 0) : (int) $raw);
+    $zeroallowed = ['devtools_size_threshold', 'event_shot_grace_ms', 'scan_countdown_seconds',
+        'min_brightness', 'min_brightness_idphoto', 'idbox_change_threshold', 'idbox_edge_min',
+        'max_event_screenshots', 'maxevents_per_hour', 'maxscreenshots_per_hour', 'event_dedupe_seconds'];
+    $default = $raw === false || $raw === '' || ((float) $raw == 0 && !in_array($name, $zeroallowed, true));
+    return max(0, $default ? (int) ($defaults[$name] ?? 0) : (int) $raw);
 }
 
 /**
- * Read a floating-point tuning value, preserving zero.
+ * Read a tuning value: empty uses its default; zero is literal only for settings with minimum zero.
  *
  * @param string $name Setting name.
  * @return float Configured value or default.
@@ -288,7 +289,8 @@ function quizaccess_tagproctoring_timing(string $name): int {
 function quizaccess_tagproctoring_tuning(string $name): float {
     $defaults = quizaccess_tagproctoring_timing_defaults();
     $raw = get_config('quizaccess_tagproctoring', $name);
-    return ($raw === false || $raw === '') ? (float) $defaults[$name] : (float) $raw;
+    return ($raw === false || $raw === '' || ((float) $raw == 0 && $name !== 'idbox_changed_ratio'))
+        ? (float) $defaults[$name] : (float) $raw;
 }
 
 /**
@@ -333,7 +335,7 @@ function quizaccess_tagproctoring_monitor_timings(): array {
  */
 function quizaccess_tagproctoring_screenshot_min_gap(): int {
     $raw = get_config('quizaccess_tagproctoring', 'screenshotmingap');
-    return max(1, ($raw === false || $raw === '') ? 2 : (int) $raw);
+    return max(1, ($raw === false || $raw === '' || (int) $raw <= 0) ? 2 : (int) $raw);
 }
 
 /**
