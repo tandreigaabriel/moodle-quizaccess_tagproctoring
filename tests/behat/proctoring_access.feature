@@ -22,6 +22,8 @@ Feature: Proctoring access, report link and readiness wizard steps
     And the following "questions" exist:
       | questioncategory | qtype     | name | questiontext   |
       | Test questions   | truefalse | TF1  | First question |
+    And the following config values are set as admin:
+      | license_token | {"expires_at":4102444800} | quizaccess_tagproctoring |
 
   Scenario: Only staff see the proctoring report link
     Given the following "activities" exist:

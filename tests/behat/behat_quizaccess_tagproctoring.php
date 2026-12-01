@@ -61,9 +61,21 @@ class behat_quizaccess_tagproctoring extends behat_base {
             false,
             behat_base::get_extended_timeout(),
             new ExpectationException(
-                'The room scan timer did not show "' . $expected . '".',
+                'The room scan timer did not show "' . $expected . '" (timer: "' . $this->element_text('#tagwiz-rs-timer') .
+                    '", status: "' . $this->element_text('#tagwiz-rs-status') . '").',
                 $this->getSession()
             )
         );
+    }
+
+    /**
+     * Text of the first element matching a CSS selector, or an empty string when it is missing.
+     *
+     * @param string $selector CSS selector.
+     * @return string
+     */
+    private function element_text(string $selector): string {
+        $node = $this->getSession()->getPage()->find('css', $selector);
+        return $node ? trim($node->getText()) : '';
     }
 }

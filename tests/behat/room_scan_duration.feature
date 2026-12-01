@@ -23,8 +23,9 @@ Feature: Room scan duration
       | questioncategory | qtype     | name | questiontext    |
       | Test questions   | truefalse | TF1  | First question  |
     And the following config values are set as admin:
-      | config       | value | plugin                   |
-      | scanduration | 30    | quizaccess_tagproctoring |
+      | config        | value                     | plugin                   |
+      | scanduration  | 30                        | quizaccess_tagproctoring |
+      | license_token | {"expires_at":4102444800} | quizaccess_tagproctoring |
 
   Scenario: A quiz without its own duration shows and follows the site setting
     Given the following "activities" exist:
