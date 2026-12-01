@@ -1,5 +1,7 @@
 # TAG Proctoring — Moodle Quiz Access Rule
 
+Upgrades preserve the previous site-wide room-scan behaviour (45 seconds, enabled); administrators can re-save settings afterwards.
+
 **Component:** `quizaccess_tagproctoring`  
 **Moodle:** 4.5+  
 **PHP:** 8.1+  

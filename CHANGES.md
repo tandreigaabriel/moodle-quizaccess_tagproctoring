@@ -1,5 +1,7 @@
 # Changes
 
+Upgrades preserve the previous site-wide room-scan behaviour (45 seconds, enabled); administrators can re-save settings afterwards.
+
 ## 1.0.6
 
 - Fix quiz and site scan-duration validation, preserve database write errors, and clean up S3 connection-test objects.

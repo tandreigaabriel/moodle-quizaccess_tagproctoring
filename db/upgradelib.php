@@ -85,3 +85,24 @@ function xmldb_quizaccess_tagproctoring_merge_duplicate_scans(): int {
     }
     return $deleted;
 }
+
+/**
+ * Preserve the site-wide room scan behaviour used before 1.0.6.
+ *
+ * @return array Old values of settings that were changed, keyed by setting name.
+ */
+function xmldb_quizaccess_tagproctoring_keep_site_scan_behaviour(): array {
+    $component = 'quizaccess_tagproctoring';
+    $changed = [];
+    $duration = get_config($component, 'scanduration');
+    if ($duration !== false && $duration !== '' && (string) $duration !== '45') {
+        $changed['scanduration'] = $duration;
+        set_config('scanduration', 45, $component);
+    }
+    $enabled = get_config($component, 'enableroomscan');
+    if ($enabled !== false && (string) $enabled === '0') {
+        $changed['enableroomscan'] = $enabled;
+        set_config('enableroomscan', 1, $component);
+    }
+    return $changed;
+}

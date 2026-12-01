@@ -259,5 +259,19 @@ function xmldb_quizaccess_tagproctoring_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026120103, 'quizaccess', 'tagproctoring');
     }
 
+    // Preserve the previously effective site-wide scan behaviour.
+    if ($oldversion < 2026120104) {
+        require_once(__DIR__ . '/upgradelib.php');
+        $changed = xmldb_quizaccess_tagproctoring_keep_site_scan_behaviour();
+        if ($changed) {
+            foreach ($changed as $name => $value) {
+                mtrace('Previous ' . $name . ': ' . $value);
+            }
+            mtrace('Site room-scan settings were reset to the behaviour of 1.0.5 (45 s, enabled); '
+                . 're-save them in Site administration to apply the new values.');
+        }
+        upgrade_plugin_savepoint(true, 2026120104, 'quizaccess', 'tagproctoring');
+    }
+
     return true;
 }
