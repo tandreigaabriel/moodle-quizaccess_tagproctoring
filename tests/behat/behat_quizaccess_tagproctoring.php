@@ -53,19 +53,23 @@ class behat_quizaccess_tagproctoring extends behat_base {
      */
     public function the_room_scan_timer_should_show_a_total_of_seconds(string $total): void {
         $expected = '/ ' . (int) $total . 's';
-        $this->spin(
-            function () use ($expected): bool {
-                $timer = $this->getSession()->getPage()->find('css', '#tagwiz-rs-timer');
-                return $timer && strpos($timer->getText(), $expected) !== false;
-            },
-            false,
-            behat_base::get_extended_timeout(),
-            new ExpectationException(
+        try {
+            $this->spin(
+                function () use ($expected): bool {
+                    $timer = $this->getSession()->getPage()->find('css', '#tagwiz-rs-timer');
+                    return $timer && strpos($timer->getText(), $expected) !== false;
+                },
+                false,
+                behat_base::get_extended_timeout()
+            );
+        } catch (Exception $e) {
+            // Report what the wizard showed when the wait ran out, not before it started.
+            throw new ExpectationException(
                 'The room scan timer did not show "' . $expected . '" (timer: "' . $this->element_text('#tagwiz-rs-timer') .
                     '", status: "' . $this->element_text('#tagwiz-rs-status') . '").',
                 $this->getSession()
-            )
-        );
+            );
+        }
     }
 
     /**
