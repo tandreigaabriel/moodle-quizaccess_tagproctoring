@@ -434,7 +434,7 @@ function quizaccess_tagproctoring_min_detections(): int {
 
 /**
  * Register report configuration in the footer, even when the header has already been rendered.
- * Use the head bucket only when registration is guaranteed to happen before the header.
+ * AMD runs before footer variables; init() reads the global inside the I18n.load() promise.
  *
  * @param array $config Report configuration.
  */

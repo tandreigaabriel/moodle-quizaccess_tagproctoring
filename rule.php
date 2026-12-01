@@ -304,6 +304,9 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
     /**
      * Add the proctoring wizard HTML and hidden consent fields to the preflight form.
      *
+     * Footer data works after the header; AMD runs before footer variables, but init()
+     * reads the global inside the asynchronous I18n.load() promise.
+     *
      * @param object $quizform The quiz preflight form object.
      * @param MoodleQuickForm $mform The Moodle quick form.
      * @param int $attemptid The attempt ID (0 for a new attempt).
@@ -448,6 +451,9 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
 
     /**
      * Setup attempt page JS.
+     *
+     * Footer data works after the header; AMD runs before footer variables, but init()
+     * reads the global inside the asynchronous I18n.load() promise.
      *
      * @param moodle_page $page
      */

@@ -68,6 +68,10 @@ class admin_setting_range extends \admin_setting_configtext {
      */
     public function write_setting($data) {
         if (trim((string) $data) === '' || ($this->minimum > 0 && is_numeric($data) && (float) $data == 0)) {
+            $result = $this->validate($this->defaultsetting);
+            if ($result !== true) {
+                return $result;
+            }
             return $this->config_write($this->name, '') ? '' : get_string('errorsetting', 'admin');
         }
         return parent::write_setting($data);

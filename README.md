@@ -118,7 +118,7 @@ For numeric tuning and limits below, empty means the default and 0 means zero wh
 | Enable room scan            | Master switch for the room scan wizard step                             |
 | Enable screenshots          | Master switch for in-exam screenshot capture                            |
 | Screenshot on these events  | Which suspicious events take a screenshot (default: all)                |
-| Minimum seconds between screenshots | Spacing between event captures, browser + server (default: 2): the frame is grabbed at the moment of the event and queued, so the gap paces uploads instead of dropping evidence; periodic captures never block an event capture |
+| Minimum seconds between screenshots | Spacing between event captures, browser + server (default: 2): the frame is grabbed at the moment of the event and queued, so the gap paces uploads instead of dropping evidence; periodic captures never block an event capture; empty or 0 uses 2 seconds, while sites upgraded from 1.0.6 with 0 retain 1 second |
 | Enable event logging        | Master switch for in-exam event tracking                                |
 | Data retention period       | Days before scan videos and screenshots are purged (default: 30)        |
 | Screenshot interval         | Seconds between periodic webcam captures; 0 = off (default), min 10    |

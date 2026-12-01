@@ -158,12 +158,14 @@ final class scan_duration_test extends \advanced_testcase {
         set_config('scanduration', 45, $component);
         set_config('enableroomscan', 1, $component);
         $this->assertSame([], xmldb_quizaccess_tagproctoring_keep_site_scan_behaviour());
+        set_config('screenshotmingap', '0', $component);
         set_config('scanduration', 120, $component);
         set_config('enableroomscan', 0, $component);
         $this->assertSame(
             ['scanduration' => '120', 'enableroomscan' => '0'],
             xmldb_quizaccess_tagproctoring_keep_site_scan_behaviour()
         );
+        $this->assertSame('0', get_config($component, 'screenshotmingap'));
         $this->assertSame('45', get_config($component, 'scanduration'));
         $this->assertSame('1', get_config($component, 'enableroomscan'));
         $this->assertSame([], xmldb_quizaccess_tagproctoring_keep_site_scan_behaviour());

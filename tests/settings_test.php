@@ -153,6 +153,12 @@ final class settings_test extends \advanced_testcase {
         $this->assertTrue($min->validate('100'));
         $this->assertSame($error, $min->validate('500'));
         unset($_POST['s_quizaccess_tagproctoring_scan_max_seconds']);
+        set_config('scan_min_seconds', '20', 'quizaccess_tagproctoring');
+        set_config('scan_max_seconds', '25', 'quizaccess_tagproctoring');
+        $this->assertSame($error, $min->write_setting(''));
+        $this->assertSame('20', get_config('quizaccess_tagproctoring', 'scan_min_seconds'));
+        $this->assertSame('', $max->write_setting(''));
+        $this->assertSame('', get_config('quizaccess_tagproctoring', 'scan_max_seconds'));
     }
     /**
      * Verify zero caps and decimal range inputs.

@@ -474,7 +474,7 @@ $string['settings_screenshotevents_desc'] = 'A screenshot (shared screen, or web
 $string['settings_screenshotinterval'] = 'Screenshot interval (seconds)';
 $string['settings_screenshotinterval_desc'] = 'Seconds between periodic webcam screenshots during an attempt. 0 (default) = no periodic captures; evidence is captured when something suspicious happens (tab switch, window focus loss, right click, copy/paste, developer tools, full-screen exit, screen sharing stopped, second screen, face not visible / turned, second person). Minimum 10 when enabled.';
 $string['settings_screenshotmingap'] = 'Minimum seconds between screenshots';
-$string['settings_screenshotmingap_desc'] = 'Two screenshots of the same attempt closer than this are reduced to one (enforced in the browser and on the server). Lower values keep evidence for events that happen in quick succession (e.g. right click then copy); higher values protect storage during large exams. A periodic capture never blocks an event capture.';
+$string['settings_screenshotmingap_desc'] = 'Two screenshots of the same attempt closer than this are reduced to one (enforced in the browser and on the server). Lower values keep evidence for events that happen in quick succession (e.g. right click then copy); higher values protect storage during large exams. A periodic capture never blocks an event capture. Empty or 0 = default (2). Sites upgraded from 1.0.6 with 0 keep 1 second.';
 $string['summary_label_capabilitywarning'] = 'browser capability warning';
 $string['summary_label_contextmenu'] = 'right-click attempt';
 $string['summary_label_copypaste'] = 'copy/paste';

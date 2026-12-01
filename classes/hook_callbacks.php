@@ -34,7 +34,8 @@ class hook_callbacks {
     /**
      * Inject proctoring status column into quiz overview report.
      *
-     * Footer data is required here because the page header has already been rendered.
+     * Footer data is required because the header is rendered. AMD runs before footer variables,
+     * but init() reads the global inside the asynchronous I18n.load() promise.
      *
      * @param before_footer_html_generation $hook
      */
