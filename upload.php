@@ -127,7 +127,7 @@ try {
         // Minimum number of detection intervals (each ~1.5 s) an object must appear
         // in before being flagged as suspicious. Requiring at least 3 (~4.5 s of
         // presence) eliminates brief false positives from momentary misclassification.
-        $minthreshold = (int)(get_config('quizaccess_tagproctoring', 'ai_min_detections') ?: 3);
+        $minthreshold = quizaccess_tagproctoring_min_detections();
 
         $rawflagged = get_config('quizaccess_tagproctoring', 'ai_flagged_objects');
         $flaggedclasses = $rawflagged

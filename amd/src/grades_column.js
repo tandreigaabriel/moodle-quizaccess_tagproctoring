@@ -149,7 +149,7 @@ define(['quizaccess_tagproctoring/strings', 'core/templates', 'core/notification
          */
         init: function() {
             return I18n.load().then(function() {
-            cfg = window.tagproctoringGradesConfig;
+            cfg = window.tagproctoringGradesConfig || {};
             if (document.readyState === 'loading') {
                 document.addEventListener('DOMContentLoaded', injectColumn);
             } else {

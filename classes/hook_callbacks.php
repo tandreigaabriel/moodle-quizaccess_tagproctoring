@@ -34,6 +34,8 @@ class hook_callbacks {
     /**
      * Inject proctoring status column into quiz overview report.
      *
+     * Footer data is required here because the page header has already been rendered.
+     *
      * @param before_footer_html_generation $hook
      */
     public static function before_footer_html_generation(before_footer_html_generation $hook): void {
@@ -87,7 +89,7 @@ class hook_callbacks {
                     'medium' => get_string('grades_status_medium', 'quizaccess_tagproctoring'),
                     'low'    => get_string('grades_status_low', 'quizaccess_tagproctoring'),
                 ],
-        ], true);
+        ], false);
         $PAGE->requires->js_call_amd('quizaccess_tagproctoring/grades_column', 'init');
     }
 }

@@ -27,7 +27,7 @@ TAG Proctoring is a quiz access rule plugin for Moodle that enables lightweight 
 
 - Evidence screenshots on suspicious events (tab switch, window blur, right-click, face away, face turned, second person) — from the shared screen when available, from the webcam for face events; rate-limited and capped per attempt
 - Evidence is captured when something suspicious happens: tab switch, window focus loss, right click, copy/paste, developer tools, full-screen exit, screen sharing stopped (webcam), second screen, face not visible / turned, second person — capped by "Max event logs per attempt"
-- Optional periodic webcam evidence every "Screenshot interval" seconds (0 = off, default; minimum 10 when on), capped by "Max screenshots per attempt"
+- Optional periodic webcam evidence every "Screenshot interval" seconds (0 = off (the historical default); minimum 10 when on), capped by "Max screenshots per attempt"
 - Event logging: tab switch, window blur, copy/paste, DevTools open, context menu, fullscreen exit, multiple screens (with a screenshot of the shared screen once sharing starts), screen-share stop
 - Screen sharing is requested once per quiz page (a browser stream cannot survive a page load) and not again on the summary page; set "New page" to "Never, all questions on one page" so the student is asked only once
 - Face presence via AI (BlazeFace, every "Face check interval" seconds): `faceaway` when no face is visible for "Face away after" seconds, `faceturn` when the head stays turned to the side (threshold = "Face-turn sensitivity"), `multiplefaces` when a second person is in front of the camera — all with a webcam screenshot, a risk score and a per-event cooldown
@@ -55,6 +55,7 @@ TAG Proctoring is a quiz access rule plugin for Moodle that enables lightweight 
 - Risk scoring with configurable per-event weights and threshold boundaries
 - Post-attempt email alerts to configured recipients when risk is Medium or High
 - Grades table proctoring column showing risk badge in Moodle gradebook
+- A retention period of 0 keeps evidence indefinitely.
 - Automatic data retention cleanup via scheduled task (also removes rows left behind by deleted attempts)
 - Optional S3-compatible object storage for all media (AWS S3, Supabase Storage, MinIO, Cloudflare R2): uploads go straight to the bucket, invigilators open them through 10-minute presigned links, and deletes, retention and privacy requests remove the objects too
 - Full Moodle Privacy API (GDPR data export and deletion)

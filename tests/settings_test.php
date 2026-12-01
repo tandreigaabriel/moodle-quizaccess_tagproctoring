@@ -227,4 +227,38 @@ final class settings_test extends \advanced_testcase {
         $this->assertSame('25', get_config('quizaccess_tagproctoring', 'maxscreenshots'));
         $this->assertFalse(get_config('quizaccess_tagproctoring', 'risk_score_screenshare'));
     }
+    /**
+     * Test footer configuration registered after head generation.
+     */
+    public function test_footer_javascript_configuration(): void {
+        global $PAGE, $OUTPUT, $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course();
+        $quiz = $this->getDataGenerator()->create_module('quiz', ['course' => $course->id]);
+        $DB->set_field('quizaccess_tagproctoring_settings', 'enabled', 1, ['quizid' => $quiz->id]);
+        $PAGE->set_url('/mod/quiz/report.php', ['id' => $quiz->cmid]);
+        $PAGE->set_context(\context_module::instance($quiz->cmid));
+        $renderer = $PAGE->get_renderer('core');
+        $PAGE->requires->get_head_code($PAGE, $renderer);
+        quizaccess_tagproctoring_report_config(['quizid' => $quiz->id]);
+        hook_callbacks::before_footer_html_generation(new \core\hook\output\before_footer_html_generation($renderer));
+        $end = $PAGE->requires->get_end_code();
+        $this->assertStringContainsString('tagproctoringReportConfig', $end);
+        $this->assertStringContainsString('tagproctoringGradesConfig', $end);
+    }
+
+    /**
+     * Test legacy zero and empty settings.
+     */
+    public function test_legacy_zero_settings(): void {
+        $this->resetAfterTest();
+        set_config('screenshotmingap', '0', 'quizaccess_tagproctoring');
+        $this->assertSame(1, quizaccess_tagproctoring_screenshot_min_gap());
+        set_config('ai_min_detections', '0', 'quizaccess_tagproctoring');
+        $this->assertSame(3, quizaccess_tagproctoring_min_detections());
+        set_config('ai_min_detections', '4', 'quizaccess_tagproctoring');
+        $this->assertSame(4, quizaccess_tagproctoring_min_detections());
+        $this->assertSame(0.0, quizaccess_tagproctoring_tuning('unknown_setting'));
+    }
 }

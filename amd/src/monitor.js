@@ -1158,7 +1158,7 @@ function(Ajax, I18n, Templates, Notification) {
          */
         init: function() {
             return I18n.load().then(function() {
-            cfg = window.tagproctoringMonitorConfig;
+            cfg = window.tagproctoringMonitorConfig || {};
             if (!cfg.attemptid || !cfg.cmid) {
                 return;
             }

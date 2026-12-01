@@ -290,7 +290,7 @@ function quizaccess_tagproctoring_tuning(string $name): float {
     $defaults = quizaccess_tagproctoring_timing_defaults();
     $raw = get_config('quizaccess_tagproctoring', $name);
     return ($raw === false || $raw === '' || ((float) $raw == 0 && $name !== 'idbox_changed_ratio'))
-        ? (float) $defaults[$name] : (float) $raw;
+        ? (float) ($defaults[$name] ?? 0) : (float) $raw;
 }
 
 /**
@@ -335,7 +335,7 @@ function quizaccess_tagproctoring_monitor_timings(): array {
  */
 function quizaccess_tagproctoring_screenshot_min_gap(): int {
     $raw = get_config('quizaccess_tagproctoring', 'screenshotmingap');
-    return max(1, ($raw === false || $raw === '' || (int) $raw <= 0) ? 2 : (int) $raw);
+    return max(1, ($raw === false || $raw === '') ? 2 : (int) $raw);
 }
 
 /**
@@ -420,4 +420,25 @@ function quizaccess_tagproctoring_calculate_attempt_risk(
     $risk = $score >= $thresholdhigh ? 'high' : ($score >= $thresholdmedium ? 'medium' : 'low');
 
     return ['score' => $score, 'risk' => $risk];
+}
+
+/**
+ * Read the minimum AI detections, treating empty or zero as the historical default.
+ *
+ * @return int Minimum detections.
+ */
+function quizaccess_tagproctoring_min_detections(): int {
+    $raw = get_config('quizaccess_tagproctoring', 'ai_min_detections');
+    return ($raw === false || $raw === '' || (int) $raw <= 0) ? 3 : (int) $raw;
+}
+
+/**
+ * Register report configuration in the footer, even when the header has already been rendered.
+ * Use the head bucket only when registration is guaranteed to happen before the header.
+ *
+ * @param array $config Report configuration.
+ */
+function quizaccess_tagproctoring_report_config(array $config): void {
+    global $PAGE;
+    $PAGE->requires->data_for_js('tagproctoringReportConfig', $config, false);
 }

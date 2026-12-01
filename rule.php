@@ -332,6 +332,7 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
             ? array_values(array_filter(array_map('trim', explode("\n", $rawflagged))))
             : ['cell phone', 'book', 'tablet', 'remote', 'extra_person', 'laptop'];
 
+        // Footer data also works when the preflight form is rendered after the header.
         $PAGE->requires->data_for_js('tagproctoringRecorderConfig', [
                 'quizid'         => (int) $quiz->id,
                 'uploadurl'      => (new moodle_url(
@@ -351,7 +352,7 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
                 'aiConfidence'    => $aiconfidence,
                 'flaggedObjects'  => $flaggedobjects,
                 'timings'         => quizaccess_tagproctoring_monitor_timings(),
-        ], true);
+        ], false);
         $PAGE->requires->js_call_amd('quizaccess_tagproctoring/recorder', 'init');
     }
 
@@ -472,6 +473,7 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
         $maxscreenshots = ($rawmaxscreenshots === false || $rawmaxscreenshots === '' || (int) $rawmaxscreenshots <= 0)
             ? 20 : (int) $rawmaxscreenshots;
 
+        // Footer data works whether the attempt header has already been rendered or not.
         $page->requires->data_for_js('tagproctoringMonitorConfig', [
             'cmid'                => (int) $this->quizobj->get_cm()->id,
             'attemptid'           => (int) $attemptid,
@@ -486,7 +488,7 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
             'vendorBase'          => (new moodle_url(
                 '/mod/quiz/accessrule/tagproctoring/vendor'
             ))->out(false),
-        ], true);
+        ], false);
         $page->requires->js_call_amd('quizaccess_tagproctoring/monitor', 'init');
     }
 
