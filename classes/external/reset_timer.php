@@ -97,7 +97,7 @@ class reset_timer extends external_api {
             ]);
             $now = time();
             $elapsed = max(0, $now - (int) $attempt->timestart);
-            $roomrequired = !$settings || !isset($settings->enableroomscan) || $settings->enableroomscan;
+            $roomrequired = \quizaccess_tagproctoring\local\scan_record::room_scan_required($settings);
             if (
                 !$settings || empty($settings->enabled) || !$scan || !empty($scan->needs_rescan)
                     || empty($scan->selfie_filename) || empty($scan->idphoto_filename)

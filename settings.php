@@ -161,13 +161,17 @@ if ($ADMIN->fulltree) {
         1
     ));
 
-    // Room scan duration global default.
-    $settings->add(new admin_setting_configtext(
+    // Room scan duration: applies to every quiz that does not set its own.
+    $settings->add(new \quizaccess_tagproctoring\admin\setting_seconds(
         'quizaccess_tagproctoring/scanduration',
         get_string('settings_scanduration', 'quizaccess_tagproctoring'),
-        get_string('settings_scanduration_desc', 'quizaccess_tagproctoring'),
-        45,
-        PARAM_INT
+        get_string('settings_scanduration_desc', 'quizaccess_tagproctoring', (object) [
+            'min' => QUIZACCESS_TAGPROCTORING_MIN_SCAN_SECONDS,
+            'max' => QUIZACCESS_TAGPROCTORING_MAX_SCAN_SECONDS,
+        ]),
+        QUIZACCESS_TAGPROCTORING_DEFAULT_SCAN_SECONDS,
+        QUIZACCESS_TAGPROCTORING_MIN_SCAN_SECONDS,
+        QUIZACCESS_TAGPROCTORING_MAX_SCAN_SECONDS
     ));
 
     // Retention days for videos and screenshots.
@@ -467,5 +471,15 @@ if ($ADMIN->fulltree) {
         get_string('settings_s3_prefix_desc', 'quizaccess_tagproctoring'),
         'proctoring',
         PARAM_PATH
+    ));
+    // Connection test button (a link: the settings page is already one big form).
+    $settings->add(new admin_setting_description(
+        'quizaccess_tagproctoring/s3_test',
+        get_string('settings_s3_test', 'quizaccess_tagproctoring'),
+        html_writer::link(
+            new moodle_url('/mod/quiz/accessrule/tagproctoring/s3_test.php', ['sesskey' => sesskey()]),
+            get_string('s3test_button', 'quizaccess_tagproctoring'),
+            ['class' => 'btn btn-secondary mb-2']
+        ) . html_writer::div(get_string('settings_s3_test_desc', 'quizaccess_tagproctoring'), 'form-text text-muted')
     ));
 }

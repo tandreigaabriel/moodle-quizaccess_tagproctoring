@@ -367,7 +367,6 @@ $string['settings_emailrecipients_desc'] = 'Ange de e-postadresser som ska få T
 $string['settings_enableevents'] = 'Aktivera spårning av misstänkta händelser';
 $string['settings_enableevents_desc'] = 'Logga flikbyten, kopiering/inklistring, DevTools och andra misstänkta händelser.';
 $string['settings_enableroomscan'] = 'Aktivera rumsskanningssteget';
-$string['settings_enableroomscan_desc'] = 'När detta är aktiverat måste studenter spela in en kort rumsskanningsvideo innan provet börjar.';
 $string['settings_enablescreenshots'] = 'Aktivera webbkameraskärmdumpar';
 $string['settings_enablescreenshots_desc'] = 'Ta periodiska webbkameraskärmdumpar under quizförsök.';
 $string['settings_event_dedupe_seconds'] = 'Upprepningsfönster för samma händelse (sekunder)';
@@ -433,8 +432,6 @@ $string['settings_s3_prefix_desc'] = 'Mapp i bucketen; objekt lagras som &lt;pre
 $string['settings_s3_region'] = 'Region';
 $string['settings_s3_region_desc'] = 'Region som används för att signera förfrågningar (t.ex. eu-west-2, eu-central-1). S3-kompatibla tjänster accepterar vanligtvis regionen som visas i deras kontrollpanel.';
 $string['settings_s3_secret'] = 'Hemlig åtkomstnyckel';
-$string['settings_scanduration'] = 'Maximal längd för rumsskanning (sekunder)';
-$string['settings_scanduration_desc'] = 'Maximal längd på rumsskanningsinspelningen (standard 45 sekunder). Minsta tillåtna är 30 sekunder.';
 $string['settings_screenshot_quality'] = 'JPEG-kvalitet för skärmbilder (1-100)';
 $string['settings_screenshot_quality_desc'] = 'Lägre = mindre filer. Standard: 55.';
 $string['settings_screenshot_width'] = 'Bredd på skärmbild (pixlar)';

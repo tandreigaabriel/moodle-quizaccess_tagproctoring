@@ -367,7 +367,6 @@ $string['settings_emailrecipients_desc'] = 'Adja meg azokat az e-mail-címeket, 
 $string['settings_enableevents'] = 'Gyanús eseménykövetés engedélyezése';
 $string['settings_enableevents_desc'] = 'Lapváltások, másolás/beillesztés, DevTools és egyéb gyanús események naplózása.';
 $string['settings_enableroomscan'] = 'Szobaellenőrzési lépés engedélyezése';
-$string['settings_enableroomscan_desc'] = 'Ha engedélyezve van, a hallgatóknak a vizsga megkezdése előtt rövid szobaellenőrzési videót kell rögzíteniük.';
 $string['settings_enablescreenshots'] = 'Webkamera-képernyőképek engedélyezése';
 $string['settings_enablescreenshots_desc'] = 'Időszakos webkamera-képernyőképek rögzítése a tesztkísérletek során.';
 $string['settings_event_dedupe_seconds'] = 'Azonos esemény ismétlési ablaka (másodperc)';
@@ -433,8 +432,6 @@ $string['settings_s3_prefix_desc'] = 'Mappa a bucketen belül; az objektumok &lt
 $string['settings_s3_region'] = 'Régió';
 $string['settings_s3_region_desc'] = 'A kérések aláírásához használt régió (pl. eu-west-2, eu-central-1). Az S3-kompatibilis szolgáltatások általában elfogadják az irányítópultjukon megjelenő régiót.';
 $string['settings_s3_secret'] = 'Titkos hozzáférési kulcs';
-$string['settings_scanduration'] = 'Szobaellenőrzés maximális időtartama (másodperc)';
-$string['settings_scanduration_desc'] = 'A szobaellenőrzési felvétel maximális hossza (alapértelmezés 45 másodperc). A kikényszerített minimum 30 másodperc.';
 $string['settings_screenshot_quality'] = 'Képernyőképek JPEG-minősége (1-100)';
 $string['settings_screenshot_quality_desc'] = 'Alacsonyabb = kisebb fájlok. Alapértelmezés: 55.';
 $string['settings_screenshot_width'] = 'Képernyőfelvétel szélessége (képpont)';

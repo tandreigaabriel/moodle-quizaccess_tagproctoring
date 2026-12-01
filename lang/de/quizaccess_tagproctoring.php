@@ -367,7 +367,6 @@ $string['settings_emailrecipients_desc'] = 'Geben Sie die E-Mail-Adressen ein, d
 $string['settings_enableevents'] = 'Verdächtige Ereignisverfolgung aktivieren';
 $string['settings_enableevents_desc'] = 'Tab-Wechsel, Kopieren/Einfügen, DevTools und andere verdächtige Ereignisse protokollieren.';
 $string['settings_enableroomscan'] = 'Raumscan-Schritt aktivieren';
-$string['settings_enableroomscan_desc'] = 'Wenn aktiviert, müssen Teilnehmer vor Beginn der Prüfung ein kurzes Raumscan-Video aufnehmen.';
 $string['settings_enablescreenshots'] = 'Webcam-Screenshots aktivieren';
 $string['settings_enablescreenshots_desc'] = 'Regelmäßige Webcam-Screenshots während Quiz-Versuchen aufnehmen.';
 $string['settings_event_dedupe_seconds'] = 'Wiederholungsfenster für gleiche Ereignisse (Sekunden)';
@@ -433,8 +432,6 @@ $string['settings_s3_prefix_desc'] = 'Ordner im Bucket; Objekte werden als &lt;p
 $string['settings_s3_region'] = 'Region';
 $string['settings_s3_region_desc'] = 'Region zum Signieren der Anfragen (z. B. eu-west-2, eu-central-1). S3-kompatible Dienste akzeptieren in der Regel die in ihrem Dashboard angezeigte Region.';
 $string['settings_s3_secret'] = 'Geheimer Zugriffsschlüssel';
-$string['settings_scanduration'] = 'Maximale Dauer des Raumscans (Sekunden)';
-$string['settings_scanduration_desc'] = 'Maximale Länge der Raumscan-Aufnahme (Standard 45 Sekunden). Erzwungenes Minimum sind 30 Sekunden.';
 $string['settings_screenshot_quality'] = 'JPEG-Qualität der Screenshots (1-100)';
 $string['settings_screenshot_quality_desc'] = 'Niedriger = kleinere Dateien. Standard: 55.';
 $string['settings_screenshot_width'] = 'Breite der Bildschirmaufnahme (Pixel)';

@@ -84,6 +84,16 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
         $mform->addElement('advcheckbox', 'tagproctoring_enableroomscan', get_string('enableroomscan', 'quizaccess_tagproctoring'));
         $mform->setDefault('tagproctoring_enableroomscan', $existing ? (int) $existing->enableroomscan : 1);
         $mform->disabledIf('tagproctoring_enableroomscan', 'tagproctoring_enabled', 'notchecked');
+        $siteroomscan = get_config('quizaccess_tagproctoring', 'enableroomscan');
+        if ($siteroomscan !== false && !(int) $siteroomscan) {
+            // Site master switch is off: this checkbox has no effect until an administrator turns it on.
+            $mform->addElement(
+                'static',
+                'tagproctoring_roomscansiteoff',
+                '',
+                get_string('enableroomscan_siteoff', 'quizaccess_tagproctoring')
+            );
+        }
 
         $mform->addElement(
             'text',
@@ -92,10 +102,24 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
             ['size' => 4]
         );
 
+        // Empty (0) = follow the site setting "Room scan duration"; a number overrides it for this quiz only.
         $mform->setType('tagproctoring_durationsec', PARAM_INT);
-        $mform->setDefault('tagproctoring_durationsec', $existing ? (int) $existing->durationsec : 45);
+        $mform->setDefault(
+            'tagproctoring_durationsec',
+            ($existing && (int) $existing->durationsec > 0) ? (int) $existing->durationsec : ''
+        );
         $mform->disabledIf('tagproctoring_durationsec', 'tagproctoring_enabled', 'notchecked');
         $mform->disabledIf('tagproctoring_durationsec', 'tagproctoring_enableroomscan', 'notchecked');
+        $mform->addElement(
+            'static',
+            'tagproctoring_durationnote',
+            '',
+            get_string('duration_sitedefault', 'quizaccess_tagproctoring', (object) [
+                'seconds' => quizaccess_tagproctoring_site_scan_duration(),
+                'minimum' => QUIZACCESS_TAGPROCTORING_MIN_SCAN_SECONDS,
+                'maximum' => QUIZACCESS_TAGPROCTORING_MAX_SCAN_SECONDS,
+            ])
+        );
 
         $mform->addElement(
             'advcheckbox',
@@ -126,13 +150,18 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
 
         $record = $DB->get_record('quizaccess_tagproctoring_settings', ['quizid' => $quiz->id]);
 
+        // 0 = follow the site setting. A disabled field is not submitted: keep what was saved before.
+        if (isset($quiz->tagproctoring_durationsec)) {
+            $durationsec = max(0, (int) $quiz->tagproctoring_durationsec);
+        } else {
+            $durationsec = $record ? (int) $record->durationsec : 0;
+        }
+
         $data = (object) [
         'quizid'            => $quiz->id,
         'enabled'           => !empty($quiz->tagproctoring_enabled) ? 1 : 0,
         'enableroomscan'    => !empty($quiz->tagproctoring_enableroomscan) ? 1 : 0,
-        'durationsec'       => !empty($quiz->tagproctoring_durationsec)
-            ? (int) $quiz->tagproctoring_durationsec
-            : 45,
+        'durationsec'       => $durationsec,
         'rescanperattempt'  => !empty($quiz->tagproctoring_rescanperattempt) ? 1 : 0,
         ];
 
@@ -142,6 +171,35 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
         } else {
             $DB->insert_record('quizaccess_tagproctoring_settings', $data);
         }
+    }
+
+    /**
+     * A room scan duration entered in the quiz settings must be within the allowed range (empty = site setting).
+     *
+     * @param array $errors Errors so far.
+     * @param array $data Submitted data.
+     * @param array $files Uploaded files.
+     * @param mod_quiz_mod_form $quizform The quiz form.
+     * @return array Errors.
+     */
+    public static function validate_settings_form_fields(array $errors, array $data, $files, mod_quiz_mod_form $quizform) {
+        if (empty($data['tagproctoring_enabled']) || empty($data['tagproctoring_enableroomscan'])) {
+            return $errors;
+        }
+        $raw = trim((string) ($data['tagproctoring_durationsec'] ?? ''));
+        if ($raw === '' || $raw === '0') {
+            return $errors;
+        }
+        if (
+            !preg_match('/^\d+$/', $raw) || (int) $raw < QUIZACCESS_TAGPROCTORING_MIN_SCAN_SECONDS
+                || (int) $raw > QUIZACCESS_TAGPROCTORING_MAX_SCAN_SECONDS
+        ) {
+            $errors['tagproctoring_durationsec'] = get_string('error_scan_duration_range', 'quizaccess_tagproctoring', (object) [
+                'min' => QUIZACCESS_TAGPROCTORING_MIN_SCAN_SECONDS,
+                'max' => QUIZACCESS_TAGPROCTORING_MAX_SCAN_SECONDS,
+            ]);
+        }
+        return $errors;
     }
 
     /**
@@ -209,8 +267,7 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
 
         // Require preflight unless all required media items were collected.
         $quizsetting = $DB->get_record('quizaccess_tagproctoring_settings', ['quizid' => $quizid]);
-        $perquizrs = ($quizsetting && isset($quizsetting->enableroomscan)) ? (bool) $quizsetting->enableroomscan : true;
-        $roomscanrequired = $perquizrs;
+        $roomscanrequired = \quizaccess_tagproctoring\local\scan_record::room_scan_required($quizsetting);
 
         // Auto-rescan: a new attempt (attemptid=0) always requires the wizard when this is on.
         if ((int) $attemptid === 0 && $quizsetting && !empty($quizsetting->rescanperattempt)) {
@@ -262,11 +319,10 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
         // Read per-quiz settings for room scan toggle and duration.
         $quizsetting = $DB->get_record('quizaccess_tagproctoring_settings', ['quizid' => $quiz->id]);
 
-        // Per-quiz toggle controls room scan independently.
-        $perquizrs = ($quizsetting && isset($quizsetting->enableroomscan)) ? (int) $quizsetting->enableroomscan : 1;
-        $enableroomscan = $perquizrs ? 1 : 0;
+        // Site master switch "Enable room scan step" + the quiz's own "Require room scan for this exam".
+        $enableroomscan = \quizaccess_tagproctoring\local\scan_record::room_scan_required($quizsetting) ? 1 : 0;
 
-        $scanduration = ($quizsetting && !empty($quizsetting->durationsec)) ? (int) $quizsetting->durationsec : 45;
+        $scanduration = quizaccess_tagproctoring_scan_duration($quizsetting ? (int) $quizsetting->durationsec : 0);
 
         $aiconfidence = (float) (get_config('quizaccess_tagproctoring', 'ai_confidence_threshold') ?: 0.35);
         $rawflagged = get_config('quizaccess_tagproctoring', 'ai_flagged_objects');
@@ -332,8 +388,7 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
         );
 
         $quizsetting2 = $DB->get_record('quizaccess_tagproctoring_settings', ['quizid' => $quizid]);
-        $perquizrs2 = ($quizsetting2 && isset($quizsetting2->enableroomscan)) ? (bool) $quizsetting2->enableroomscan : true;
-        $roomscanrequired = $perquizrs2;
+        $roomscanrequired = \quizaccess_tagproctoring\local\scan_record::room_scan_required($quizsetting2);
 
         if ($roomscanrequired && (!$scan || empty($scan->filename))) {
             $errors['tagproctoring_complete'] =

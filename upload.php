@@ -148,20 +148,10 @@ try {
     // A teacher-granted new check (needs_rescan) stays set until the attempt starts, so the selfie and
     // ID steps of the same wizard are still allowed; rule::notify_preflight_check_passed() clears it.
 
-    $existingrow = $DB->get_record(
-        'quizaccess_tagproctoring_scan',
-        [
-            'quizid' => $quizid,
-            'userid' => $USER->id,
-        ]
-    );
-
-    if ($existingrow) {
-        $record->id = $existingrow->id;
-        $DB->update_record('quizaccess_tagproctoring_scan', $record);
-    } else {
-        $DB->insert_record('quizaccess_tagproctoring_scan', $record);
-    }
+    // One row per quiz and student (unique key); safe when the selfie or ID upload runs at the same moment.
+    $fields = (array) $record;
+    unset($fields['quizid'], $fields['userid']);
+    \quizaccess_tagproctoring\local\scan_record::upsert($quizid, (int) $USER->id, $fields);
 
     ob_end_clean();
 

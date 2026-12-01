@@ -77,6 +77,52 @@ function quizaccess_tagproctoring_get_report_url($cid, $cmid, $quizid) {
     ]);
 }
 
+/** @var int Shortest room scan allowed, in seconds (site setting and per-quiz override). */
+define('QUIZACCESS_TAGPROCTORING_MIN_SCAN_SECONDS', 30);
+
+/** @var int Longest room scan allowed, in seconds (about 22 MB of video at the 1 Mbps recording rate). */
+define('QUIZACCESS_TAGPROCTORING_MAX_SCAN_SECONDS', 180);
+
+/** @var int Room scan length used when the site setting has never been saved. */
+define('QUIZACCESS_TAGPROCTORING_DEFAULT_SCAN_SECONDS', 45);
+
+/**
+ * Room scan length in seconds for a quiz.
+ *
+ * The site setting "Room scan duration" applies to every quiz; a quiz uses its own value only when a
+ * teacher entered one in the quiz settings (0 or empty = follow the site setting). Always within the minimum and maximum.
+ *
+ * @param int|null $quizvalue The quiz's durationsec (0/null = use the site setting).
+ * @return int Seconds.
+ */
+function quizaccess_tagproctoring_scan_duration(?int $quizvalue = null): int {
+    if ($quizvalue !== null && $quizvalue > 0) {
+        return quizaccess_tagproctoring_clamp_scan_duration($quizvalue);
+    }
+    return quizaccess_tagproctoring_site_scan_duration();
+}
+
+/**
+ * Site-wide room scan length (admin setting "Room scan duration"), within the minimum and maximum.
+ *
+ * @return int Seconds.
+ */
+function quizaccess_tagproctoring_site_scan_duration(): int {
+    $raw = get_config('quizaccess_tagproctoring', 'scanduration');
+    $seconds = ($raw === false || trim((string) $raw) === '') ? QUIZACCESS_TAGPROCTORING_DEFAULT_SCAN_SECONDS : (int) $raw;
+    return quizaccess_tagproctoring_clamp_scan_duration($seconds);
+}
+
+/**
+ * Keep a room scan length within the allowed range.
+ *
+ * @param int $seconds Requested seconds.
+ * @return int Seconds between QUIZACCESS_TAGPROCTORING_MIN_SCAN_SECONDS and QUIZACCESS_TAGPROCTORING_MAX_SCAN_SECONDS.
+ */
+function quizaccess_tagproctoring_clamp_scan_duration(int $seconds): int {
+    return min(QUIZACCESS_TAGPROCTORING_MAX_SCAN_SECONDS, max(QUIZACCESS_TAGPROCTORING_MIN_SCAN_SECONDS, $seconds));
+}
+
 /**
  * Suspicious events that take a screenshot, as configured by the admin ("Screenshot on these events").
  *

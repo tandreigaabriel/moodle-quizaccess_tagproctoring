@@ -23,6 +23,10 @@ jobs:
             database: "pgsql"
 
     services:
+      selenium:
+        image: selenium/standalone-chrome
+        ports:
+          - 4444:4444
       postgres:
         image: postgres:14
         env:
@@ -108,3 +112,6 @@ jobs:
 
       - name: PHPUnit tests
         run: moodle-plugin-ci phpunit --fail-on-warning
+
+      - name: Behat tests (without JavaScript)
+        run: moodle-plugin-ci behat --profile chrome --tags="@quizaccess_tagproctoring&&~@javascript"

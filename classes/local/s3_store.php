@@ -106,14 +106,22 @@ class s3_store {
         $this->transport = $transport;
     }
 
+    /** @var string[] Settings that must be filled in for the store to work. */
+    public const REQUIRED_SETTINGS = ['s3_endpoint', 's3_region', 's3_bucket', 's3_key', 's3_secret'];
+
     /**
      * Build the store from the plugin settings, or null when the object store is off or incomplete.
      *
+     * @param bool $requireenabled False to build it while "Store media in an S3-compatible bucket" is
+     *        still off (connection test before switching it on).
      * @return self|null
      */
-    public static function from_config(): ?self {
+    public static function from_config(bool $requireenabled = true): ?self {
         $plg = 'quizaccess_tagproctoring';
-        if (!get_config($plg, 's3_enabled')) {
+        if ($requireenabled && !get_config($plg, 's3_enabled')) {
+            return null;
+        }
+        if (self::missing_settings()) {
             return null;
         }
         $endpoint = (string) get_config($plg, 's3_endpoint');
@@ -121,9 +129,6 @@ class s3_store {
         $bucket = (string) get_config($plg, 's3_bucket');
         $key = (string) get_config($plg, 's3_key');
         $secret = (string) get_config($plg, 's3_secret');
-        if ($endpoint === '' || $region === '' || $bucket === '' || $key === '' || $secret === '') {
-            return null;
-        }
         $prefix = (string) get_config($plg, 's3_prefix');
         return new self(
             $endpoint,
@@ -134,6 +139,106 @@ class s3_store {
             (bool) get_config($plg, 's3_pathstyle'),
             $prefix !== '' ? $prefix : 'proctoring'
         );
+    }
+
+    /**
+     * Required settings that are still empty.
+     *
+     * @return string[] Setting names (see self::REQUIRED_SETTINGS).
+     */
+    public static function missing_settings(): array {
+        $missing = [];
+        foreach (self::REQUIRED_SETTINGS as $name) {
+            if (trim((string) get_config('quizaccess_tagproctoring', $name)) === '') {
+                $missing[] = $name;
+            }
+        }
+        return $missing;
+    }
+
+    /**
+     * Connection test: upload, list, download through a presigned link and delete a small test object.
+     *
+     * These are the four operations the plugin uses for real evidence, so a pass means uploads,
+     * invigilator links, deletes and the retention task will work with the saved settings.
+     * The test object holds no personal data and is removed in the last step.
+     *
+     * @return array[] One entry per step: name (upload|list|download|delete), ok (true, false, or null
+     *         when skipped), status (HTTP code, 0 = no answer), code (S3 error code, 'network',
+     *         'notlisted' or 'mismatch'), message (S3 or cURL message).
+     */
+    public function check(): array {
+        $key = ($this->prefix !== '' ? $this->prefix . '/' : '') . '_connectiontest/'
+            . gmdate('Ymd\THis\Z', $this->now()) . '_' . random_string(8) . '.txt';
+        $content = 'TAG Proctoring connection test ' . gmdate('c', $this->now());
+        $path = make_request_directory() . '/connectiontest.txt';
+        file_put_contents($path, $content);
+
+        $steps = [];
+
+        $url = $this->object_url($key);
+        $headers = $this->signed_headers(
+            'PUT',
+            $url,
+            hash('sha256', $content),
+            ['content-type' => 'text/plain', 'content-length' => (string) strlen($content)]
+        );
+        $steps[] = self::step('upload', $this->request('PUT', $url, $headers, $path));
+        $uploaded = $steps[0]['ok'];
+
+        $url = $this->bucket_url() . '?' . self::canonical_query(['list-type' => '2', 'prefix' => $key, 'max-keys' => '1']);
+        $result = $this->request('GET', $url, $this->signed_headers('GET', $url, self::EMPTY_HASH), null);
+        $list = self::step('list', $result);
+        if ($list['ok'] && $uploaded && strpos($result[1], '<Key>' . htmlspecialchars($key, ENT_XML1) . '</Key>') === false) {
+            $list['ok'] = false;
+            $list['code'] = 'notlisted';
+        }
+        $steps[] = $list;
+
+        if ($uploaded) {
+            $result = $this->request('GET', $this->presigned_url($key, 60), [], null);
+            $download = self::step('download', $result);
+            if ($download['ok'] && $result[1] !== $content) {
+                $download['ok'] = false;
+                $download['code'] = 'mismatch';
+            }
+            $steps[] = $download;
+
+            $url = $this->object_url($key);
+            $result = $this->request('DELETE', $url, $this->signed_headers('DELETE', $url, self::EMPTY_HASH), null);
+            $steps[] = self::step('delete', $result);
+        } else {
+            $steps[] = ['name' => 'download', 'ok' => null, 'status' => 0, 'code' => '', 'message' => ''];
+            $steps[] = ['name' => 'delete', 'ok' => null, 'status' => 0, 'code' => '', 'message' => ''];
+        }
+        return $steps;
+    }
+
+    /**
+     * Result of one connection-test request.
+     *
+     * @param string $name Step name.
+     * @param array $result request() result: [status, body, error].
+     * @return array
+     */
+    private static function step(string $name, array $result): array {
+        $status = (int) ($result[0] ?? 0);
+        $body = (string) ($result[1] ?? '');
+        $ok = $status >= 200 && $status < 300;
+        $code = '';
+        $message = '';
+        if ($status === 0) {
+            $code = 'network';
+            $message = (string) ($result[2] ?? '');
+        } else if (!$ok) {
+            if (preg_match('/<Code>([^<]*)<\/Code>/', $body, $m)) {
+                $code = $m[1];
+            }
+            if (preg_match('/<Message>([^<]*)<\/Message>/', $body, $m)) {
+                $message = html_entity_decode($m[1], ENT_XML1 | ENT_QUOTES, 'UTF-8');
+            }
+        }
+        return ['name' => $name, 'ok' => $ok, 'status' => $status, 'code' => $code, 'message' => $message];
     }
 
     /**
@@ -416,13 +521,13 @@ class s3_store {
     }
 
     /**
-     * Send a request; returns [status, body].
+     * Send a request; returns [status, body, error]. Status 0 means no HTTP answer; error is then the cURL message.
      *
      * @param string $method HTTP method.
      * @param string $url Full URL.
      * @param string[] $headers Header lines.
      * @param string|null $bodypath File to send as the body (PUT) or null.
-     * @return array{int, string}
+     * @return array{0: int, 1: string, 2?: string}
      */
     private function request(string $method, string $url, array $headers, ?string $bodypath): array {
         if ($this->transport !== null) {
@@ -446,7 +551,7 @@ class s3_store {
         $status = (int) ($info['http_code'] ?? 0);
         if ($curl->get_errno()) {
             debugging('Object store: ' . $method . ' ' . $url . ' failed: ' . $curl->error, DEBUG_DEVELOPER);
-            return [0, ''];
+            return [0, '', (string) $curl->error];
         }
         return [$status, $body];
     }

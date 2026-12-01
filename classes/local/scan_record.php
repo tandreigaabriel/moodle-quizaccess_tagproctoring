@@ -30,6 +30,27 @@ namespace quizaccess_tagproctoring\local;
  */
 class scan_record {
     /**
+     * Whether students of this quiz must record a room scan.
+     *
+     * The site setting "Enable room scan step" is a master switch: when it is off no quiz asks for a
+     * room scan. When it is on (the default), the quiz's own "Require room scan for this exam" decides
+     * (on by default when the quiz has no settings row yet).
+     *
+     * @param \stdClass|null|false $quizsettings The quiz's quizaccess_tagproctoring_settings row, if any.
+     * @return bool
+     */
+    public static function room_scan_required($quizsettings): bool {
+        $site = get_config('quizaccess_tagproctoring', 'enableroomscan');
+        if ($site !== false && !(int) $site) {
+            return false;
+        }
+        if (!$quizsettings || !isset($quizsettings->enableroomscan)) {
+            return true;
+        }
+        return (bool) $quizsettings->enableroomscan;
+    }
+
+    /**
      * Store an image reference and invalidate the old evidence's manual verdict.
      *
      * @param int $quizid Quiz ID.
@@ -42,25 +63,45 @@ class scan_record {
         if (!in_array($area, ['selfie', 'idphoto'], true)) {
             throw new \coding_exception('Unsupported image area');
         }
-        $existing = $DB->get_record('quizaccess_tagproctoring_scan', ['quizid' => $quizid, 'userid' => $userid]);
-        $record = (object) [
+        self::upsert($quizid, $userid, [
             $area . '_filename' => $filename,
             'face_match_verified' => null,
             'face_match_distance' => null,
-        ];
-        if ($existing) {
-            $record->id = $existing->id;
-            $DB->update_record('quizaccess_tagproctoring_scan', $record);
-        } else {
-            $record->quizid = $quizid;
-            $record->userid = $userid;
-            $record->attemptid = 0;
-            $record->timecreated = time();
-            $record->filename = '';
-            $record->selfie_filename = $record->selfie_filename ?? '';
-            $record->idphoto_filename = $record->idphoto_filename ?? '';
-            $DB->insert_record('quizaccess_tagproctoring_scan', $record);
+        ]);
+    }
+
+    /**
+     * Create or update the single scan row of a student on a quiz (unique key quizid + userid).
+     *
+     * Two uploads at the same moment (e.g. selfie and room scan) can both find no row; the second insert then
+     * hits the unique key, so it re-reads the row the first one created and updates it instead.
+     *
+     * @param int $quizid Quiz ID.
+     * @param int $userid Student ID.
+     * @param array $fields Columns to set.
+     * @return int The row id.
+     */
+    public static function upsert(int $quizid, int $userid, array $fields): int {
+        global $DB;
+        $conditions = ['quizid' => $quizid, 'userid' => $userid];
+        $existing = $DB->get_record('quizaccess_tagproctoring_scan', $conditions, 'id');
+        if (!$existing) {
+            $record = (object) ($fields + [
+                'attemptid' => 0,
+                'timecreated' => time(),
+                'filename' => '',
+                'selfie_filename' => '',
+                'idphoto_filename' => '',
+            ] + $conditions);
+            try {
+                return (int) $DB->insert_record('quizaccess_tagproctoring_scan', $record);
+            } catch (\dml_write_exception $e) {
+                // Another request created the row in the meantime: fall through and update it.
+                $existing = $DB->get_record('quizaccess_tagproctoring_scan', $conditions, 'id', MUST_EXIST);
+            }
         }
+        $DB->update_record('quizaccess_tagproctoring_scan', (object) (['id' => $existing->id] + $fields));
+        return (int) $existing->id;
     }
 
     /**
@@ -85,7 +126,7 @@ class scan_record {
             return true;
         }
         $settings = $DB->get_record('quizaccess_tagproctoring_settings', ['quizid' => $quizid]);
-        $roomscanrequired = ($settings && isset($settings->enableroomscan)) ? (bool) $settings->enableroomscan : true;
+        $roomscanrequired = self::room_scan_required($settings);
         $complete = (!$roomscanrequired || (string) $scan->filename !== '')
             && (string) $scan->selfie_filename !== '' && (string) $scan->idphoto_filename !== '';
         if (!$complete) {

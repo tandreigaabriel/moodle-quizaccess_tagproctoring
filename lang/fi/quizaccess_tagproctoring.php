@@ -367,7 +367,6 @@ $string['settings_emailrecipients_desc'] = 'Anna sähköpostiosoitteet, joiden t
 $string['settings_enableevents'] = 'Ota epäilyttävien tapahtumien seuranta käyttöön';
 $string['settings_enableevents_desc'] = 'Kirjaa välilehtien vaihdot, kopiointi/liittäminen, DevTools ja muut epäilyttävät tapahtumat.';
 $string['settings_enableroomscan'] = 'Ota huoneskannausvaihe käyttöön';
-$string['settings_enableroomscan_desc'] = 'Kun käytössä, opiskelijoiden on tallennettava lyhyt huoneskannausvideo ennen tentin aloittamista.';
 $string['settings_enablescreenshots'] = 'Ota web-kameran kuvakaappaukset käyttöön';
 $string['settings_enablescreenshots_desc'] = 'Ota jaksottaisia web-kameran kuvakaappauksia tenttiyrityksen aikana.';
 $string['settings_event_dedupe_seconds'] = 'Saman tapahtuman toistoikkuna (sekuntia)';
@@ -433,8 +432,6 @@ $string['settings_s3_prefix_desc'] = 'Kansio bucketissa; objektit tallennetaan m
 $string['settings_s3_region'] = 'Alue';
 $string['settings_s3_region_desc'] = 'Pyyntöjen allekirjoittamiseen käytettävä alue (esim. eu-west-2, eu-central-1). S3-yhteensopivat palvelut hyväksyvät yleensä hallintapaneelissaan näkyvän alueen.';
 $string['settings_s3_secret'] = 'Salainen pääsyavain';
-$string['settings_scanduration'] = 'Huoneskannauksen enimmäiskesto (sekuntia)';
-$string['settings_scanduration_desc'] = 'Huoneskannaustallenteen enimmäispituus (oletus 45 sekuntia). Pakotettu vähimmäisarvo on 30 sekuntia.';
 $string['settings_screenshot_quality'] = 'Kuvakaappausten JPEG-laatu (1-100)';
 $string['settings_screenshot_quality_desc'] = 'Pienempi = pienemmät tiedostot. Oletus: 55.';
 $string['settings_screenshot_width'] = 'Näyttökaappauksen leveys (pikseliä)';
