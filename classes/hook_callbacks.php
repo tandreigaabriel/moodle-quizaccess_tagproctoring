@@ -76,10 +76,7 @@ class hook_callbacks {
             'qid'  => (int) $cm->instance,
         ]))->out(false);
 
-        $PAGE->requires->js_call_amd(
-            'quizaccess_tagproctoring/grades_column',
-            'init',
-            [[
+        $PAGE->requires->data_for_js('tagproctoringGradesConfig', [
                 'cmid'      => $cmid,
                 'ajaxurl'   => $ajaxurl,
                 'sesskey'   => sesskey(),
@@ -90,7 +87,7 @@ class hook_callbacks {
                     'medium' => get_string('grades_status_medium', 'quizaccess_tagproctoring'),
                     'low'    => get_string('grades_status_low', 'quizaccess_tagproctoring'),
                 ],
-            ]]
-        );
+        ]);
+        $PAGE->requires->js_call_amd('quizaccess_tagproctoring/grades_column', 'init');
     }
 }

@@ -142,7 +142,6 @@ function quizaccess_tagproctoring_limit_defaults(): array {
         's3_connect_timeout_seconds' => 20,
         'scan_min_seconds' => QUIZACCESS_TAGPROCTORING_MIN_SCAN_SECONDS,
         'scan_max_seconds' => QUIZACCESS_TAGPROCTORING_MAX_SCAN_SECONDS,
-        'maxevents_absolute' => 500,
     ];
 }
 
@@ -167,7 +166,7 @@ function quizaccess_tagproctoring_limit(string $name): int {
 function quizaccess_tagproctoring_event_cap(int $quizid): int {
     return quizaccess_tagproctoring_attempt_cap(
         'maxevents',
-        quizaccess_tagproctoring_limit('maxevents_absolute'),
+        500,
         'maxevents_per_hour',
         $quizid
     );
@@ -250,7 +249,7 @@ function quizaccess_tagproctoring_quiz_hours(int $quizid): int {
  * @param int $absolutedefault Default of the absolute cap.
  * @param string $perhoursetting Timing name of the per-hour value (e.g. 'maxevents_per_hour').
  * @param int $quizid Quiz id.
- * @return int Cap, at least 1.
+ * @return int Cap, or zero when disabled.
  */
 function quizaccess_tagproctoring_attempt_cap(
     string $absolutesetting,
@@ -258,10 +257,14 @@ function quizaccess_tagproctoring_attempt_cap(
     string $perhoursetting,
     int $quizid
 ): int {
-    $absolute = (int) get_config('quizaccess_tagproctoring', $absolutesetting) ?: $absolutedefault;
+    $raw = get_config('quizaccess_tagproctoring', $absolutesetting);
+    $absolute = ($raw === false || $raw === '') ? $absolutedefault : (int) $raw;
+    if ($absolute <= 0) {
+        return 0;
+    }
     $perhour = quizaccess_tagproctoring_timing($perhoursetting);
     $hours = quizaccess_tagproctoring_quiz_hours($quizid);
-    return max(1, ($perhour > 0 && $hours > 0) ? max($absolute, $perhour * $hours) : $absolute);
+    return max(0, ($perhour > 0 && $hours > 0) ? max($absolute, $perhour * $hours) : $absolute);
 }
 
 /**
@@ -306,9 +309,9 @@ function quizaccess_tagproctoring_monitor_timings(): array {
         'screenshotWidth' => quizaccess_tagproctoring_timing('screenshot_width'),
         'webcamWidth' => quizaccess_tagproctoring_timing('webcam_width'),
         'screenshotQuality' => quizaccess_tagproctoring_timing('screenshot_quality'),
-        'frame_cache_ms' => quizaccess_tagproctoring_timing('frame_cache_ms'),
-        'sync_interval_ms' => quizaccess_tagproctoring_timing('sync_interval_ms'),
-        'event_shot_grace_ms' => quizaccess_tagproctoring_timing('event_shot_grace_ms'),
+        'frameCacheMs' => quizaccess_tagproctoring_timing('frame_cache_ms'),
+        'syncIntervalMs' => quizaccess_tagproctoring_timing('sync_interval_ms'),
+        'eventShotGraceMs' => quizaccess_tagproctoring_timing('event_shot_grace_ms'),
         'scan_countdown_seconds' => quizaccess_tagproctoring_timing('scan_countdown_seconds'),
         'scan_min_record_seconds' => quizaccess_tagproctoring_timing('scan_min_record_seconds'),
         'selfie_min_face_ratio' => quizaccess_tagproctoring_tuning('selfie_min_face_ratio'),
@@ -379,8 +382,8 @@ function quizaccess_tagproctoring_calculate_attempt_risk(
         'capabilitywarning' => quizaccess_tagproctoring_risk_weight('risk_score_capabilitywarning', 20),
     ];
     $scanscore       = quizaccess_tagproctoring_risk_weight('risk_score_suspicious_scan', 30);
-    $thresholdhigh   = (int) (get_config($plg, 'risk_threshold_high') ?: 50);
-    $thresholdmedium = (int) (get_config($plg, 'risk_threshold_medium') ?: 20);
+    $thresholdhigh   = quizaccess_tagproctoring_risk_weight('risk_threshold_high', 50);
+    $thresholdmedium = quizaccess_tagproctoring_risk_weight('risk_threshold_medium', 20);
 
     $score = 0;
 

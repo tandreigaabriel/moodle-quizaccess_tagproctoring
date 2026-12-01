@@ -42,7 +42,12 @@ class setting_scan_limit extends \quizaccess_tagproctoring\admin_setting_range {
             return $result;
         }
         $ismin = $this->name === 'scan_min_seconds';
-        $other = quizaccess_tagproctoring_limit($ismin ? 'scan_max_seconds' : 'scan_min_seconds');
+        $othername = $ismin ? 'scan_max_seconds' : 'scan_min_seconds';
+        $other = optional_param(
+            's_quizaccess_tagproctoring_' . $othername,
+            quizaccess_tagproctoring_limit($othername),
+            PARAM_INT
+        );
         if (($ismin && (int) $data >= $other) || (!$ismin && (int) $data <= $other)) {
             return get_string('settings_scan_bounds_error', 'quizaccess_tagproctoring');
         }

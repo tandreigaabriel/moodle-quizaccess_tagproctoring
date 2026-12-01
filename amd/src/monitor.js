@@ -69,7 +69,7 @@ function(Ajax, I18n, Templates, Notification) {
     var T = {};                    // admin "Timings and limits" (cfg.timings), filled in init()
     var TIMING_DEFAULTS = {faceCheckInterval: 3, faceAwaySeconds: 9, faceTurnSeconds: 9, multipleFacesSeconds: 6,
         faceAlertCooldown: 30, devtoolsCheckInterval: 10, devtoolsSizeThreshold: 160, multipleScreenWait: 300, screenshotWidth: 960,
-        webcamWidth: 480, screenshotQuality: 55};
+        webcamWidth: 480, screenshotQuality: 55, frameCacheMs: 2000, syncIntervalMs: 2000, eventShotGraceMs: 500};
 
     // Set to true while we are requesting our own screen share so detectScreenShare()
     // does not log it as a student-initiated share event.
@@ -420,7 +420,7 @@ function(Ajax, I18n, Templates, Notification) {
         if (evidenceSending || !evidenceQueue.length) {
             return;
         }
-        var wait = lastEventShotSent ? (lastEventShotSent + minGapMs() + cfg.timings.event_shot_grace_ms - Date.now()) : 0;
+        var wait = lastEventShotSent ? (lastEventShotSent + minGapMs() + T.eventShotGraceMs - Date.now()) : 0;
         if (wait > 0) {
             setTimeout(pumpEvidenceQueue, wait);
             return;
@@ -718,7 +718,7 @@ function(Ajax, I18n, Templates, Notification) {
                 updateStatusWebcam(true);
                 // Cache the latest video frame every 2 s so screenshots work
                 // even if videos are momentarily paused on tab switch / window blur.
-                setInterval(cacheLatestFrame, cfg.timings.frame_cache_ms);
+                setInterval(cacheLatestFrame, T.frameCacheMs);
                 // Load face detection in the background — non-blocking.
                 loadFaceDetection();
             })
@@ -759,7 +759,7 @@ function(Ajax, I18n, Templates, Notification) {
         if (typeof window.screen.addEventListener === 'function') {
             window.screen.addEventListener('change', sync);
         }
-        setInterval(sync, cfg.timings.sync_interval_ms);
+        setInterval(sync, T.syncIntervalMs);
     }
 
     /**
@@ -1153,11 +1153,11 @@ function(Ajax, I18n, Templates, Notification) {
         /**
          * Initialise the proctoring monitor for the current quiz attempt.
          *
-         * @param {Object} config Configuration object: cmid, attemptid, interval.
+         * Server configuration is supplied via Moodle page requirements.
          */
-        init: function(config) {
+        init: function() {
             return I18n.load().then(function() {
-            cfg = config;
+            cfg = window.tagproctoringMonitorConfig;
             if (!cfg.attemptid || !cfg.cmid) {
                 return;
             }

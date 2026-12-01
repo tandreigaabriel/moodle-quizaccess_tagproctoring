@@ -88,7 +88,9 @@ final class settings_test extends \advanced_testcase {
         }
         $monitor = quizaccess_tagproctoring_monitor_timings();
         foreach ($names as $name) {
-            $key = $name === 'devtools_size_threshold' ? 'devtoolsSizeThreshold' : $name;
+            $keys = ['devtools_size_threshold' => 'devtoolsSizeThreshold', 'frame_cache_ms' => 'frameCacheMs',
+                'sync_interval_ms' => 'syncIntervalMs', 'event_shot_grace_ms' => 'eventShotGraceMs'];
+            $key = $keys[$name] ?? $name;
             $this->assertSame(in_array($name, $floats, true) ? 0.4 : 123, $monitor[$key], $key);
         }
     }
@@ -147,5 +149,30 @@ final class settings_test extends \advanced_testcase {
         $this->assertSame($error, $max->validate('40'));
         $this->assertTrue($min->validate('79'));
         $this->assertTrue($max->validate('41'));
+    }
+    /**
+     * Verify zero caps and decimal range inputs.
+     */
+    public function test_zero_caps_and_float_range(): void {
+        $this->resetAfterTest();
+        $component = 'quizaccess_tagproctoring';
+        set_config('maxevents', 0, $component);
+        set_config('maxscreenshots', 0, $component);
+        $this->assertSame(0, quizaccess_tagproctoring_event_cap(0));
+        $this->assertSame(0, quizaccess_tagproctoring_attempt_cap('maxscreenshots', 20, 'maxscreenshots_per_hour', 0));
+        set_config('maxevents', 42, $component);
+        $this->assertSame(42, quizaccess_tagproctoring_event_cap(0));
+        $setting = new \quizaccess_tagproctoring\admin_setting_range(
+            'quizaccess_tagproctoring/test',
+            'Test',
+            '',
+            0.5,
+            PARAM_FLOAT,
+            0,
+            1
+        );
+        $this->assertTrue($setting->validate('0.50'));
+        $this->assertTrue($setting->validate('.5'));
+        $this->assertNotTrue($setting->validate('1.1'));
     }
 }

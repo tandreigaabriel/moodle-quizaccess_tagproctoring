@@ -170,8 +170,8 @@ if ($ADMIN->fulltree) {
             'max' => quizaccess_tagproctoring_limit('scan_max_seconds'),
         ]),
         QUIZACCESS_TAGPROCTORING_DEFAULT_SCAN_SECONDS,
-        quizaccess_tagproctoring_limit('scan_min_seconds'),
-        quizaccess_tagproctoring_limit('scan_max_seconds')
+        PARAM_RAW,
+        6
     ));
 
     // Retention days for videos and screenshots.
@@ -317,6 +317,7 @@ if ($ADMIN->fulltree) {
         get_string('settings_timings_desc', 'quizaccess_tagproctoring')
     ));
     $tuningranges = [
+        'devtools_size_threshold' => [0, 5000],
         'frame_cache_ms' => [500, 10000],
         'sync_interval_ms' => [500, 10000],
         'event_shot_grace_ms' => [0, 5000],
@@ -369,7 +370,6 @@ if ($ADMIN->fulltree) {
         's3_connect_timeout_seconds' => [5, 120],
         'scan_min_seconds' => [1, 3599],
         'scan_max_seconds' => [2, 3600],
-        'maxevents_absolute' => [50, 5000],
     ];
     foreach (quizaccess_tagproctoring_limit_defaults() as $limitname => $limitdefault) {
         $class = in_array($limitname, ['scan_min_seconds', 'scan_max_seconds'], true)
@@ -393,140 +393,174 @@ if ($ADMIN->fulltree) {
         get_string('settings_risk_desc', 'quizaccess_tagproctoring')
     ));
 
-    $settings->add(new admin_setting_configtext(
+    $settings->add(new \quizaccess_tagproctoring\admin_setting_range(
         'quizaccess_tagproctoring/risk_threshold_high',
         get_string('settings_risk_threshold_high', 'quizaccess_tagproctoring'),
         get_string('settings_risk_threshold_high_desc', 'quizaccess_tagproctoring'),
         50,
-        PARAM_INT
+        PARAM_INT,
+        0,
+        100
     ));
 
-    $settings->add(new admin_setting_configtext(
+    $settings->add(new \quizaccess_tagproctoring\admin_setting_range(
         'quizaccess_tagproctoring/risk_threshold_medium',
         get_string('settings_risk_threshold_medium', 'quizaccess_tagproctoring'),
         get_string('settings_risk_threshold_medium_desc', 'quizaccess_tagproctoring'),
         20,
-        PARAM_INT
+        PARAM_INT,
+        0,
+        100
     ));
 
-    $settings->add(new admin_setting_configtext(
+    $settings->add(new \quizaccess_tagproctoring\admin_setting_range(
         'quizaccess_tagproctoring/risk_score_screenshare',
         get_string('settings_risk_score_screenshare', 'quizaccess_tagproctoring'),
         '',
         50,
-        PARAM_INT
+        PARAM_INT,
+        0,
+        100
     ));
 
-    $settings->add(new admin_setting_configtext(
+    $settings->add(new \quizaccess_tagproctoring\admin_setting_range(
         'quizaccess_tagproctoring/risk_score_multiplescreen',
         get_string('settings_risk_score_multiplescreen', 'quizaccess_tagproctoring'),
         '',
         50,
-        PARAM_INT
+        PARAM_INT,
+        0,
+        100
     ));
 
-    $settings->add(new admin_setting_configtext(
+    $settings->add(new \quizaccess_tagproctoring\admin_setting_range(
         'quizaccess_tagproctoring/risk_score_fullscreenexit',
         get_string('settings_risk_score_fullscreenexit', 'quizaccess_tagproctoring'),
         '',
         20,
-        PARAM_INT
+        PARAM_INT,
+        0,
+        100
     ));
 
-    $settings->add(new admin_setting_configtext(
+    $settings->add(new \quizaccess_tagproctoring\admin_setting_range(
         'quizaccess_tagproctoring/risk_score_tabswitch',
         get_string('settings_risk_score_tabswitch', 'quizaccess_tagproctoring'),
         '',
         10,
-        PARAM_INT
+        PARAM_INT,
+        0,
+        100
     ));
 
-    $settings->add(new admin_setting_configtext(
+    $settings->add(new \quizaccess_tagproctoring\admin_setting_range(
         'quizaccess_tagproctoring/risk_score_visibilityhidden',
         get_string('settings_risk_score_visibilityhidden', 'quizaccess_tagproctoring'),
         '',
         10,
-        PARAM_INT
+        PARAM_INT,
+        0,
+        100
     ));
 
-    $settings->add(new admin_setting_configtext(
+    $settings->add(new \quizaccess_tagproctoring\admin_setting_range(
         'quizaccess_tagproctoring/risk_score_copypaste',
         get_string('settings_risk_score_copypaste', 'quizaccess_tagproctoring'),
         '',
         10,
-        PARAM_INT
+        PARAM_INT,
+        0,
+        100
     ));
 
-    $settings->add(new admin_setting_configtext(
+    $settings->add(new \quizaccess_tagproctoring\admin_setting_range(
         'quizaccess_tagproctoring/risk_score_devtools',
         get_string('settings_risk_score_devtools', 'quizaccess_tagproctoring'),
         '',
         5,
-        PARAM_INT
+        PARAM_INT,
+        0,
+        100
     ));
 
-    $settings->add(new admin_setting_configtext(
+    $settings->add(new \quizaccess_tagproctoring\admin_setting_range(
         'quizaccess_tagproctoring/risk_score_suspicious_scan',
         get_string('settings_risk_score_suspicious_scan', 'quizaccess_tagproctoring'),
         '',
         30,
-        PARAM_INT
+        PARAM_INT,
+        0,
+        100
     ));
 
-    $settings->add(new admin_setting_configtext(
+    $settings->add(new \quizaccess_tagproctoring\admin_setting_range(
         'quizaccess_tagproctoring/risk_score_multiplefaces',
         get_string('settings_risk_score_multiplefaces', 'quizaccess_tagproctoring'),
         get_string('settings_risk_score_multiplefaces_desc', 'quizaccess_tagproctoring'),
         40,
-        PARAM_INT
+        PARAM_INT,
+        0,
+        100
     ));
 
-    $settings->add(new admin_setting_configtext(
+    $settings->add(new \quizaccess_tagproctoring\admin_setting_range(
         'quizaccess_tagproctoring/risk_score_noface',
         get_string('settings_risk_score_noface', 'quizaccess_tagproctoring'),
         get_string('settings_risk_score_noface_desc', 'quizaccess_tagproctoring'),
         20,
-        PARAM_INT
+        PARAM_INT,
+        0,
+        100
     ));
 
-    $settings->add(new admin_setting_configtext(
+    $settings->add(new \quizaccess_tagproctoring\admin_setting_range(
         'quizaccess_tagproctoring/risk_score_faceaway',
         get_string('settings_risk_score_faceaway', 'quizaccess_tagproctoring'),
         get_string('settings_risk_score_faceaway_desc', 'quizaccess_tagproctoring'),
         20,
-        PARAM_INT
+        PARAM_INT,
+        0,
+        100
     ));
 
-    $settings->add(new admin_setting_configtext(
+    $settings->add(new \quizaccess_tagproctoring\admin_setting_range(
         'quizaccess_tagproctoring/risk_score_faceturn',
         get_string('settings_risk_score_faceturn', 'quizaccess_tagproctoring'),
         get_string('settings_risk_score_faceturn_desc', 'quizaccess_tagproctoring'),
         10,
-        PARAM_INT
+        PARAM_INT,
+        0,
+        100
     ));
 
-    $settings->add(new admin_setting_configtext(
+    $settings->add(new \quizaccess_tagproctoring\admin_setting_range(
         'quizaccess_tagproctoring/risk_score_capabilitywarning',
         get_string('settings_risk_score_capabilitywarning', 'quizaccess_tagproctoring'),
         get_string('settings_risk_score_capabilitywarning_desc', 'quizaccess_tagproctoring'),
         20,
-        PARAM_INT
+        PARAM_INT,
+        0,
+        100
     ));
 
-    $settings->add(new admin_setting_configtext(
+    $settings->add(new \quizaccess_tagproctoring\admin_setting_range(
         'quizaccess_tagproctoring/risk_score_facematch_mismatch',
         get_string('settings_risk_score_facematch_mismatch', 'quizaccess_tagproctoring'),
         get_string('settings_risk_score_facematch_mismatch_desc', 'quizaccess_tagproctoring'),
         40,
-        PARAM_INT
+        PARAM_INT,
+        0,
+        100
     ));
 
-    $settings->add(new admin_setting_configtext(
+    $settings->add(new \quizaccess_tagproctoring\admin_setting_range(
         'quizaccess_tagproctoring/risk_score_facematch_unknown',
         get_string('settings_risk_score_facematch_unknown', 'quizaccess_tagproctoring'),
         get_string('settings_risk_score_facematch_unknown_desc', 'quizaccess_tagproctoring'),
         10,
-        PARAM_INT
+        PARAM_INT,
+        0,
+        100
     ));
 
     // Object store (S3-compatible) for room-scan videos, selfies, ID photos and screenshots.

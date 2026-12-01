@@ -308,11 +308,9 @@ foreach ($studentslist as $s) {
     }
 }
 
-// Pass action URLs only via js_call_amd (small, safe).
+// Pass action URLs through page data to keep AMD arguments small.
 // Student data is embedded as a JSON script tag to avoid the 1024-char limit.
-$PAGE->requires->js_call_amd('quizaccess_tagproctoring/report', 'init', [
-    null, // Students loaded from inline JSON.
-    [
+$PAGE->requires->data_for_js('tagproctoringReportConfig', [
         'setOverrideUrl'  => $setoverrideurl,
         'deleteShotsUrl'  => $deleteshotsurl,
         'deleteEventsUrl' => $deleteeventsurl,
@@ -323,8 +321,8 @@ $PAGE->requires->js_call_amd('quizaccess_tagproctoring/report', 'init', [
         'sesskey'         => $reportsesskey,
         'quizid'          => (int) $quiz->id,
         'timings'         => ['report_shot_match_seconds' => quizaccess_tagproctoring_timing('report_shot_match_seconds')],
-    ],
 ]);
+$PAGE->requires->js_call_amd('quizaccess_tagproctoring/report', 'init');
 
 $quizname = format_string($quizobj->get_quiz_name());
 $totalstudents = count($studentslist);

@@ -883,12 +883,10 @@ function(Str, Templates, Notification, I18n) {
         /**
          * Initialise the report UI with server-provided student data and action URLs.
          *
-         * @param {Array}  data Student/attempt data array.
-         * @param {Object} cfg  Action URLs and sesskey: setOverrideUrl, deleteShotsUrl,
-         *                      deleteEventsUrl, deleteScanBase, setReviewedUrl,
-         *                      grantRescanUrl, sesskey, quizid.
          */
-        init: function(data, cfg) {
+        init: function() {
+            var data = null;
+            var cfg = window.tagproctoringReportConfig;
             return I18n.load().then(function() {
             // Student data may be passed inline or embedded in a <script id="tagrep-data"> tag
             // (the latter avoids Moodle's 1024-char js_call_amd argument limit).

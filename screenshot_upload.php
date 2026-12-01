@@ -74,6 +74,10 @@ try {
     // per logged event) by "Max event logs per attempt", so a long exam with periodic shots can
     // never use up the evidence for a tab switch or a second person later on.
     if (in_array($source, $periodicsources, true)) {
+        $interval = get_config('quizaccess_tagproctoring', 'screenshotinterval');
+        if ($interval === false || (int) $interval <= 0) {
+            throw new moodle_exception('invalidparameter', 'error');
+        }
         $maxshots = quizaccess_tagproctoring_attempt_cap('maxscreenshots', 20, 'maxscreenshots_per_hour', (int) $quizid);
         [$insql, $inparams] = $DB->get_in_or_equal($periodicsources, SQL_PARAMS_NAMED);
         $existingcount = $DB->count_records_select(

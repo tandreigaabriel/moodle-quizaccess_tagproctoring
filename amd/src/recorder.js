@@ -1665,11 +1665,11 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
         /**
          * Initialise the recorder module with server-provided config.
          *
-         * @param {Object} config Configuration: quizid, uploadurl, selfieurl, idphotourl.
+         * Server configuration is supplied via Moodle page requirements.
          */
-        init: function(config) {
+        init: function() {
             return I18n.load().then(function() {
-            cfg = config;
+            cfg = window.tagproctoringRecorderConfig;
             Str.get_strings([
                 {key: 'error_media_unavailable', component: 'quizaccess_tagproctoring'},
             ]).then(function(strs) {

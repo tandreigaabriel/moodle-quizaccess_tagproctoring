@@ -805,5 +805,3 @@ $string['settings_scan_min_seconds'] = 'Minimum scan duration in seconds';
 $string['settings_scan_min_seconds_desc'] = 'Default: 30.';
 $string['settings_scan_max_seconds'] = 'Maximum scan duration in seconds';
 $string['settings_scan_max_seconds_desc'] = 'Default: 180.';
-$string['settings_maxevents_absolute'] = 'Default maximum events per attempt';
-$string['settings_maxevents_absolute_desc'] = 'Default: 500.';

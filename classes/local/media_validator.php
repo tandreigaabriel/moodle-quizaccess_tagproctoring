@@ -62,7 +62,7 @@ class media_validator {
         // Multipart boundaries and form fields add bytes to the request body.
         $bodylimit = $medialimit + 65536;
         $toolarge = $limit > 0 && $contentlength > $limit;
-        if (!$toolarge && $contentlength > $bodylimit) {
+        if (!$toolarge && !$files && $contentlength > $bodylimit) {
             return display_size($medialimit);
         }
         foreach ($files as $file) {

@@ -59,7 +59,7 @@ class admin_setting_range extends \admin_setting_configtext {
      * @return mixed True or an error string.
      */
     public function validate($data) {
-        $result = parent::validate($data);
+        $result = $this->paramtype === PARAM_FLOAT ? true : parent::validate($data);
         if ($result !== true || !is_numeric($data) || $data < $this->minimum || $data > $this->maximum) {
             return get_string('validateerror', 'admin');
         }

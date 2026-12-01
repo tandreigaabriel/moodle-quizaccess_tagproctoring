@@ -331,10 +331,7 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
             ? array_values(array_filter(array_map('trim', explode("\n", $rawflagged))))
             : ['cell phone', 'book', 'tablet', 'remote', 'extra_person', 'laptop'];
 
-        $PAGE->requires->js_call_amd(
-            'quizaccess_tagproctoring/recorder',
-            'init',
-            [[
+        $PAGE->requires->data_for_js('tagproctoringRecorderConfig', [
                 'quizid'         => (int) $quiz->id,
                 'uploadurl'      => (new moodle_url(
                     '/mod/quiz/accessrule/tagproctoring/upload.php'
@@ -353,8 +350,8 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
                 'aiConfidence'    => $aiconfidence,
                 'flaggedObjects'  => $flaggedobjects,
                 'timings'         => quizaccess_tagproctoring_monitor_timings(),
-            ]]
-        );
+        ]);
+        $PAGE->requires->js_call_amd('quizaccess_tagproctoring/recorder', 'init');
     }
 
     /**
@@ -473,11 +470,7 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
         $rawmaxscreenshots = get_config('quizaccess_tagproctoring', 'maxscreenshots');
         $maxscreenshots = ($rawmaxscreenshots === false || $rawmaxscreenshots === '') ? 20 : (int) $rawmaxscreenshots;
 
-        $page->requires->js_call_amd(
-            'quizaccess_tagproctoring/monitor',
-            'init',
-            [
-            [
+        $page->requires->data_for_js('tagproctoringMonitorConfig', [
             'cmid'                => (int) $this->quizobj->get_cm()->id,
             'attemptid'           => (int) $attemptid,
             'interval'            => $interval,
@@ -491,9 +484,8 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
             'vendorBase'          => (new moodle_url(
                 '/mod/quiz/accessrule/tagproctoring/vendor'
             ))->out(false),
-            ],
-            ]
-        );
+        ]);
+        $page->requires->js_call_amd('quizaccess_tagproctoring/monitor', 'init');
     }
 
     /**

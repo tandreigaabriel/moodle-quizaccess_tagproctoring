@@ -129,8 +129,8 @@ final class scan_duration_test extends \advanced_testcase {
             'Duration',
             '',
             45,
-            30,
-            180
+            PARAM_RAW,
+            6
         );
         $this->assertSame('', $setting->write_setting(''));
         $this->assertSame('', (string) get_config('quizaccess_tagproctoring', 'scanduration'));
