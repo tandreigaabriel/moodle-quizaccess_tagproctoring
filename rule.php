@@ -117,6 +117,8 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
                     '',
                     get_string('duration_effective', 'quizaccess_tagproctoring', $effective)
                 );
+                $mform->hideIf('tagproctoring_durationeffective', 'tagproctoring_enabled', 'notchecked');
+                $mform->hideIf('tagproctoring_durationeffective', 'tagproctoring_enableroomscan', 'notchecked');
             }
         }
         $mform->disabledIf('tagproctoring_durationsec', 'tagproctoring_enabled', 'notchecked');

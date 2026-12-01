@@ -221,7 +221,11 @@ final class settings_test extends \advanced_testcase {
         $this->assertSame(160, quizaccess_tagproctoring_timing('devtools_size_threshold'));
         set_config('face_check_interval', '0', 'quizaccess_tagproctoring');
         $this->assertSame(3, quizaccess_tagproctoring_timing('face_check_interval'));
+        set_config('screenshotmingap', '0', 'quizaccess_tagproctoring');
         $changed = xmldb_quizaccess_tagproctoring_migrate_legacy_zeroes();
+        $this->assertContains('screenshotmingap', $changed);
+        $this->assertSame('1', get_config('quizaccess_tagproctoring', 'screenshotmingap'));
+        $this->assertSame(1, quizaccess_tagproctoring_screenshot_min_gap());
         $this->assertContains('face_check_interval', $changed);
         $this->assertSame('', get_config('quizaccess_tagproctoring', 'face_check_interval'));
         $this->assertContains('maxevents', $changed);

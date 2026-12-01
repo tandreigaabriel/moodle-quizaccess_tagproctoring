@@ -104,6 +104,10 @@ function xmldb_quizaccess_tagproctoring_keep_site_scan_behaviour(): array {
         $changed['enableroomscan'] = $enabled;
         set_config('enableroomscan', 1, $component);
     }
+    if (get_config('quizaccess_tagproctoring', 'screenshotmingap') === '0') {
+        set_config('screenshotmingap', '1', 'quizaccess_tagproctoring');
+        $changed[] = 'screenshotmingap';
+    }
     return $changed;
 }
 
@@ -128,6 +132,10 @@ function xmldb_quizaccess_tagproctoring_migrate_legacy_zeroes(): array {
             set_config($name, '', 'quizaccess_tagproctoring');
             $changed[] = $name;
         }
+    }
+    if (get_config('quizaccess_tagproctoring', 'screenshotmingap') === '0') {
+        set_config('screenshotmingap', '1', 'quizaccess_tagproctoring');
+        $changed[] = 'screenshotmingap';
     }
     return $changed;
 }

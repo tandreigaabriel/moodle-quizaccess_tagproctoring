@@ -1132,9 +1132,6 @@ function(Ajax, I18n, Templates, Notification) {
      */
     function detectDevTools() {
         var threshold = T.devtoolsSizeThreshold;
-        if (!(threshold > 0)) {
-            return;
-        }
         var devToolsOpen = false;
         setInterval(function() {
             var widthDiff  = window.outerWidth - window.innerWidth;
@@ -1173,11 +1170,11 @@ function(Ajax, I18n, Templates, Notification) {
                 return;
             }
 
-            // Zero is meaningful for the DevTools threshold and event screenshot grace.
+            // Zero is meaningful for event screenshot grace.
             Object.keys(TIMING_DEFAULTS).forEach(function(k) {
                 var v = cfg.timings ? parseInt(cfg.timings[k], 10) : NaN;
                 T[k] = Number.isFinite(v) && (v > 0 || (v === 0 &&
-                    (k === 'devtoolsSizeThreshold' || k === 'eventShotGraceMs'))) ? v : TIMING_DEFAULTS[k];
+                    k === 'eventShotGraceMs')) ? v : TIMING_DEFAULTS[k];
             });
 
             // Log browser and OS info once at session start so invigilators can

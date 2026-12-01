@@ -51,7 +51,7 @@ class admin_setting_range extends \admin_setting_configtext {
      * @param float $maximum Maximum value.
      */
     public function __construct($name, $title, $description, $default, $type, $minimum, $maximum) {
-        parent::__construct($name, $title, $description . ' ' . get_string(
+        parent::__construct($name, $title, $description . ($description === '' ? '' : ' ') . get_string(
             'settings_empty_default',
             'quizaccess_tagproctoring',
             $default
