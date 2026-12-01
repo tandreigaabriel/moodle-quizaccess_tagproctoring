@@ -29,33 +29,17 @@ require_once($CFG->libdir . '/adminlib.php');
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class setting_seconds extends \admin_setting_configtext {
-    /** @var int Smallest accepted value. */
-    private int $minimum;
-
-    /** @var int Largest accepted value. */
-    private int $maximum;
-
     /**
-     * Constructor.
+     * Preserve an empty site setting.
      *
-     * @param string $name Setting name (component/name).
-     * @param string $visiblename Label.
-     * @param string $description Description.
-     * @param int $defaultsetting Default value.
-     * @param int $minimum Smallest accepted value.
-     * @param int $maximum Largest accepted value.
+     * @param string $data Submitted value.
+     * @return string Error message or empty string on success.
      */
-    public function __construct(
-        string $name,
-        string $visiblename,
-        string $description,
-        int $defaultsetting,
-        int $minimum,
-        int $maximum
-    ) {
-        $this->minimum = $minimum;
-        $this->maximum = $maximum;
-        parent::__construct($name, $visiblename, $description, $defaultsetting, PARAM_RAW, 6);
+    public function write_setting($data) {
+        if (trim((string) $data) === '' || trim((string) $data) === '0') {
+            return $this->config_write($this->name, '') ? '' : get_string('errorsetting', 'admin');
+        }
+        return parent::write_setting($data);
     }
 
     /**
@@ -69,10 +53,31 @@ class setting_seconds extends \admin_setting_configtext {
         if ($data === '' || $data === '0') {
             return true;
         }
-        if (!preg_match('/^\d+$/', $data) || (int) $data < $this->minimum || (int) $data > $this->maximum) {
+        $minimum = quizaccess_tagproctoring_limit('scan_min_seconds');
+        $maximum = quizaccess_tagproctoring_limit('scan_max_seconds');
+        $submittedmin = $minimum;
+        $submittedmax = $maximum;
+        foreach (['scan_min_seconds' => [1, 3599], 'scan_max_seconds' => [2, 3600]] as $name => $range) {
+            $raw = optional_param('s_quizaccess_tagproctoring_' . $name, null, PARAM_RAW_TRIMMED);
+            if ($raw === '' || $raw === '0') {
+                $raw = quizaccess_tagproctoring_limit_defaults()[$name];
+            }
+            if ($raw !== null && preg_match('/^\d+$/', (string) $raw) && (int) $raw >= $range[0] && (int) $raw <= $range[1]) {
+                if ($name === 'scan_min_seconds') {
+                    $submittedmin = (int) $raw;
+                } else {
+                    $submittedmax = (int) $raw;
+                }
+            }
+        }
+        if ($submittedmin < $submittedmax) {
+            $minimum = $submittedmin;
+            $maximum = $submittedmax;
+        }
+        if (!preg_match('/^\d+$/', $data) || (int) $data < $minimum || (int) $data > $maximum) {
             return get_string('error_scan_duration_range', 'quizaccess_tagproctoring', (object) [
-                'min' => $this->minimum,
-                'max' => $this->maximum,
+                'min' => $minimum,
+                'max' => $maximum,
             ]);
         }
         return true;

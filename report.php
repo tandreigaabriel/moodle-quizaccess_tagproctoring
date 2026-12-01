@@ -183,7 +183,7 @@ function quizaccess_tagproctoring_pluginfile_url(context $ctx, string $area, int
     )->out();
 }
 
-$mindetections = (int) (get_config('quizaccess_tagproctoring', 'ai_min_detections') ?: 3);
+$mindetections = quizaccess_tagproctoring_min_detections();
 $studentsdata = [];
 
 foreach ($attempts as $attempt) {
@@ -308,11 +308,9 @@ foreach ($studentslist as $s) {
     }
 }
 
-// Pass action URLs only via js_call_amd (small, safe).
+// Pass action URLs through page data to keep AMD arguments small.
 // Student data is embedded as a JSON script tag to avoid the 1024-char limit.
-$PAGE->requires->js_call_amd('quizaccess_tagproctoring/report', 'init', [
-    null, // Students loaded from inline JSON.
-    [
+echo quizaccess_tagproctoring_json_config('report', [
         'setOverrideUrl'  => $setoverrideurl,
         'deleteShotsUrl'  => $deleteshotsurl,
         'deleteEventsUrl' => $deleteeventsurl,
@@ -322,8 +320,9 @@ $PAGE->requires->js_call_amd('quizaccess_tagproctoring/report', 'init', [
         'grantRescanUrl'  => $grantrescanurl,
         'sesskey'         => $reportsesskey,
         'quizid'          => (int) $quiz->id,
-    ],
+        'timings'         => ['report_shot_match_seconds' => quizaccess_tagproctoring_timing('report_shot_match_seconds')],
 ]);
+$PAGE->requires->js_call_amd('quizaccess_tagproctoring/report', 'init');
 
 $quizname = format_string($quizobj->get_quiz_name());
 $totalstudents = count($studentslist);

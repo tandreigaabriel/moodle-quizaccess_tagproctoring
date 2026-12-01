@@ -145,16 +145,11 @@ define(['quizaccess_tagproctoring/strings', 'core/templates', 'core/notification
 
     return {
         /**
-         * @param {Object} config
-         * @param {number} config.cmid
-         * @param {string} config.ajaxurl
-         * @param {string} config.sesskey
-         * @param {string} config.reporturl
-         * @param {Object} config.strings  Localised labels.
+         * Initialise using the server configuration.
          */
-        init: function(config) {
+        init: function() {
             return I18n.load().then(function() {
-            cfg = config;
+            cfg = JSON.parse(document.getElementById('tagproctoring-grades-config')?.textContent || '{}');
             if (document.readyState === 'loading') {
                 document.addEventListener('DOMContentLoaded', injectColumn);
             } else {

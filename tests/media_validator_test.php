@@ -100,4 +100,21 @@ final class media_validator_test extends \advanced_testcase {
         $this->expectException(\moodle_exception::class);
         media_validator::validate_image(['tmp_name' => $path, 'error' => UPLOAD_ERR_PARTIAL]);
     }
+    /**
+     * Completed uploads are validated by media type, not by multipart body size alone.
+     */
+    public function test_media_body_limits(): void {
+        $this->resetAfterTest();
+        set_config('max_image_bytes', 1000, 'quizaccess_tagproctoring');
+        set_config('max_video_bytes', 2000, 'quizaccess_tagproctoring');
+        $this->assertSame(display_size(1000), media_validator::request_too_large([], 66537));
+        $this->assertSame('', media_validator::request_too_large([], 66537, true));
+        $this->assertSame(display_size(2000), media_validator::request_too_large([], 67537, true));
+        $this->assertSame(display_size(1000), media_validator::request_too_large([['error' => UPLOAD_ERR_OK]], 67537));
+        $this->assertSame(display_size(2000), media_validator::request_too_large(
+            [['error' => UPLOAD_ERR_OK, 'size' => 2001]],
+            2100,
+            true
+        ));
+    }
 }

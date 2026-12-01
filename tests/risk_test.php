@@ -63,4 +63,39 @@ final class risk_test extends \advanced_testcase {
         $this->assertSame(0, $periodic['score']);
         $this->assertSame('low', $periodic['risk']);
     }
+    /**
+     * Test defaults, configurable weights and zero across event types.
+     */
+    public function test_configurable_risk_weights(): void {
+        global $CFG;
+        require_once($CFG->dirroot . '/mod/quiz/accessrule/tagproctoring/lib.php');
+        $this->resetAfterTest();
+        $plugin = 'quizaccess_tagproctoring';
+        $events = ['multiplefaces' => 4, 'faceturn' => 4, 'devtools' => 2];
+        $this->assertSame(80, quizaccess_tagproctoring_calculate_attempt_risk($events, false)['score']);
+        foreach (['multiplefaces', 'faceturn', 'devtools'] as $name) {
+            set_config('risk_score_' . $name, 0, $plugin);
+        }
+        $this->assertSame(0, quizaccess_tagproctoring_calculate_attempt_risk($events, false)['score']);
+        set_config('risk_score_facematch_mismatch', 17, $plugin);
+        set_config('risk_score_facematch_unknown', 7, $plugin);
+        $this->assertSame(17, quizaccess_tagproctoring_calculate_attempt_risk([], false, 0)['score']);
+        $this->assertSame(7, quizaccess_tagproctoring_calculate_attempt_risk([], false, -1)['score']);
+        set_config('risk_score_facematch_mismatch', 0, $plugin);
+        $this->assertSame(0, quizaccess_tagproctoring_calculate_attempt_risk([], false, 0)['score']);
+        set_config('risk_score_noface', '', $plugin);
+        $this->assertSame(20, quizaccess_tagproctoring_calculate_attempt_risk(['noface' => 2], false)['score']);
+    }
+
+    /**
+     * Verify the DevTools threshold reaches the monitor configuration.
+     */
+    public function test_devtools_threshold_configuration(): void {
+        global $CFG;
+        require_once($CFG->dirroot . '/mod/quiz/accessrule/tagproctoring/lib.php');
+        $this->resetAfterTest();
+        $this->assertSame(160, quizaccess_tagproctoring_monitor_timings()['devtoolsSizeThreshold']);
+        set_config('devtools_size_threshold', 240, 'quizaccess_tagproctoring');
+        $this->assertSame(240, quizaccess_tagproctoring_monitor_timings()['devtoolsSizeThreshold']);
+    }
 }

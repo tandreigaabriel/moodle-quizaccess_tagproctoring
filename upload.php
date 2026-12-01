@@ -25,6 +25,7 @@
 
 require_once(__DIR__ . '/../../../../config.php');
 require_once($CFG->dirroot . '/course/lib.php');
+require_once(__DIR__ . '/lib.php');
 
 // Prevent output corruption.
 ob_start();
@@ -34,7 +35,7 @@ header('Content-Type: application/json');
 try {
     require_login();
 
-    $toolarge = \quizaccess_tagproctoring\local\media_validator::request_too_large();
+    $toolarge = \quizaccess_tagproctoring\local\media_validator::request_too_large(null, null, true);
     if ($toolarge !== '') {
         http_response_code(413);
         echo json_encode([
@@ -127,7 +128,7 @@ try {
         // Minimum number of detection intervals (each ~1.5 s) an object must appear
         // in before being flagged as suspicious. Requiring at least 3 (~4.5 s of
         // presence) eliminates brief false positives from momentary misclassification.
-        $minthreshold = (int)(get_config('quizaccess_tagproctoring', 'ai_min_detections') ?: 3);
+        $minthreshold = quizaccess_tagproctoring_min_detections();
 
         $rawflagged = get_config('quizaccess_tagproctoring', 'ai_flagged_objects');
         $flaggedclasses = $rawflagged

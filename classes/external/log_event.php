@@ -108,7 +108,7 @@ class log_event extends external_api {
         // identical events fired within "Same event repeat window". The browser takes the
         // evidence screenshot only when 'stored' is true, so there is never a picture without
         // its event.
-        $maxevents = quizaccess_tagproctoring_attempt_cap('maxevents', 500, 'maxevents_per_hour', (int) $cm->instance);
+        $maxevents = quizaccess_tagproctoring_event_cap((int) $cm->instance);
         if ($DB->count_records('quizaccess_tagproctoring_events', ['attemptid' => $attemptid]) >= $maxevents) {
             return ['status' => 'ok', 'stored' => false, 'reason' => 'cap'];
         }

@@ -564,7 +564,7 @@ function(Str, Templates, Notification, I18n) {
             var isHighlighted = hasSourceShots
                 ? shot.source === highlightSource
                 : !!(highlightTimes && highlightTimes.some(function(t) {
-                    return Math.abs(shot.time - t) <= 90;
+                    return Math.abs(shot.time - t) <= (Number(CFG2.timings && CFG2.timings.report_shot_match_seconds) || 90);
                 }));
             var isSuspicious = allEventTimes.some(function(t) {
                 return Math.abs(shot.time - t) <= 5;
@@ -883,13 +883,11 @@ function(Str, Templates, Notification, I18n) {
         /**
          * Initialise the report UI with server-provided student data and action URLs.
          *
-         * @param {Array}  data Student/attempt data array.
-         * @param {Object} cfg  Action URLs and sesskey: setOverrideUrl, deleteShotsUrl,
-         *                      deleteEventsUrl, deleteScanBase, setReviewedUrl,
-         *                      grantRescanUrl, sesskey, quizid.
          */
-        init: function(data, cfg) {
+        init: function() {
+            var data = null;
             return I18n.load().then(function() {
+            var cfg = JSON.parse(document.getElementById('tagproctoring-report-config')?.textContent || '{}');
             // Student data may be passed inline or embedded in a <script id="tagrep-data"> tag
             // (the latter avoids Moodle's 1024-char js_call_amd argument limit).
             if (data === null || data === undefined) {

@@ -25,6 +25,10 @@
 
 namespace quizaccess_tagproctoring\local;
 
+defined('MOODLE_INTERNAL') || die();
+
+require_once(__DIR__ . '/../../lib.php');
+
 /**
  * Limits and content validation for uploaded evidence.
  */
@@ -45,14 +49,26 @@ class media_validator {
      *
      * @param array|null $files Upload descriptors (defaults to $_FILES).
      * @param int|null $contentlength Request body size (defaults to CONTENT_LENGTH).
+     * @param bool $video Whether the request uploads video.
      * @return string Human-readable server limit when too large, empty string otherwise.
      */
-    public static function request_too_large(?array $files = null, ?int $contentlength = null): string {
+    public static function request_too_large(?array $files = null, ?int $contentlength = null, bool $video = false): string {
+        global $CFG;
+
         $files = $files ?? $_FILES;
         $contentlength = $contentlength ?? (int) ($_SERVER['CONTENT_LENGTH'] ?? 0);
-        $limit = (int) get_max_upload_file_size();
+        $limit = (int) get_max_upload_file_size((int) ($CFG->maxbytes ?? 0));
+        $medialimit = quizaccess_tagproctoring_limit($video ? 'max_video_bytes' : 'max_image_bytes');
+        // Multipart boundaries and form fields add bytes to the request body.
+        $bodylimit = $medialimit + 65536;
         $toolarge = $limit > 0 && $contentlength > $limit;
+        if (!$toolarge && $contentlength > $bodylimit) {
+            return display_size($medialimit);
+        }
         foreach ($files as $file) {
+            if (!$toolarge && ($file['size'] ?? 0) > $medialimit) {
+                return display_size($medialimit);
+            }
             if (in_array($file['error'] ?? UPLOAD_ERR_OK, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)) {
                 $toolarge = true;
             }
@@ -87,11 +103,11 @@ class media_validator {
      * @param array $file PHP upload descriptor.
      */
     public static function validate_image(array $file): void {
-        $path = self::validate_size($file, self::IMAGE_BYTES);
+        $path = self::validate_size($file, quizaccess_tagproctoring_limit('max_image_bytes'));
         $info = @getimagesize($path);
         if (
             !$info || !in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG], true)
-                || $info[0] < 1 || $info[1] < 1 || $info[0] * $info[1] > self::IMAGE_PIXELS
+                || $info[0] < 1 || $info[1] < 1 || $info[0] * $info[1] > quizaccess_tagproctoring_limit('max_image_pixels')
         ) {
             throw new \moodle_exception('error_invalid_media', 'quizaccess_tagproctoring');
         }
@@ -109,7 +125,7 @@ class media_validator {
      * @return string Canonical extension.
      */
     public static function validate_video(array $file): string {
-        $path = self::validate_size($file, self::VIDEO_BYTES);
+        $path = self::validate_size($file, quizaccess_tagproctoring_limit('max_video_bytes'));
         $mime = (new \finfo(FILEINFO_MIME_TYPE))->file($path);
         $head = file_get_contents($path, false, null, 0, 4096);
         // Older libmagic reports WebM as Matroska; the EBML header and DocType remain mandatory.

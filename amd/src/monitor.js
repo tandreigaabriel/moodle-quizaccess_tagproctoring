@@ -68,8 +68,8 @@ function(Ajax, I18n, Templates, Notification) {
     var lastEventShotSent = 0;     // time of the last event-triggered capture (periodic ones excluded)
     var T = {};                    // admin "Timings and limits" (cfg.timings), filled in init()
     var TIMING_DEFAULTS = {faceCheckInterval: 3, faceAwaySeconds: 9, faceTurnSeconds: 9, multipleFacesSeconds: 6,
-        faceAlertCooldown: 30, devtoolsCheckInterval: 10, multipleScreenWait: 300, screenshotWidth: 960,
-        webcamWidth: 480, screenshotQuality: 55};
+        faceAlertCooldown: 30, devtoolsCheckInterval: 10, devtoolsSizeThreshold: 160, multipleScreenWait: 300, screenshotWidth: 960,
+        webcamWidth: 480, screenshotQuality: 55, frameCacheMs: 2000, syncIntervalMs: 2000, eventShotGraceMs: 500};
 
     // Set to true while we are requesting our own screen share so detectScreenShare()
     // does not log it as a student-initiated share event.
@@ -420,7 +420,7 @@ function(Ajax, I18n, Templates, Notification) {
         if (evidenceSending || !evidenceQueue.length) {
             return;
         }
-        var wait = lastEventShotSent ? (lastEventShotSent + minGapMs() + 500 - Date.now()) : 0;
+        var wait = lastEventShotSent ? (lastEventShotSent + minGapMs() + T.eventShotGraceMs - Date.now()) : 0;
         if (wait > 0) {
             setTimeout(pumpEvidenceQueue, wait);
             return;
@@ -579,7 +579,8 @@ function(Ajax, I18n, Templates, Notification) {
                 var eyeMidX = (lm[0][0] + lm[1][0]) / 2;
                 var eyeDist = Math.abs(lm[1][0] - lm[0][0]) || 1;
                 var turnRatio = Math.abs(lm[2][0] - eyeMidX) / eyeDist;
-                var turnThreshold = parseFloat(cfg.faceTurnSensitivity) || 0.3;
+                var turnValue = Number(cfg.faceTurnSensitivity);
+                var turnThreshold = Number.isFinite(turnValue) && turnValue > 0 ? turnValue : 0.3;
                 if (turnRatio > turnThreshold) {
                     faceTurnCount++;
                     if (faceTurnCount >= polls(T.faceTurnSeconds) &&
@@ -718,7 +719,7 @@ function(Ajax, I18n, Templates, Notification) {
                 updateStatusWebcam(true);
                 // Cache the latest video frame every 2 s so screenshots work
                 // even if videos are momentarily paused on tab switch / window blur.
-                setInterval(cacheLatestFrame, 2000);
+                setInterval(cacheLatestFrame, T.frameCacheMs);
                 // Load face detection in the background — non-blocking.
                 loadFaceDetection();
             })
@@ -759,7 +760,7 @@ function(Ajax, I18n, Templates, Notification) {
         if (typeof window.screen.addEventListener === 'function') {
             window.screen.addEventListener('change', sync);
         }
-        setInterval(sync, 2000);
+        setInterval(sync, T.syncIntervalMs);
     }
 
     /**
@@ -1130,7 +1131,7 @@ function(Ajax, I18n, Templates, Notification) {
      * Periodically detect if DevTools may be open via window-size heuristic.
      */
     function detectDevTools() {
-        var threshold = 160;
+        var threshold = T.devtoolsSizeThreshold;
         var devToolsOpen = false;
         setInterval(function() {
             var widthDiff  = window.outerWidth - window.innerWidth;
@@ -1153,11 +1154,11 @@ function(Ajax, I18n, Templates, Notification) {
         /**
          * Initialise the proctoring monitor for the current quiz attempt.
          *
-         * @param {Object} config Configuration object: cmid, attemptid, interval.
+         * Server configuration is supplied via Moodle page requirements.
          */
-        init: function(config) {
+        init: function() {
             return I18n.load().then(function() {
-            cfg = config;
+            cfg = JSON.parse(document.getElementById('tagproctoring-monitor-config')?.textContent || '{}');
             if (!cfg.attemptid || !cfg.cmid) {
                 return;
             }
@@ -1169,10 +1170,11 @@ function(Ajax, I18n, Templates, Notification) {
                 return;
             }
 
-            // Admin "Timings and limits"; a missing or non-positive value falls back to the default.
+            // Zero is meaningful for event screenshot grace.
             Object.keys(TIMING_DEFAULTS).forEach(function(k) {
                 var v = cfg.timings ? parseInt(cfg.timings[k], 10) : NaN;
-                T[k] = (v > 0) ? v : TIMING_DEFAULTS[k];
+                T[k] = Number.isFinite(v) && (v > 0 || (v === 0 &&
+                    k === 'eventShotGraceMs')) ? v : TIMING_DEFAULTS[k];
             });
 
             // Log browser and OS info once at session start so invigilators can
@@ -1183,7 +1185,8 @@ function(Ajax, I18n, Templates, Notification) {
             // minimum 10 when on) capped by "Max screenshots per attempt". Event-triggered captures
             // are separate and capped by "Max event logs per attempt" on the server.
             var periodicEvery = parseInt(cfg.interval, 10) || 0;
-            var periodicMax = parseInt(cfg.maxscreenshots, 10) || 20;
+            var periodicMax = parseInt(cfg.maxscreenshots, 10);
+            periodicMax = Number.isFinite(periodicMax) ? periodicMax : 20;
             if (cfg.enablescreenshots && periodicEvery > 0) {
                 setInterval(function() {
                     if (periodicShots < periodicMax) {

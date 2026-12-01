@@ -34,6 +34,15 @@ header('Content-Type: application/json');
 
 try {
     require_login();
+    $toolarge = \quizaccess_tagproctoring\local\media_validator::request_too_large();
+    if ($toolarge !== '') {
+        http_response_code(413);
+        echo json_encode([
+            'error' => 'upload_too_large',
+            'message' => get_string('error_upload_too_large', 'quizaccess_tagproctoring', $toolarge),
+        ]);
+        exit;
+    }
     require_sesskey();
 
     $cmid = required_param('cmid', PARAM_INT);
@@ -74,6 +83,12 @@ try {
     // per logged event) by "Max event logs per attempt", so a long exam with periodic shots can
     // never use up the evidence for a tab switch or a second person later on.
     if (in_array($source, $periodicsources, true)) {
+        $interval = get_config('quizaccess_tagproctoring', 'screenshotinterval');
+        if ($interval === false || (int) $interval <= 0) {
+            ob_end_clean();
+            echo json_encode(['status' => 'ok', 'skipped' => true]);
+            exit;
+        }
         $maxshots = quizaccess_tagproctoring_attempt_cap('maxscreenshots', 20, 'maxscreenshots_per_hour', (int) $quizid);
         [$insql, $inparams] = $DB->get_in_or_equal($periodicsources, SQL_PARAMS_NAMED);
         $existingcount = $DB->count_records_select(
@@ -84,7 +99,7 @@ try {
     } else {
         // Admin "Max event screenshots per attempt"; 0 = same cap as the event log.
         $maxshots = quizaccess_tagproctoring_timing('max_event_screenshots')
-            ?: quizaccess_tagproctoring_attempt_cap('maxevents', 500, 'maxevents_per_hour', (int) $quizid);
+            ?: quizaccess_tagproctoring_event_cap((int) $quizid);
         $existingcount = $DB->count_records('quizaccess_tagproctoring_screenshots', ['attemptid' => $attemptid]);
     }
     if ($existingcount >= $maxshots) {

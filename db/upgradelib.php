@@ -106,3 +106,32 @@ function xmldb_quizaccess_tagproctoring_keep_site_scan_behaviour(): array {
     }
     return $changed;
 }
+
+/**
+ * Preserve legacy zero-as-default settings during upgrade.
+ *
+ * @return array Names of settings changed.
+ */
+function xmldb_quizaccess_tagproctoring_migrate_legacy_zeroes(): array {
+    $names = ['maxevents', 'maxscreenshots', 'risk_score_screenshare', 'risk_score_multiplescreen',
+        'risk_score_fullscreenexit', 'risk_score_tabswitch', 'risk_score_visibilityhidden', 'risk_score_copypaste',
+        'risk_score_devtools', 'risk_score_suspicious_scan', 'risk_threshold_high', 'risk_threshold_medium',
+        'ai_confidence_threshold', 'faceturn_sensitivity', 'face_check_interval', 'face_away_seconds',
+        'face_turn_seconds', 'multiplefaces_seconds', 'face_alert_cooldown', 'devtools_check_interval',
+        'multiplescreen_wait', 'screenshot_width', 'webcam_width', 'screenshot_quality', 'frame_cache_ms',
+        'sync_interval_ms', 'scan_min_record_seconds', 'selfie_min_face_ratio', 'selfie_max_face_y',
+        'scan_video_bitrate', 'report_shot_match_seconds'];
+    $changed = [];
+    foreach ($names as $name) {
+        $value = get_config('quizaccess_tagproctoring', $name);
+        if ($value !== false && (string) $value === '0') {
+            set_config($name, '', 'quizaccess_tagproctoring');
+            $changed[] = $name;
+        }
+    }
+    if (get_config('quizaccess_tagproctoring', 'screenshotmingap') === '0') {
+        set_config('screenshotmingap', '1', 'quizaccess_tagproctoring');
+        $changed[] = 'screenshotmingap';
+    }
+    return $changed;
+}

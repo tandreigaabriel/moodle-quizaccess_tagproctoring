@@ -273,5 +273,17 @@ function xmldb_quizaccess_tagproctoring_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026120104, 'quizaccess', 'tagproctoring');
     }
 
+    if ($oldversion < 2026120201) {
+        require_once(__DIR__ . '/upgradelib.php');
+        foreach (xmldb_quizaccess_tagproctoring_migrate_legacy_zeroes() as $name) {
+            if ($name === 'screenshotmingap') {
+                mtrace('TAG Proctoring: changed legacy screenshotmingap zero to 1 second');
+            } else {
+                mtrace('TAG Proctoring: changed legacy zero to default for ' . $name);
+            }
+        }
+        upgrade_plugin_savepoint(true, 2026120201, 'quizaccess', 'tagproctoring');
+    }
+
     return true;
 }

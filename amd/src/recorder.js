@@ -28,6 +28,9 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
     'use strict';
 
     var cfg = {};
+    var T = {scan_min_record_seconds: 10, scan_video_bitrate: 1000000, scan_countdown_seconds: 5,
+        selfie_min_face_ratio: 0.05, min_brightness: 30, idbox_change_threshold: 30,
+        idbox_changed_ratio: 0.35, idbox_edge_min: 6, min_brightness_idphoto: 25, selfie_max_face_y: 0.65};
     // Error strings loaded from Moodle lang on init.
     var ES = {};
 
@@ -287,7 +290,10 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
                                 tfModel.detect(videoEl).then(function(objects) {
                                     var personBoxes = [];
                                     objects.forEach(function(o) {
-                                        if (o.score < (cfg.aiConfidence || 0.35)) {
+                                        var configuredConfidence = Number(cfg.aiConfidence);
+                                        var confidence = Number.isFinite(configuredConfidence) && configuredConfidence > 0
+                                            ? configuredConfidence : 0.35;
+                                        if (o.score < confidence) {
                                             return;
                                         }
                                         var cls = o.class;
@@ -507,7 +513,7 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
         var MAX_SEC = (cfg && cfg.scanDuration && parseInt(cfg.scanDuration, 10) > 0)
             ? parseInt(cfg.scanDuration, 10)
             : 45;
-        var MIN_SEC = Math.min(10, MAX_SEC);
+        var MIN_SEC = Math.min(T.scan_min_record_seconds, MAX_SEC);
         var elapsed = 0;
         var tickInterval = null;
         var started = false;
@@ -534,7 +540,7 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
             try {
                 // Cap the bitrate: browsers default to ~2.5 Mbps, which pushes a
                 // 45-second scan past common PHP post_max_size limits (8 MB).
-                var recorderOptions = {videoBitsPerSecond: 1000000};
+                var recorderOptions = {videoBitsPerSecond: T.scan_video_bitrate};
                 if (recordingFormat.mimeType) {
                     recorderOptions.mimeType = recordingFormat.mimeType;
                 }
@@ -564,11 +570,12 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
                 if (mediaRecorder.state === 'inactive' && !started) {
                     // 5-second get-ready countdown before recording begins.
                     startBtn.disabled = true;
-                    var countdown = 5;
+                    var countdown = T.scan_countdown_seconds;
                     statusEl.textContent = '';
                     timerEl.textContent = I18n.get('wizard_start_countdown', countdown);
 
-                    var cdInterval = setInterval(function() {
+                    var cdInterval;
+                    var countdownTick = function() {
                         countdown--;
                         if (countdown <= 0) {
                             clearInterval(cdInterval);
@@ -599,7 +606,12 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
                         } else {
                             timerEl.textContent = I18n.get('wizard_start_countdown', countdown);
                         }
-                    }, 1000);
+                    };
+                    if (countdown === 0) {
+                        countdownTick();
+                    } else {
+                        cdInterval = setInterval(countdownTick, 1000);
+                    }
 
                 } else if (mediaRecorder.state === 'recording') {
                     if (elapsed < MIN_SEC) {
@@ -864,7 +876,7 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
             var tl       = face.topLeft;
             var br       = face.bottomRight;
             var faceArea = (br[0] - tl[0]) * (br[1] - tl[1]);
-            if (faceArea / (640 * 480) < 0.05) {
+            if (faceArea / (640 * 480) < T.selfie_min_face_ratio) {
                 ovalColor    = 'rgba(249,115,22,0.85)';
                 ovalDash     = [8, 4];
                 stableFrames = 0;
@@ -947,7 +959,7 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
                 lumaCount++;
             }
             avgLuma = lumaCount > 0 ? lumaSum / lumaCount : 128;
-            if (avgLuma < 30) {
+            if (avgLuma < T.min_brightness) {
                 return {ok: false, reason: I18n.get('ui_lighting_too_dark_move_to_a_brighter_spot')};
             }
 
@@ -1179,7 +1191,7 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
                 for (bxi = bx0; bxi < bx1; bxi++) {
                     bp = byi * 128 + bxi;
                     btotal++;
-                    if (Math.abs(bluma[bp] - boxBaseline[bp]) > 30) {
+                    if (Math.abs(bluma[bp] - boxBaseline[bp]) > T.idbox_change_threshold) {
                         bchanged++;
                     }
                     if (byi > by0 && byi < by1 - 1 && bxi > bx0 && bxi < bx1 - 1) {
@@ -1188,7 +1200,8 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
                     }
                 }
             }
-            return btotal > 0 && bedgeCount > 0 && (bchanged / btotal) >= 0.35 && (bedgeSum / bedgeCount) >= 6;
+            return btotal > 0 && bedgeCount > 0 && (bchanged / btotal) >= T.idbox_changed_ratio
+                && (bedgeSum / bedgeCount) >= T.idbox_edge_min;
         }
 
         /**
@@ -1263,7 +1276,7 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
             }
             avgLuma = lumaCount > 0 ? lumaSum / lumaCount : 128;
 
-            if (avgLuma < 25) {
+            if (avgLuma < T.min_brightness_idphoto) {
                 cancelCountdown();
                 stableFrames = 0;
                 setGuide('rgba(249,115,22,.85)', I18n.get('ui_improve_room_lighting'));
@@ -1284,7 +1297,7 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
             var bottomRight = faces[0].bottomRight;
             if (!topLeft || !bottomRight) { return; }
             var faceCy = ((topLeft[1] + bottomRight[1]) / 2) / videoH;
-            if (faceCy > 0.65) {
+            if (faceCy > T.selfie_max_face_y) {
                 cancelCountdown();
                 stableFrames = 0;
                 setGuide('rgba(249,115,22,.85)', I18n.get('ui_move_your_face_higher_in_the_frame'));
@@ -1364,7 +1377,7 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
                 lumaCount++;
             }
             avgLuma = lumaCount > 0 ? lumaSum / lumaCount : 128;
-            if (avgLuma < 30) { return {ok: false, reason: I18n.get('ui_lighting_too_dark')}; }
+            if (avgLuma < T.min_brightness) { return {ok: false, reason: I18n.get('ui_lighting_too_dark')}; }
 
             lapSum = 0; lapCount = 0;
             for (ly = 1; ly < H - 1; ly += 4) {
@@ -1655,11 +1668,20 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
         /**
          * Initialise the recorder module with server-provided config.
          *
-         * @param {Object} config Configuration: quizid, uploadurl, selfieurl, idphotourl.
+         * Server configuration is supplied via Moodle page requirements.
          */
-        init: function(config) {
+        init: function() {
             return I18n.load().then(function() {
-            cfg = config;
+            cfg = JSON.parse(document.getElementById('tagproctoring-recorder-config')?.textContent || '{}');
+            Object.keys(T).forEach(function(key) {
+                var raw = cfg.timings && cfg.timings[key];
+                var value = raw === null || raw === undefined || raw === '' ? NaN : Number(raw);
+                var zeroAllowed = key === 'scan_countdown_seconds' || key.indexOf('min_brightness') === 0 ||
+                    key.indexOf('idbox_') === 0;
+                if (Number.isFinite(value) && (value > 0 || (zeroAllowed && value === 0))) {
+                    T[key] = value;
+                }
+            });
             Str.get_strings([
                 {key: 'error_media_unavailable', component: 'quizaccess_tagproctoring'},
             ]).then(function(strs) {

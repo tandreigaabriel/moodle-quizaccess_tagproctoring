@@ -108,6 +108,19 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
             'tagproctoring_durationsec',
             ($existing && (int) $existing->durationsec > 0) ? (int) $existing->durationsec : ''
         );
+        if ($existing && (int) $existing->durationsec > 0) {
+            $effective = quizaccess_tagproctoring_scan_duration((int) $existing->durationsec);
+            if ($effective !== (int) $existing->durationsec) {
+                $mform->addElement(
+                    'static',
+                    'tagproctoring_durationeffective',
+                    '',
+                    get_string('duration_effective', 'quizaccess_tagproctoring', $effective)
+                );
+                $mform->hideIf('tagproctoring_durationeffective', 'tagproctoring_enabled', 'notchecked');
+                $mform->hideIf('tagproctoring_durationeffective', 'tagproctoring_enableroomscan', 'notchecked');
+            }
+        }
         $mform->disabledIf('tagproctoring_durationsec', 'tagproctoring_enabled', 'notchecked');
         $mform->disabledIf('tagproctoring_durationsec', 'tagproctoring_enableroomscan', 'notchecked');
         $mform->addElement(
@@ -116,8 +129,8 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
             '',
             get_string('duration_sitedefault', 'quizaccess_tagproctoring', (object) [
                 'seconds' => quizaccess_tagproctoring_site_scan_duration(),
-                'minimum' => QUIZACCESS_TAGPROCTORING_MIN_SCAN_SECONDS,
-                'maximum' => QUIZACCESS_TAGPROCTORING_MAX_SCAN_SECONDS,
+                'minimum' => quizaccess_tagproctoring_limit('scan_min_seconds'),
+                'maximum' => quizaccess_tagproctoring_limit('scan_max_seconds'),
             ])
         );
 
@@ -191,12 +204,12 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
             return $errors;
         }
         if (
-            !preg_match('/^\d+$/', $raw) || (int) $raw < QUIZACCESS_TAGPROCTORING_MIN_SCAN_SECONDS
-                || (int) $raw > QUIZACCESS_TAGPROCTORING_MAX_SCAN_SECONDS
+            !preg_match('/^\d+$/', $raw) || (int) $raw < quizaccess_tagproctoring_limit('scan_min_seconds')
+                || (int) $raw > quizaccess_tagproctoring_limit('scan_max_seconds')
         ) {
             $errors['tagproctoring_durationsec'] = get_string('error_scan_duration_range', 'quizaccess_tagproctoring', (object) [
-                'min' => QUIZACCESS_TAGPROCTORING_MIN_SCAN_SECONDS,
-                'max' => QUIZACCESS_TAGPROCTORING_MAX_SCAN_SECONDS,
+                'min' => quizaccess_tagproctoring_limit('scan_min_seconds'),
+                'max' => quizaccess_tagproctoring_limit('scan_max_seconds'),
             ]);
         }
         return $errors;
@@ -291,6 +304,7 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
     /**
      * Add the proctoring wizard HTML and hidden consent fields to the preflight form.
      *
+     *
      * @param object $quizform The quiz preflight form object.
      * @param MoodleQuickForm $mform The Moodle quick form.
      * @param int $attemptid The attempt ID (0 for a new attempt).
@@ -324,16 +338,15 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
 
         $scanduration = quizaccess_tagproctoring_scan_duration($quizsetting ? (int) $quizsetting->durationsec : 0);
 
-        $aiconfidence = (float) (get_config('quizaccess_tagproctoring', 'ai_confidence_threshold') ?: 0.35);
+        $aiconfidence = get_config('quizaccess_tagproctoring', 'ai_confidence_threshold');
+        $aiconfidence = ($aiconfidence === false || $aiconfidence === '' || (float) $aiconfidence <= 0)
+            ? 0.35 : (float) $aiconfidence;
         $rawflagged = get_config('quizaccess_tagproctoring', 'ai_flagged_objects');
         $flaggedobjects = $rawflagged
             ? array_values(array_filter(array_map('trim', explode("\n", $rawflagged))))
             : ['cell phone', 'book', 'tablet', 'remote', 'extra_person', 'laptop'];
 
-        $PAGE->requires->js_call_amd(
-            'quizaccess_tagproctoring/recorder',
-            'init',
-            [[
+        $config = [
                 'quizid'         => (int) $quiz->id,
                 'uploadurl'      => (new moodle_url(
                     '/mod/quiz/accessrule/tagproctoring/upload.php'
@@ -351,8 +364,10 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
                 'scanDuration'    => $scanduration,
                 'aiConfidence'    => $aiconfidence,
                 'flaggedObjects'  => $flaggedobjects,
-            ]]
-        );
+                'timings'         => quizaccess_tagproctoring_monitor_timings(),
+        ];
+        $mform->addElement('html', quizaccess_tagproctoring_json_config('recorder', $config));
+        $PAGE->requires->js_call_amd('quizaccess_tagproctoring/recorder', 'init');
     }
 
     /**
@@ -435,6 +450,7 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
     /**
      * Setup attempt page JS.
      *
+     *
      * @param moodle_page $page
      */
     public function setup_attempt_page($page) {
@@ -464,17 +480,19 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
         $rawev = get_config('quizaccess_tagproctoring', 'enableevents');
         $enableevents = ($rawev !== false) ? (int) $rawev : 1;
 
-        $faceturnsensitivity = (float) (get_config('quizaccess_tagproctoring', 'faceturn_sensitivity') ?: 0.30);
+        $faceturnsensitivity = get_config('quizaccess_tagproctoring', 'faceturn_sensitivity');
+        $faceturnsensitivity = ($faceturnsensitivity === false || $faceturnsensitivity === '' || (float) $faceturnsensitivity <= 0)
+            ? 0.30 : (float) $faceturnsensitivity;
 
-        $page->requires->js_call_amd(
-            'quizaccess_tagproctoring/monitor',
-            'init',
-            [
-            [
+        $rawmaxscreenshots = get_config('quizaccess_tagproctoring', 'maxscreenshots');
+        $maxscreenshots = ($rawmaxscreenshots === false || $rawmaxscreenshots === '' || (int) $rawmaxscreenshots <= 0)
+            ? 20 : (int) $rawmaxscreenshots;
+
+        $config = [
             'cmid'                => (int) $this->quizobj->get_cm()->id,
             'attemptid'           => (int) $attemptid,
             'interval'            => $interval,
-            'maxscreenshots'      => (int) (get_config('quizaccess_tagproctoring', 'maxscreenshots') ?: 20),
+            'maxscreenshots'      => $maxscreenshots,
             'enablescreenshots'   => $enablescreenshots,
             'enableevents'        => $enableevents,
             'faceTurnSensitivity' => $faceturnsensitivity,
@@ -484,9 +502,9 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
             'vendorBase'          => (new moodle_url(
                 '/mod/quiz/accessrule/tagproctoring/vendor'
             ))->out(false),
-            ],
-            ]
-        );
+        ];
+        \quizaccess_tagproctoring\hook_callbacks::$monitorconfig = $config;
+        $page->requires->js_call_amd('quizaccess_tagproctoring/monitor', 'init');
     }
 
     /**

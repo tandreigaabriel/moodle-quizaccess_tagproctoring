@@ -27,7 +27,7 @@ TAG Proctoring is a quiz access rule plugin for Moodle that enables lightweight 
 
 - Evidence screenshots on suspicious events (tab switch, window blur, right-click, face away, face turned, second person) — from the shared screen when available, from the webcam for face events; rate-limited and capped per attempt
 - Evidence is captured when something suspicious happens: tab switch, window focus loss, right click, copy/paste, developer tools, full-screen exit, screen sharing stopped (webcam), second screen, face not visible / turned, second person — capped by "Max event logs per attempt"
-- Optional periodic webcam evidence every "Screenshot interval" seconds (0 = off, default; minimum 10 when on), capped by "Max screenshots per attempt"
+- Optional periodic webcam evidence every "Screenshot interval" seconds (0 = off (the historical default); minimum 10 when on), capped by "Max screenshots per attempt"
 - Event logging: tab switch, window blur, copy/paste, DevTools open, context menu, fullscreen exit, multiple screens (with a screenshot of the shared screen once sharing starts), screen-share stop
 - Screen sharing is requested once per quiz page (a browser stream cannot survive a page load) and not again on the summary page; set "New page" to "Never, all questions on one page" so the student is asked only once
 - Face presence via AI (BlazeFace, every "Face check interval" seconds): `faceaway` when no face is visible for "Face away after" seconds, `faceturn` when the head stays turned to the side (threshold = "Face-turn sensitivity"), `multiplefaces` when a second person is in front of the camera — all with a webcam screenshot, a risk score and a per-event cooldown
@@ -55,6 +55,7 @@ TAG Proctoring is a quiz access rule plugin for Moodle that enables lightweight 
 - Risk scoring with configurable per-event weights and threshold boundaries
 - Post-attempt email alerts to configured recipients when risk is Medium or High
 - Grades table proctoring column showing risk badge in Moodle gradebook
+- A retention period of 0 keeps evidence indefinitely.
 - Automatic data retention cleanup via scheduled task (also removes rows left behind by deleted attempts)
 - Optional S3-compatible object storage for all media (AWS S3, Supabase Storage, MinIO, Cloudflare R2): uploads go straight to the bucket, invigilators open them through 10-minute presigned links, and deletes, retention and privacy requests remove the objects too
 - Full Moodle Privacy API (GDPR data export and deletion)
@@ -102,12 +103,14 @@ using it on a site requires a licence key for that site.
    mod/quiz/accessrule/tagproctoring/
    ```
 2. Log in as a Moodle administrator and go to **Site administration → Notifications** to run the database upgrade. This creates the required tables.
-3. Enter the licence key received with your Moodle Marketplace purchase (or the trial key requested from the listing — see *Commercial licence*): go to **Site administration → Plugins → Quiz access rules → TAG Proctoring** and paste it. The plugin contacts the activation service and stores the licence status.
+3. Enter the licence key received with your Moodle Marketplace purchase (or the trial key requested from the listing — see *Commercial licence*): go to **Site administration → Plugins → Activity modules → Quiz → TAG Proctoring** and paste it. The plugin contacts the activation service and stores the licence status.
 4. Enable the access rule on a quiz via **Quiz settings → Extra restrictions on attempts → Enable TAG Proctoring**.
 
 ## Configuration
 
-### Global settings — Site administration → Plugins → Quiz access rules → TAG Proctoring
+### Global settings — Site administration → Plugins → Activity modules → Quiz → TAG Proctoring
+
+For numeric tuning and limits below, empty means the default and 0 means zero where allowed.
 
 | Setting                     | Description                                                             |
 | --------------------------- | ----------------------------------------------------------------------- |
@@ -115,7 +118,7 @@ using it on a site requires a licence key for that site.
 | Enable room scan            | Master switch for the room scan wizard step                             |
 | Enable screenshots          | Master switch for in-exam screenshot capture                            |
 | Screenshot on these events  | Which suspicious events take a screenshot (default: all)                |
-| Minimum seconds between screenshots | Spacing between event captures, browser + server (default: 2): the frame is grabbed at the moment of the event and queued, so the gap paces uploads instead of dropping evidence; periodic captures never block an event capture |
+| Minimum seconds between screenshots | Spacing between event captures, browser + server (default: 2): the frame is grabbed at the moment of the event and queued, so the gap paces uploads instead of dropping evidence; periodic captures never block an event capture; empty or 0 uses 2 seconds, while sites upgraded from 1.0.6 with 0 retain 1 second |
 | Enable event logging        | Master switch for in-exam event tracking                                |
 | Data retention period       | Days before scan videos and screenshots are purged (default: 30)        |
 | Screenshot interval         | Seconds between periodic webcam captures; 0 = off (default), min 10    |
@@ -124,8 +127,9 @@ using it on a site requires a licence key for that site.
 | Flagged object types        | One COCO-SSD class per line that triggers a suspicious flag             |
 | Minimum detections          | Intervals (~1 s) an object must be seen in before it counts (default: 3)|
 | Face-turn sensitivity       | Nose offset / eye distance above which the head counts as turned (0.30)|
-| Timings and limits          | Face check interval (3 s), face away after (9 s), face turned after (9 s), second person after (6 s), face alert cooldown (30 s), DevTools check interval (10 s), second-screen capture wait (300 s), same event repeat window (5 s), screen capture width (960 px), webcam capture width (480 px), JPEG quality (55), max event screenshots per attempt (0 = Max event logs), max event logs per exam hour (200), max periodic screenshots per exam hour (120) — for quizzes with a time limit the caps become max(absolute, per hour x hours) |
-| High risk threshold         | Risk score at or above which an attempt is marked High (default: 60)    |
+| Timings and limits          | Face check interval (3 s), face away after (9 s), face turned after (9 s), second person after (6 s), face alert cooldown (30 s), DevTools check interval (10 s), DevTools size threshold (default 160 px; cannot be disabled via the threshold), second-screen capture wait (300 s), same event repeat window (5 s), screen capture width (960 px), webcam capture width (480 px), JPEG quality (55), max event screenshots per attempt (0 = Max event logs), max event logs per exam hour (200), max periodic screenshots per exam hour (120) — for quizzes with a time limit the caps become max(absolute, per hour x hours) |
+| Risk weights | Multiple faces (40), no face (20), face away (20), face turn (10), capability warning (20), face-match mismatch (40), face-match unknown (10); zero disables the respective contribution. High-event weights apply once; face turn and capability warning apply per event up to three. |
+| High risk threshold         | Risk score at or above which an attempt is marked High (default: 50)    |
 | Medium risk threshold       | Score at or above which an attempt is marked Needs Review (default: 20) |
 | Email alerts                | Enable post-attempt alert emails                                        |
 | Alert recipients            | Comma-separated email addresses; defaults to quiz teachers when empty   |
@@ -169,7 +173,7 @@ Nothing is hard-coded: the monitor stops **storing** evidence for an attempt onc
 | -------------------------------------- | -------------------------------------------------------------------------- |
 | Enable TAG Proctoring                  | Activates proctoring for this quiz                                         |
 | Require room scan                      | Forces the room scan step in the wizard                                    |
-| Room scan duration                     | Maximum recording time in seconds for this quiz (overrides global, min 30) |
+| Room scan duration                     | Maximum recording time in seconds for this quiz (overrides global, within configured bounds) |
 | Require new room scan for each attempt | Student must re-scan before each attempt, not just the first               |
 
 ## Author & Support
@@ -206,6 +210,60 @@ Never initialise or run that suite against a restored site containing user data.
 
 ### Room scan and S3 settings
 
-In site administration, TAG Proctoring settings provide a room-scan master switch and a site duration from 30 to 180 seconds (default 45). A quiz can override the duration; an empty quiz setting follows the site value. During upgrade, existing 45-second values become site defaults, including values entered explicitly.
+In site administration, TAG Proctoring settings provide a room-scan master switch and a site duration between the configured minimum and maximum (defaults 30 and 180 seconds; duration default 45). A quiz can override the duration; an empty quiz setting follows the site value. During upgrade, existing 45-second values become site defaults, including values entered explicitly.
 
 Save the S3 settings and use **Test S3 connection** to check upload, listing, signed download and deletion. The test also works while S3 storage is disabled.
+
+## Settings added in 1.0.7
+
+Site administration → Plugins → Activity modules → Quiz → TAG Proctoring. Empty values use defaults; zero is literal only for numeric settings with minimum zero, while other numeric settings (including risk thresholds, minimum 1, and AI confidence and face-turn sensitivity, minimum 0.01) use their defaults. The medium risk threshold must be lower than the high threshold (defaults 20 and 50).
+
+
+### Risk scoring
+
+| Display name | Key | Default | Allowed range | Purpose |
+|---|---|---:|---|---|
+| Score: multiple faces | `risk_score_multiplefaces` | 40 | 0–100 | Points once per attempt |
+| Score: no face | `risk_score_noface` | 20 | 0–100 | Points once per attempt |
+| Score: face away | `risk_score_faceaway` | 20 | 0–100 | Points once per attempt |
+| Score: face turned | `risk_score_faceturn` | 10 | 0–100 | Points per event, capped at three |
+| Score: capability warning | `risk_score_capabilitywarning` | 20 | 0–100 | Points per event, capped at three |
+| Score: face match mismatch | `risk_score_facematch_mismatch` | 40 | 0–100 | Points once per attempt |
+| Score: face match unknown | `risk_score_facematch_unknown` | 10 | 0–100 | Points once per attempt |
+
+### Timings
+
+| Display name | Key | Default | Allowed range | Purpose |
+|---|---|---:|---|---|
+| Developer tools size threshold (pixels) | `devtools_size_threshold` | 160 | 1–5000 | Window size difference above which developer tools may be open |
+| Frame cache ms | `frame_cache_ms` | 2000 | 500–10000 | Frame cache ms |
+| Sync interval ms | `sync_interval_ms` | 2000 | 500–10000 | Sync interval ms |
+| Event shot grace ms | `event_shot_grace_ms` | 500 | 0–5000 | Event shot grace ms |
+| Scan countdown seconds | `scan_countdown_seconds` | 5 | 0–30 | Scan countdown seconds |
+| Scan min record seconds | `scan_min_record_seconds` | 10 | 1–60 | Scan min record seconds |
+| Selfie min face ratio | `selfie_min_face_ratio` | 0.05 | 0.01–0.5 | Selfie min face ratio |
+| Min brightness | `min_brightness` | 30 | 0–128 | Min brightness |
+| Min brightness idphoto | `min_brightness_idphoto` | 25 | 0–128 | Min brightness idphoto |
+| Idbox change threshold | `idbox_change_threshold` | 30 | 0–255 | Idbox change threshold |
+| Idbox changed ratio | `idbox_changed_ratio` | 0.35 | 0–1 | Idbox changed ratio |
+| Idbox edge min | `idbox_edge_min` | 6 | 0–255 | Idbox edge min |
+| Selfie max face y | `selfie_max_face_y` | 0.65 | 0.3–1 | Selfie max face y |
+| Scan video bitrate | `scan_video_bitrate` | 1000000 | 100000–8000000 | Scan video bitrate |
+| Report shot match seconds | `report_shot_match_seconds` | 90 | 5–600 | Report shot match seconds |
+
+### Limits
+
+| Display name | Key | Default | Allowed range | Purpose |
+|---|---|---:|---|---|
+| Maximum image bytes | `max_image_bytes` | 10485760 | 1–1073741824 | Maximum image bytes |
+| Maximum video bytes | `max_video_bytes` | 104857600 | 1–1073741824 | Maximum video bytes |
+| Maximum image pixels | `max_image_pixels` | 16000000 | 1–100000000 | Maximum image pixels |
+| S3 link lifetime in seconds | `s3_presigned_seconds` | 600 | 60–3600 | S3 link lifetime in seconds |
+| S3 request timeout in seconds | `s3_timeout_seconds` | 600 | 30–3600 | S3 request timeout in seconds |
+| S3 connection timeout in seconds | `s3_connect_timeout_seconds` | 20 | 5–120 | S3 connection timeout in seconds |
+| Minimum scan duration in seconds | `scan_min_seconds` | 30 | 1–3599; less than maximum | Minimum scan duration in seconds |
+| Maximum scan duration in seconds | `scan_max_seconds` | 180 | 2–3600; greater than minimum | Maximum scan duration in seconds |
+
+## Limits
+
+Site administration → Plugins → Activity modules → Quiz → TAG Proctoring → Limits controls media sizes and image pixels, S3 timeouts and link lifetime, and scan duration bounds. The minimum scan duration must be lower than the maximum; save them in an order that preserves this relationship. PHP and site upload limits also apply. Multipart requests need space for form fields and boundaries. Saved site and quiz durations outside the bounds are clamped at runtime; re-save quizzes to see the effective values. Existing settings retain their previous defaults.
