@@ -44,7 +44,6 @@ $string['deletescan_description'] = 'Damit werden das Raumscan-Video, das Selfie
 $string['deletescan_heading'] = 'Scan-Daten für {$a->user} löschen (Quiz: {$a->quiz})?';
 $string['deletescan_success'] = 'Scan-Daten gelöscht.';
 $string['deletescan_title'] = 'Scan-Daten löschen';
-$string['duration'] = 'Dauer des Raumscans (Sekunden)';
 $string['email_attempt_body'] = 'Ein Teilnehmer hat einen beaufsichtigten Testversuch mit aufgezeichneten Proctoring-Markierungen abgegeben.
 
 Teilnehmer:    {$a->student}

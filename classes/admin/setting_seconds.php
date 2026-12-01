@@ -55,7 +55,7 @@ class setting_seconds extends \admin_setting_configtext {
     ) {
         $this->minimum = $minimum;
         $this->maximum = $maximum;
-        parent::__construct($name, $visiblename, $description, $defaultsetting, PARAM_INT, 6);
+        parent::__construct($name, $visiblename, $description, $defaultsetting, PARAM_RAW, 6);
     }
 
     /**
@@ -66,6 +66,9 @@ class setting_seconds extends \admin_setting_configtext {
      */
     public function validate($data) {
         $data = trim((string) $data);
+        if ($data === '' || $data === '0') {
+            return true;
+        }
         if (!preg_match('/^\d+$/', $data) || (int) $data < $this->minimum || (int) $data > $this->maximum) {
             return get_string('error_scan_duration_range', 'quizaccess_tagproctoring', (object) [
                 'min' => $this->minimum,

@@ -44,7 +44,6 @@ $string['deletescan_description'] = 'Це назавжди видалить ві
 $string['deletescan_heading'] = 'Видалити дані сканування для {$a->user} (Тест: {$a->quiz})?';
 $string['deletescan_success'] = 'Дані сканування видалено.';
 $string['deletescan_title'] = 'Видалити дані сканування';
-$string['duration'] = 'Тривалість огляду кімнати (секунди)';
 $string['email_attempt_body'] = 'Студент надіслав спробу тесту з прокторингом, у якій зафіксовано позначки прокторингу.
 
 Студент:        {$a->student}

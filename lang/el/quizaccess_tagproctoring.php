@@ -44,7 +44,6 @@ $string['deletescan_description'] = 'Αυτό θα διαγράψει οριστ
 $string['deletescan_heading'] = 'Διαγραφή δεδομένων σάρωσης για {$a->user} (Κουίζ: {$a->quiz});';
 $string['deletescan_success'] = 'Τα δεδομένα σάρωσης διαγράφηκαν.';
 $string['deletescan_title'] = 'Διαγραφή δεδομένων σάρωσης';
-$string['duration'] = 'Διάρκεια σάρωσης δωματίου (δευτερόλεπτα)';
 $string['email_attempt_body'] = 'Ένας φοιτητής υπέβαλε μια επιτηρούμενη προσπάθεια κουίζ με καταγεγραμμένες επισημάνσεις επιτήρησης.
 
 Φοιτητής:       {$a->student}

@@ -44,7 +44,6 @@ $string['deletescan_description'] = 'Ez véglegesen törli a szobaszken videót,
 $string['deletescan_heading'] = 'Törli {$a->user} szkennelési adatait (Teszt: {$a->quiz})?';
 $string['deletescan_success'] = 'Szkennelési adatok törölve.';
 $string['deletescan_title'] = 'Szkennelési adatok törlése';
-$string['duration'] = 'Szobaszken időtartama (másodperc)';
 $string['email_attempt_body'] = 'Egy hallgató felügyelt tesztkísérletet adott be rögzített felügyeleti jelzésekkel.
 
 Hallgató:       {$a->student}

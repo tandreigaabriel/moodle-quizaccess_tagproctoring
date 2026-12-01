@@ -113,6 +113,29 @@ final class scan_duration_test extends \advanced_testcase {
         $this->assertArrayHasKey('tagproctoring_durationsec', $validate('181'));
         $this->assertArrayHasKey('tagproctoring_durationsec', $validate('29'));
         $this->assertArrayHasKey('tagproctoring_durationsec', $validate('abc'));
+        $this->assertArrayHasKey('tagproctoring_durationsec', $validate('45abc'));
         $this->assertSame([], $validate('10', 0), 'Room scan off: duration not checked.');
+    }
+    /**
+     * Empty site setting persists as zero and resolves to the default.
+     *
+     * @covers \quizaccess_tagproctoring\admin\setting_seconds
+     */
+    public function test_empty_admin_setting(): void {
+        $this->resetAfterTest();
+        $setting = new \quizaccess_tagproctoring\admin\setting_seconds(
+            'quizaccess_tagproctoring/scanduration',
+            'Duration',
+            '',
+            45,
+            30,
+            180
+        );
+        $this->assertSame('', $setting->write_setting(''));
+        $this->assertSame('', (string) get_config('quizaccess_tagproctoring', 'scanduration'));
+        $this->assertSame(45, quizaccess_tagproctoring_scan_duration(0));
+        $this->assertSame('', $setting->write_setting('0'));
+        $this->assertSame(45, quizaccess_tagproctoring_scan_duration(0));
+        $this->assertNotSame(true, $setting->validate('29'));
     }
 }

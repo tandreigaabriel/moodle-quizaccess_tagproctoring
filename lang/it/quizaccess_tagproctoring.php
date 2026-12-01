@@ -44,7 +44,6 @@ $string['deletescan_description'] = 'Verranno eliminati definitivamente il video
 $string['deletescan_heading'] = 'Eliminare i dati di scansione per {$a->user} (Quiz: {$a->quiz})?';
 $string['deletescan_success'] = 'Dati di scansione eliminati.';
 $string['deletescan_title'] = 'Elimina dati scansione';
-$string['duration'] = 'Durata della scansione della stanza (secondi)';
 $string['email_attempt_body'] = 'Uno studente ha consegnato un tentativo di quiz supervisionato con segnalazioni di supervisione registrate.
 
 Studente:       {$a->student}

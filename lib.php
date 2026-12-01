@@ -109,7 +109,8 @@ function quizaccess_tagproctoring_scan_duration(?int $quizvalue = null): int {
  */
 function quizaccess_tagproctoring_site_scan_duration(): int {
     $raw = get_config('quizaccess_tagproctoring', 'scanduration');
-    $seconds = ($raw === false || trim((string) $raw) === '') ? QUIZACCESS_TAGPROCTORING_DEFAULT_SCAN_SECONDS : (int) $raw;
+    $usedefault = $raw === false || trim((string) $raw) === '' || trim((string) $raw) === '0';
+    $seconds = $usedefault ? QUIZACCESS_TAGPROCTORING_DEFAULT_SCAN_SECONDS : (int) $raw;
     return quizaccess_tagproctoring_clamp_scan_duration($seconds);
 }
 
