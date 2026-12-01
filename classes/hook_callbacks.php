@@ -31,16 +31,21 @@ use core\hook\output\before_footer_html_generation;
  * Hook callback class.
  */
 class hook_callbacks {
+    /** @var array|null Configuration for the current attempt. */
+    public static $monitorconfig = null;
     /**
      * Inject proctoring status column into quiz overview report.
      *
-     * Footer data is required because the header is rendered. AMD runs before footer variables,
-     * but init() reads the global inside the asynchronous I18n.load() promise.
      *
      * @param before_footer_html_generation $hook
      */
     public static function before_footer_html_generation(before_footer_html_generation $hook): void {
         global $PAGE, $DB;
+
+        if (self::$monitorconfig !== null) {
+            $hook->add_html(quizaccess_tagproctoring_json_config('monitor', self::$monitorconfig));
+            self::$monitorconfig = null;
+        }
 
         // Only act on the quiz overview report page.
         $path = $PAGE->url->get_path();
@@ -79,7 +84,7 @@ class hook_callbacks {
             'qid'  => (int) $cm->instance,
         ]))->out(false);
 
-        $PAGE->requires->data_for_js('tagproctoringGradesConfig', [
+        $config = [
                 'cmid'      => $cmid,
                 'ajaxurl'   => $ajaxurl,
                 'sesskey'   => sesskey(),
@@ -90,7 +95,8 @@ class hook_callbacks {
                     'medium' => get_string('grades_status_medium', 'quizaccess_tagproctoring'),
                     'low'    => get_string('grades_status_low', 'quizaccess_tagproctoring'),
                 ],
-        ], false);
+        ];
+        $hook->add_html(quizaccess_tagproctoring_json_config('grades', $config));
         $PAGE->requires->js_call_amd('quizaccess_tagproctoring/grades_column', 'init');
     }
 }

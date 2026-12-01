@@ -887,7 +887,7 @@ function(Str, Templates, Notification, I18n) {
         init: function() {
             var data = null;
             return I18n.load().then(function() {
-            var cfg = window.tagproctoringReportConfig || {};
+            var cfg = JSON.parse(document.getElementById('tagproctoring-report-config')?.textContent || '{}');
             // Student data may be passed inline or embedded in a <script id="tagrep-data"> tag
             // (the latter avoids Moodle's 1024-char js_call_amd argument limit).
             if (data === null || data === undefined) {

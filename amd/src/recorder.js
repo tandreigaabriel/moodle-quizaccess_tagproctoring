@@ -1672,7 +1672,7 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
          */
         init: function() {
             return I18n.load().then(function() {
-            cfg = window.tagproctoringRecorderConfig || {};
+            cfg = JSON.parse(document.getElementById('tagproctoring-recorder-config')?.textContent || '{}');
             Object.keys(T).forEach(function(key) {
                 var raw = cfg.timings && cfg.timings[key];
                 var value = raw === null || raw === undefined || raw === '' ? NaN : Number(raw);

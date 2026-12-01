@@ -253,11 +253,31 @@ final class settings_test extends \advanced_testcase {
         $PAGE->set_context(\context_module::instance($quiz->cmid));
         $renderer = $PAGE->get_renderer('core');
         $PAGE->requires->get_head_code($PAGE, $renderer);
-        quizaccess_tagproctoring_report_config(['quizid' => $quiz->id]);
-        hook_callbacks::before_footer_html_generation(new \core\hook\output\before_footer_html_generation($renderer));
-        $end = $PAGE->requires->get_end_code();
-        $this->assertStringContainsString('tagproctoringReportConfig', $end);
-        $this->assertStringContainsString('tagproctoringGradesConfig', $end);
+        $report = quizaccess_tagproctoring_json_config('report', ['attemptid' => 42]);
+        $hook = new \core\hook\output\before_footer_html_generation($renderer);
+        hook_callbacks::before_footer_html_generation($hook);
+        $this->assertStringContainsString('id="tagproctoring-report-config">{"attemptid":42}', $report);
+        $this->assertStringContainsString('id="tagproctoring-grades-config">{"cmid":' . $quiz->cmid, $hook->get_output());
+    }
+
+    /**
+     * Test risk threshold defaults and ordering.
+     */
+    public function test_risk_thresholds(): void {
+        $this->resetAfterTest();
+        set_config('risk_threshold_high', '0', 'quizaccess_tagproctoring');
+        $this->assertSame(50, quizaccess_tagproctoring_risk_weight('risk_threshold_high', 50));
+        set_config('risk_threshold_high', '50', 'quizaccess_tagproctoring');
+        $setting = new \quizaccess_tagproctoring\admin\setting_risk_threshold(
+            'quizaccess_tagproctoring/risk_threshold_medium',
+            'Medium',
+            '',
+            20,
+            PARAM_INT,
+            1,
+            100
+        );
+        $this->assertNotTrue($setting->validate('60'));
     }
 
     /**

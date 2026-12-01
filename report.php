@@ -310,7 +310,7 @@ foreach ($studentslist as $s) {
 
 // Pass action URLs through page data to keep AMD arguments small.
 // Student data is embedded as a JSON script tag to avoid the 1024-char limit.
-quizaccess_tagproctoring_report_config([
+echo quizaccess_tagproctoring_json_config('report', [
         'setOverrideUrl'  => $setoverrideurl,
         'deleteShotsUrl'  => $deleteshotsurl,
         'deleteEventsUrl' => $deleteeventsurl,

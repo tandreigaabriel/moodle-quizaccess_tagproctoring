@@ -129,7 +129,7 @@ For numeric tuning and limits below, empty means the default and 0 means zero wh
 | Face-turn sensitivity       | Nose offset / eye distance above which the head counts as turned (0.30)|
 | Timings and limits          | Face check interval (3 s), face away after (9 s), face turned after (9 s), second person after (6 s), face alert cooldown (30 s), DevTools check interval (10 s), DevTools size threshold (default 160 px; cannot be disabled via the threshold), second-screen capture wait (300 s), same event repeat window (5 s), screen capture width (960 px), webcam capture width (480 px), JPEG quality (55), max event screenshots per attempt (0 = Max event logs), max event logs per exam hour (200), max periodic screenshots per exam hour (120) — for quizzes with a time limit the caps become max(absolute, per hour x hours) |
 | Risk weights | Multiple faces (40), no face (20), face away (20), face turn (10), capability warning (20), face-match mismatch (40), face-match unknown (10); zero disables the respective contribution. High-event weights apply once; face turn and capability warning apply per event up to three. |
-| High risk threshold         | Risk score at or above which an attempt is marked High (default: 60)    |
+| High risk threshold         | Risk score at or above which an attempt is marked High (default: 50)    |
 | Medium risk threshold       | Score at or above which an attempt is marked Needs Review (default: 20) |
 | Email alerts                | Enable post-attempt alert emails                                        |
 | Alert recipients            | Comma-separated email addresses; defaults to quiz teachers when empty   |
@@ -216,7 +216,7 @@ Save the S3 settings and use **Test S3 connection** to check upload, listing, si
 
 ## Settings added in 1.0.7
 
-Site administration → Plugins → Activity modules → Quiz → TAG Proctoring. Empty values use defaults; zero is literal only for numeric settings with minimum zero, while other numeric settings (including AI confidence and face-turn sensitivity, minimum 0.01) use their defaults.
+Site administration → Plugins → Activity modules → Quiz → TAG Proctoring. Empty values use defaults; zero is literal only for numeric settings with minimum zero, while other numeric settings (including risk thresholds, minimum 1, and AI confidence and face-turn sensitivity, minimum 0.01) use their defaults. The medium risk threshold must be lower than the high threshold (defaults 20 and 50).
 
 
 ### Risk scoring

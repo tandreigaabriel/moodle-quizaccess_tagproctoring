@@ -304,8 +304,6 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
     /**
      * Add the proctoring wizard HTML and hidden consent fields to the preflight form.
      *
-     * Footer data works after the header; AMD runs before footer variables, but init()
-     * reads the global inside the asynchronous I18n.load() promise.
      *
      * @param object $quizform The quiz preflight form object.
      * @param MoodleQuickForm $mform The Moodle quick form.
@@ -348,8 +346,7 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
             ? array_values(array_filter(array_map('trim', explode("\n", $rawflagged))))
             : ['cell phone', 'book', 'tablet', 'remote', 'extra_person', 'laptop'];
 
-        // Footer data also works when the preflight form is rendered after the header.
-        $PAGE->requires->data_for_js('tagproctoringRecorderConfig', [
+        $config = [
                 'quizid'         => (int) $quiz->id,
                 'uploadurl'      => (new moodle_url(
                     '/mod/quiz/accessrule/tagproctoring/upload.php'
@@ -368,7 +365,8 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
                 'aiConfidence'    => $aiconfidence,
                 'flaggedObjects'  => $flaggedobjects,
                 'timings'         => quizaccess_tagproctoring_monitor_timings(),
-        ], false);
+        ];
+        $mform->addElement('html', quizaccess_tagproctoring_json_config('recorder', $config));
         $PAGE->requires->js_call_amd('quizaccess_tagproctoring/recorder', 'init');
     }
 
@@ -452,8 +450,6 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
     /**
      * Setup attempt page JS.
      *
-     * Footer data works after the header; AMD runs before footer variables, but init()
-     * reads the global inside the asynchronous I18n.load() promise.
      *
      * @param moodle_page $page
      */
@@ -492,8 +488,7 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
         $maxscreenshots = ($rawmaxscreenshots === false || $rawmaxscreenshots === '' || (int) $rawmaxscreenshots <= 0)
             ? 20 : (int) $rawmaxscreenshots;
 
-        // Footer data works whether the attempt header has already been rendered or not.
-        $page->requires->data_for_js('tagproctoringMonitorConfig', [
+        $config = [
             'cmid'                => (int) $this->quizobj->get_cm()->id,
             'attemptid'           => (int) $attemptid,
             'interval'            => $interval,
@@ -507,7 +502,8 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
             'vendorBase'          => (new moodle_url(
                 '/mod/quiz/accessrule/tagproctoring/vendor'
             ))->out(false),
-        ], false);
+        ];
+        \quizaccess_tagproctoring\hook_callbacks::$monitorconfig = $config;
         $page->requires->js_call_amd('quizaccess_tagproctoring/monitor', 'init');
     }
 

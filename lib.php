@@ -347,7 +347,8 @@ function quizaccess_tagproctoring_screenshot_min_gap(): int {
  */
 function quizaccess_tagproctoring_risk_weight(string $name, int $default): int {
     $value = get_config('quizaccess_tagproctoring', $name);
-    return ($value === false || $value === '') ? $default : (int) $value;
+    return ($value === false || $value === '' || (str_starts_with($name, 'risk_threshold_') && (int) $value <= 0))
+        ? $default : (int) $value;
 }
 
 /**
@@ -433,12 +434,13 @@ function quizaccess_tagproctoring_min_detections(): int {
 }
 
 /**
- * Register report configuration in the footer, even when the header has already been rendered.
- * AMD runs before footer variables; init() reads the global inside the I18n.load() promise.
+ * Render configuration as inert JSON in the page.
  *
- * @param array $config Report configuration.
+ * @param string $name Configuration name.
+ * @param array $config Configuration values.
+ * @return string HTML script element.
  */
-function quizaccess_tagproctoring_report_config(array $config): void {
-    global $PAGE;
-    $PAGE->requires->data_for_js('tagproctoringReportConfig', $config, false);
+function quizaccess_tagproctoring_json_config(string $name, array $config): string {
+    return '<script type="application/json" id="tagproctoring-' . $name . '-config">' .
+        json_encode($config, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES) . '</script>';
 }

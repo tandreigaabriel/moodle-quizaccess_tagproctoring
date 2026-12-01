@@ -408,23 +408,23 @@ if ($ADMIN->fulltree) {
         get_string('settings_risk_desc', 'quizaccess_tagproctoring')
     ));
 
-    $settings->add(new \quizaccess_tagproctoring\admin_setting_range(
+    $settings->add(new \quizaccess_tagproctoring\admin\setting_risk_threshold(
         'quizaccess_tagproctoring/risk_threshold_high',
         get_string('settings_risk_threshold_high', 'quizaccess_tagproctoring'),
         get_string('settings_risk_threshold_high_desc', 'quizaccess_tagproctoring'),
         50,
         PARAM_INT,
-        0,
+        1,
         100
     ));
 
-    $settings->add(new \quizaccess_tagproctoring\admin_setting_range(
+    $settings->add(new \quizaccess_tagproctoring\admin\setting_risk_threshold(
         'quizaccess_tagproctoring/risk_threshold_medium',
         get_string('settings_risk_threshold_medium', 'quizaccess_tagproctoring'),
         get_string('settings_risk_threshold_medium_desc', 'quizaccess_tagproctoring'),
         20,
         PARAM_INT,
-        0,
+        1,
         100
     ));
 
