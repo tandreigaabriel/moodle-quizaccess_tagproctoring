@@ -102,10 +102,8 @@ jobs:
         run: moodle-plugin-ci savepoints ./plugin
 
       - name: Grunt AMD
-        # Moodle 5.3 uses public/; plugin-ci grunt resolves the plugin outside it.
-        # AMD is checked on the same files by the Moodle 4.5 and 5.0 jobs.
-        if: matrix.moodle-branch != 'MOODLE_503_STABLE'
-        run: moodle-plugin-ci grunt moodle/mod/quiz/accessrule/tagproctoring --tasks=amd
+        # Moodle 5.1+ keeps the code under public/.
+        run: moodle-plugin-ci grunt ${{ matrix.moodle-branch == 'MOODLE_503_STABLE' && 'moodle/public/mod/quiz/accessrule/tagproctoring' || 'moodle/mod/quiz/accessrule/tagproctoring' }} --tasks=amd
 
       - name: Mustache Lint
         # Moodle 5.1+ keeps the code under public/.
