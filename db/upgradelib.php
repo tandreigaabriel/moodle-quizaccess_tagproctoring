@@ -135,3 +135,16 @@ function xmldb_quizaccess_tagproctoring_migrate_legacy_zeroes(): array {
     }
     return $changed;
 }
+
+/**
+ * Migrate the legacy AI detection default.
+ *
+ * @return bool Whether the value changed.
+ */
+function xmldb_quizaccess_tagproctoring_migrate_ai_min_detections(): bool {
+    if (get_config('quizaccess_tagproctoring', 'ai_min_detections') === '0') {
+        set_config('ai_min_detections', '', 'quizaccess_tagproctoring');
+        return true;
+    }
+    return false;
+}

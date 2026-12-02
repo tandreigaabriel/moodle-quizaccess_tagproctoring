@@ -2,6 +2,14 @@
 
 Upgrades preserve the previous site-wide room-scan behaviour (45 seconds, enabled); administrators can re-save settings afterwards.
 
+## 1.0.8
+
+- Validate capture widths and JPEG quality against documented ranges.
+- Validate the site scan duration against submitted bounds, including its empty default.
+- Report the site upload cap when it limits media uploads.
+- Migrate legacy zero AI minimum detections to the default.
+- Declare Moodle 4.5–5.3 support and add a Moodle 5.3 PostgreSQL CI job.
+
 ## 1.0.7
 
 - Apply consistent empty and zero defaults, validate scan bounds together and load configuration before AMD modules.

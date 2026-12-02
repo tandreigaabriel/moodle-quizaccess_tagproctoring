@@ -397,11 +397,11 @@ $string['settings_devtools_check_interval_desc'] = 'How often the window size is
 $string['settings_multiplescreen_wait'] = 'Second-screen capture wait (seconds)';
 $string['settings_multiplescreen_wait_desc'] = 'How long to wait for the student to start screen sharing before the second-screen capture falls back to the webcam.';
 $string['settings_screenshot_width'] = 'Screen capture width (pixels)';
-$string['settings_screenshot_width_desc'] = 'Screen screenshots are scaled down to this width.';
+$string['settings_screenshot_width_desc'] = 'Screen screenshots are scaled down to this width. Allowed range: 320–1920 pixels.';
 $string['settings_webcam_width'] = 'Webcam capture width (pixels)';
-$string['settings_webcam_width_desc'] = 'Webcam screenshots are scaled to this width (4:3).';
+$string['settings_webcam_width_desc'] = 'Webcam screenshots are scaled to this width (4:3). Allowed range: 320–1920 pixels.';
 $string['settings_screenshot_quality'] = 'Screenshot JPEG quality (1-100)';
-$string['settings_screenshot_quality_desc'] = 'Lower = smaller files.';
+$string['settings_screenshot_quality_desc'] = 'Lower = smaller files. Allowed range: 1–100.';
 $string['settings_max_event_screenshots'] = 'Max event screenshots per attempt';
 $string['settings_max_event_screenshots_desc'] = 'Cap for event-triggered screenshots per attempt; 0 = same as "Max event logs per attempt".';
 $string['settings_maxevents_per_hour'] = 'Max event logs per exam hour';

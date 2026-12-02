@@ -329,6 +329,9 @@ if ($ADMIN->fulltree) {
         get_string('settings_timings_desc', 'quizaccess_tagproctoring')
     ));
     $tuningranges = [
+        'screenshot_width' => [320, 1920],
+        'webcam_width' => [320, 1920],
+        'screenshot_quality' => [1, 100],
         'devtools_size_threshold' => [1, 5000],
         'frame_cache_ms' => [500, 10000],
         'sync_interval_ms' => [500, 10000],

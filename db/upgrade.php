@@ -285,5 +285,13 @@ function xmldb_quizaccess_tagproctoring_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026120201, 'quizaccess', 'tagproctoring');
     }
 
+    if ($oldversion < 2026120300) {
+        require_once(__DIR__ . '/upgradelib.php');
+        if (xmldb_quizaccess_tagproctoring_migrate_ai_min_detections()) {
+            mtrace('TAG Proctoring: changed legacy zero to default for ai_min_detections');
+        }
+        upgrade_plugin_savepoint(true, 2026120300, 'quizaccess', 'tagproctoring');
+    }
+
     return true;
 }

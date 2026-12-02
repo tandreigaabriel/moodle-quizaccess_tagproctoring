@@ -59,6 +59,10 @@ class media_validator {
         $contentlength = $contentlength ?? (int) ($_SERVER['CONTENT_LENGTH'] ?? 0);
         $limit = (int) get_max_upload_file_size((int) ($CFG->maxbytes ?? 0));
         $medialimit = quizaccess_tagproctoring_limit($video ? 'max_video_bytes' : 'max_image_bytes');
+        $sitecap = (int) ($CFG->maxbytes ?? 0);
+        if ($sitecap > 0) {
+            $medialimit = min($medialimit, $sitecap);
+        }
         // Multipart boundaries and form fields add bytes to the request body.
         $bodylimit = $medialimit + 65536;
         $toolarge = $limit > 0 && $contentlength > $limit;

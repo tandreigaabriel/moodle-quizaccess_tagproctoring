@@ -281,6 +281,42 @@ final class settings_test extends \advanced_testcase {
     }
 
     /**
+     * Verify the new upgrade migrates only legacy AI zeroes.
+     */
+    public function test_ai_detection_upgrade(): void {
+        global $CFG;
+        require_once($CFG->dirroot . '/mod/quiz/accessrule/tagproctoring/db/upgradelib.php');
+        $this->resetAfterTest();
+        set_config('ai_min_detections', '0', 'quizaccess_tagproctoring');
+        $this->assertTrue(xmldb_quizaccess_tagproctoring_migrate_ai_min_detections());
+        $this->assertSame('', get_config('quizaccess_tagproctoring', 'ai_min_detections'));
+        $this->assertFalse(xmldb_quizaccess_tagproctoring_migrate_ai_min_detections());
+        set_config('ai_min_detections', '4', 'quizaccess_tagproctoring');
+        $this->assertFalse(xmldb_quizaccess_tagproctoring_migrate_ai_min_detections());
+        $this->assertSame('4', get_config('quizaccess_tagproctoring', 'ai_min_detections'));
+    }
+
+    /**
+     * Verify the empty default is checked against the site limits.
+     */
+    public function test_default_scan_duration_in_range(): void {
+        $this->resetAfterTest();
+        set_config('scan_min_seconds', '60', 'quizaccess_tagproctoring');
+        set_config('scan_max_seconds', '120', 'quizaccess_tagproctoring');
+        $setting = new \quizaccess_tagproctoring\admin\setting_seconds(
+            'quizaccess_tagproctoring/scanduration',
+            'Duration',
+            '',
+            45,
+            PARAM_RAW,
+            6
+        );
+        $this->assertNotTrue($setting->validate(''));
+        $this->assertNotSame('', $setting->write_setting(''));
+        $this->assertTrue($setting->validate('90'));
+    }
+
+    /**
      * Test legacy zero and empty settings.
      */
     public function test_legacy_zero_settings(): void {

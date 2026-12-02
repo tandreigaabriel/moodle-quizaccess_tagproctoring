@@ -37,6 +37,10 @@ class setting_seconds extends \admin_setting_configtext {
      */
     public function write_setting($data) {
         if (trim((string) $data) === '' || trim((string) $data) === '0') {
+            $result = $this->validate($data);
+            if ($result !== true) {
+                return $result;
+            }
             return $this->config_write($this->name, '') ? '' : get_string('errorsetting', 'admin');
         }
         return parent::write_setting($data);
@@ -51,7 +55,7 @@ class setting_seconds extends \admin_setting_configtext {
     public function validate($data) {
         $data = trim((string) $data);
         if ($data === '' || $data === '0') {
-            return true;
+            $data = (string) QUIZACCESS_TAGPROCTORING_DEFAULT_SCAN_SECONDS;
         }
         $minimum = quizaccess_tagproctoring_limit('scan_min_seconds');
         $maximum = quizaccess_tagproctoring_limit('scan_max_seconds');
