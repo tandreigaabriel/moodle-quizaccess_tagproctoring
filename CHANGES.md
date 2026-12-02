@@ -2,6 +2,19 @@
 
 Upgrades preserve the previous site-wide room-scan behaviour (45 seconds, enabled); administrators can re-save settings afterwards.
 
+## 1.0.8
+
+- Validate capture widths and JPEG quality against documented ranges.
+- Validate the site scan duration against submitted bounds, while allowing an empty default that is clamped at runtime.
+- Report the site upload cap when it limits media uploads.
+- Migrate legacy zero AI minimum detections to the default.
+- Declare Moodle 4.5–5.3 support and add a Moodle 5.3 PostgreSQL CI job.
+
+### Known limitations
+
+- Previously stored timing values are not clamped to the new ranges at runtime, including screenshot quality.
+- The invalid media error mentions fixed 10 MiB / 100 MiB limits even when configured or site upload limits differ.
+
 ## 1.0.7
 
 - Apply consistent empty and zero defaults, validate scan bounds together and load configuration before AMD modules.

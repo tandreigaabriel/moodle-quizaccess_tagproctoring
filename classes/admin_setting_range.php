@@ -89,7 +89,10 @@ class admin_setting_range extends \admin_setting_configtext {
         }
         $result = $this->paramtype === PARAM_FLOAT ? true : parent::validate($data);
         if ($result !== true || !is_numeric($data) || $data < $this->minimum || $data > $this->maximum) {
-            return get_string('validateerror', 'admin');
+            return get_string('error_range', 'quizaccess_tagproctoring', (object) [
+                'min' => $this->minimum,
+                'max' => $this->maximum,
+            ]);
         }
         return true;
     }

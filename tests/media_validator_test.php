@@ -49,6 +49,17 @@ final class media_validator_test extends \advanced_testcase {
     }
 
     /**
+     * Verify the site cap is used for the reported media limit.
+     */
+    public function test_request_limit_respects_site_cap(): void {
+        global $CFG;
+        $this->resetAfterTest();
+        $CFG->maxbytes = 1000;
+        set_config('max_image_bytes', 100000, 'quizaccess_tagproctoring');
+        $this->assertSame(display_size(1000), media_validator::request_too_large([['size' => 1001]], 10));
+    }
+
+    /**
      * Requests truncated by the PHP upload limits are reported with the server limit.
      */
     public function test_request_too_large(): void {

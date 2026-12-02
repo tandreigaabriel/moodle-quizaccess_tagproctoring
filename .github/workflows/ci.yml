@@ -22,9 +22,13 @@ jobs:
             moodle-branch: "MOODLE_500_STABLE"
             database: "pgsql"
 
+          - php: "8.3"
+            moodle-branch: "MOODLE_503_STABLE"
+            database: "pgsql"
+
     services:
       postgres:
-        image: postgres:14
+        image: postgres:17
         env:
           POSTGRES_USER: "postgres"
           POSTGRES_HOST_AUTH_METHOD: "trust"
@@ -98,10 +102,12 @@ jobs:
         run: moodle-plugin-ci savepoints ./plugin
 
       - name: Grunt AMD
-        run: moodle-plugin-ci grunt moodle/mod/quiz/accessrule/tagproctoring --tasks=amd
+        # Moodle 5.1+ keeps the code under public/.
+        run: moodle-plugin-ci grunt ${{ matrix.moodle-branch == 'MOODLE_503_STABLE' && 'moodle/public/mod/quiz/accessrule/tagproctoring' || 'moodle/mod/quiz/accessrule/tagproctoring' }} --tasks=amd
 
       - name: Mustache Lint
-        run: moodle-plugin-ci mustache moodle/mod/quiz/accessrule/tagproctoring
+        # Moodle 5.1+ keeps the code under public/.
+        run: moodle-plugin-ci mustache ${{ matrix.moodle-branch == 'MOODLE_503_STABLE' && 'moodle/public/mod/quiz/accessrule/tagproctoring' || 'moodle/mod/quiz/accessrule/tagproctoring' }}
 
       - name: Generate PHPUnit locale
         run: sudo locale-gen en_AU.UTF-8

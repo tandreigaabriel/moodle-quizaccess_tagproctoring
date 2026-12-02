@@ -329,6 +329,20 @@ if ($ADMIN->fulltree) {
         get_string('settings_timings_desc', 'quizaccess_tagproctoring')
     ));
     $tuningranges = [
+        'face_check_interval' => [1, 60],
+        'face_away_seconds' => [1, 3600],
+        'face_turn_seconds' => [1, 3600],
+        'multiplefaces_seconds' => [1, 3600],
+        'face_alert_cooldown' => [1, 3600],
+        'devtools_check_interval' => [1, 3600],
+        'multiplescreen_wait' => [1, 3600],
+        'event_dedupe_seconds' => [0, 3600],
+        'max_event_screenshots' => [0, 100000],
+        'maxevents_per_hour' => [0, 100000],
+        'maxscreenshots_per_hour' => [0, 3600],
+        'screenshot_width' => [320, 1920],
+        'webcam_width' => [160, 1920],
+        'screenshot_quality' => [1, 100],
         'devtools_size_threshold' => [1, 5000],
         'frame_cache_ms' => [500, 10000],
         'sync_interval_ms' => [500, 10000],
@@ -346,27 +360,18 @@ if ($ADMIN->fulltree) {
         'report_shot_match_seconds' => [5, 600],
     ];
     foreach (quizaccess_tagproctoring_timing_defaults() as $timingname => $timingdefault) {
-        if (isset($tuningranges[$timingname])) {
-            $settings->add(new \quizaccess_tagproctoring\admin_setting_range(
-                'quizaccess_tagproctoring/' . $timingname,
-                get_string('settings_' . $timingname, 'quizaccess_tagproctoring'),
-                get_string('settings_' . $timingname . '_desc', 'quizaccess_tagproctoring'),
-                $timingdefault,
-                is_float($timingdefault) ? PARAM_FLOAT : PARAM_INT,
-                $tuningranges[$timingname][0],
-                $tuningranges[$timingname][1]
-            ));
-            continue;
+        if (!isset($tuningranges[$timingname])) {
+            debugging('Missing tuning range for ' . $timingname, DEBUG_DEVELOPER);
+            $tuningranges[$timingname] = [0, 1];
         }
         $settings->add(new \quizaccess_tagproctoring\admin_setting_range(
             'quizaccess_tagproctoring/' . $timingname,
             get_string('settings_' . $timingname, 'quizaccess_tagproctoring'),
             get_string('settings_' . $timingname . '_desc', 'quizaccess_tagproctoring'),
             $timingdefault,
-            PARAM_INT,
-            in_array($timingname, ['max_event_screenshots', 'maxevents_per_hour', 'maxscreenshots_per_hour',
-                'event_dedupe_seconds'], true) ? 0 : 1,
-            PHP_INT_MAX
+            is_float($timingdefault) ? PARAM_FLOAT : PARAM_INT,
+            $tuningranges[$timingname][0],
+            $tuningranges[$timingname][1]
         ));
     }
 
