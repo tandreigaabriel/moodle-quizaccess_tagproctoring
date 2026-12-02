@@ -12,7 +12,7 @@ Feature: Configure proctoring limits
     And the field "Maximum image bytes" matches value "10485760"
     When I set the field "Frame cache ms" to "499"
     And I press "Save changes"
-    Then I should see "This value is not valid"
+    Then I should see "Enter a number from 500 to 10000."
     When I set the field "Frame cache ms" to "2500"
     And I press "Save changes"
     And I navigate to "Plugins > Activity modules > Quiz > TAG Proctoring" in site administration

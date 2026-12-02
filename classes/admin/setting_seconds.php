@@ -55,7 +55,7 @@ class setting_seconds extends \admin_setting_configtext {
     public function validate($data) {
         $data = trim((string) $data);
         if ($data === '' || $data === '0') {
-            $data = (string) QUIZACCESS_TAGPROCTORING_DEFAULT_SCAN_SECONDS;
+            return true;
         }
         $minimum = quizaccess_tagproctoring_limit('scan_min_seconds');
         $maximum = quizaccess_tagproctoring_limit('scan_max_seconds');

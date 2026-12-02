@@ -297,12 +297,12 @@ final class settings_test extends \advanced_testcase {
     }
 
     /**
-     * Verify the empty default is checked against the site limits.
+     * Verify an empty duration is accepted even when the default is outside the site limits.
      */
     public function test_default_scan_duration_in_range(): void {
         $this->resetAfterTest();
         set_config('scan_min_seconds', '60', 'quizaccess_tagproctoring');
-        set_config('scan_max_seconds', '120', 'quizaccess_tagproctoring');
+        set_config('scan_max_seconds', '180', 'quizaccess_tagproctoring');
         $setting = new \quizaccess_tagproctoring\admin\setting_seconds(
             'quizaccess_tagproctoring/scanduration',
             'Duration',
@@ -311,8 +311,9 @@ final class settings_test extends \advanced_testcase {
             PARAM_RAW,
             6
         );
-        $this->assertNotTrue($setting->validate(''));
-        $this->assertNotSame('', $setting->write_setting(''));
+        $this->assertTrue($setting->validate(''));
+        $this->assertSame('', $setting->write_setting(''));
+        $this->assertSame(60, quizaccess_tagproctoring_scan_duration(0));
         $this->assertTrue($setting->validate('90'));
     }
 
