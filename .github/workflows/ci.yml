@@ -108,7 +108,8 @@ jobs:
         run: moodle-plugin-ci grunt moodle/mod/quiz/accessrule/tagproctoring --tasks=amd
 
       - name: Mustache Lint
-        run: moodle-plugin-ci mustache moodle/mod/quiz/accessrule/tagproctoring
+        # Moodle 5.1+ keeps the code under public/.
+        run: moodle-plugin-ci mustache ${{ matrix.moodle-branch == 'MOODLE_503_STABLE' && 'moodle/public/mod/quiz/accessrule/tagproctoring' || 'moodle/mod/quiz/accessrule/tagproctoring' }}
 
       - name: Generate PHPUnit locale
         run: sudo locale-gen en_AU.UTF-8
