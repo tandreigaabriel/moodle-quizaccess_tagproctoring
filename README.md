@@ -247,7 +247,7 @@ Site administration → Plugins → Activity modules → Quiz → TAG Proctoring
 | Events per hour | `maxevents_per_hour` | 200 | 0–100000 | Time-based event cap |
 | Screenshots per hour | `maxscreenshots_per_hour` | 120 | 0–3600 | Time-based periodic cap |
 | Screen capture width | `screenshot_width` | 960 | 320–1920 pixels | Capture width |
-| Webcam capture width | `webcam_width` | 480 | 320–1920 pixels | Capture width |
+| Webcam capture width | `webcam_width` | 480 | 160–1920 pixels | Capture width |
 | JPEG quality | `screenshot_quality` | 55 | 1–100 percent | Capture quality |
 | Developer tools size threshold (pixels) | `devtools_size_threshold` | 160 | 1–5000 | Window size difference above which developer tools may be open |
 | Frame cache ms | `frame_cache_ms` | 2000 | 500–10000 | Frame cache ms |

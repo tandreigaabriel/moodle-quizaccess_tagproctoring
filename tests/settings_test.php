@@ -376,6 +376,37 @@ final class settings_test extends \advanced_testcase {
     }
 
     /**
+     * Reversed submitted bounds are rejected even when the duration itself is valid.
+     */
+    public function test_reversed_submitted_scan_bounds(): void {
+        $this->resetAfterTest();
+        $min = new \quizaccess_tagproctoring\admin\setting_scan_limit(
+            'quizaccess_tagproctoring/scan_min_seconds',
+            'Minimum',
+            '',
+            30,
+            PARAM_INT,
+            1,
+            3599
+        );
+        try {
+            $_POST['s_quizaccess_tagproctoring_scan_min_seconds'] = '120';
+            $_POST['s_quizaccess_tagproctoring_scan_max_seconds'] = '60';
+            $_POST['s_quizaccess_tagproctoring_scanduration'] = '90';
+            $this->assertSame(
+                get_string('settings_scan_bounds_error', 'quizaccess_tagproctoring'),
+                $min->validate('120')
+            );
+        } finally {
+            unset(
+                $_POST['s_quizaccess_tagproctoring_scan_min_seconds'],
+                $_POST['s_quizaccess_tagproctoring_scan_max_seconds'],
+                $_POST['s_quizaccess_tagproctoring_scanduration']
+            );
+        }
+    }
+
+    /**
      * Test legacy zero and empty settings.
      */
     public function test_legacy_zero_settings(): void {

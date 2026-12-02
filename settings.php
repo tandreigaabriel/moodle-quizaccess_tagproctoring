@@ -341,7 +341,7 @@ if ($ADMIN->fulltree) {
         'maxevents_per_hour' => [0, 100000],
         'maxscreenshots_per_hour' => [0, 3600],
         'screenshot_width' => [320, 1920],
-        'webcam_width' => [320, 1920],
+        'webcam_width' => [160, 1920],
         'screenshot_quality' => [1, 100],
         'devtools_size_threshold' => [1, 5000],
         'frame_cache_ms' => [500, 10000],
