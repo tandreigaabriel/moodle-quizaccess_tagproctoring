@@ -329,6 +329,17 @@ if ($ADMIN->fulltree) {
         get_string('settings_timings_desc', 'quizaccess_tagproctoring')
     ));
     $tuningranges = [
+        'face_check_interval' => [1, 60],
+        'face_away_seconds' => [1, 3600],
+        'face_turn_seconds' => [1, 3600],
+        'multiplefaces_seconds' => [1, 3600],
+        'face_alert_cooldown' => [1, 3600],
+        'devtools_check_interval' => [1, 3600],
+        'multiplescreen_wait' => [1, 3600],
+        'event_dedupe_seconds' => [0, 3600],
+        'max_event_screenshots' => [0, 100000],
+        'maxevents_per_hour' => [0, 100000],
+        'maxscreenshots_per_hour' => [0, 3600],
         'screenshot_width' => [320, 1920],
         'webcam_width' => [320, 1920],
         'screenshot_quality' => [1, 100],

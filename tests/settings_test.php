@@ -317,6 +317,65 @@ final class settings_test extends \advanced_testcase {
     }
 
     /**
+     * Submitted scan bounds and duration are validated as one request.
+     */
+    public function test_submitted_scan_settings(): void {
+        $this->resetAfterTest();
+        set_config('scan_min_seconds', '30', 'quizaccess_tagproctoring');
+        set_config('scan_max_seconds', '180', 'quizaccess_tagproctoring');
+        set_config('scanduration', '45', 'quizaccess_tagproctoring');
+        $min = new \quizaccess_tagproctoring\admin\setting_scan_limit(
+            'quizaccess_tagproctoring/scan_min_seconds',
+            'Minimum',
+            '',
+            30,
+            PARAM_INT,
+            1,
+            3599
+        );
+        $max = new \quizaccess_tagproctoring\admin\setting_scan_limit(
+            'quizaccess_tagproctoring/scan_max_seconds',
+            'Maximum',
+            '',
+            180,
+            PARAM_INT,
+            2,
+            3600
+        );
+        $duration = new \quizaccess_tagproctoring\admin\setting_seconds(
+            'quizaccess_tagproctoring/scanduration',
+            'Duration',
+            '',
+            45,
+            PARAM_RAW,
+            6
+        );
+        try {
+            $_POST['s_quizaccess_tagproctoring_scan_min_seconds'] = '60';
+            $_POST['s_quizaccess_tagproctoring_scan_max_seconds'] = '120';
+            $_POST['s_quizaccess_tagproctoring_scanduration'] = '90';
+            $this->assertTrue($min->validate('60'));
+            $this->assertTrue($max->validate('120'));
+            $this->assertTrue($duration->validate('90'));
+            $this->assertNotTrue($duration->validate('50'));
+            $this->assertSame('', $min->write_setting('60'));
+            $this->assertSame('', $max->write_setting('120'));
+            $this->assertNotSame('', $duration->write_setting('50'));
+            $this->assertSame('45', get_config('quizaccess_tagproctoring', 'scanduration'));
+            $_POST['s_quizaccess_tagproctoring_scan_min_seconds'] = '120';
+            $_POST['s_quizaccess_tagproctoring_scan_max_seconds'] = '60';
+            $this->assertNotTrue($min->validate('120'));
+            $this->assertNotTrue($max->validate('60'));
+        } finally {
+            unset(
+                $_POST['s_quizaccess_tagproctoring_scan_min_seconds'],
+                $_POST['s_quizaccess_tagproctoring_scan_max_seconds'],
+                $_POST['s_quizaccess_tagproctoring_scanduration']
+            );
+        }
+    }
+
+    /**
      * Test legacy zero and empty settings.
      */
     public function test_legacy_zero_settings(): void {

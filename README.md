@@ -235,6 +235,20 @@ Site administration → Plugins → Activity modules → Quiz → TAG Proctoring
 
 | Display name | Key | Default | Allowed range | Purpose |
 |---|---|---:|---|---|
+| Face check interval | `face_check_interval` | 3 | 1–60 seconds | Face detection polling |
+| Face away delay | `face_away_seconds` | 9 | 1–3600 seconds | Delay before alert |
+| Face turn delay | `face_turn_seconds` | 9 | 1–3600 seconds | Delay before alert |
+| Multiple faces delay | `multiplefaces_seconds` | 6 | 1–3600 seconds | Delay before alert |
+| Face alert cooldown | `face_alert_cooldown` | 30 | 1–3600 seconds | Alert spacing |
+| Developer tools check interval | `devtools_check_interval` | 10 | 1–3600 seconds | Polling interval |
+| Second screen wait | `multiplescreen_wait` | 300 | 1–3600 seconds | Capture wait |
+| Event repeat window | `event_dedupe_seconds` | 5 | 0–3600 seconds | Duplicate event suppression |
+| Event screenshot cap | `max_event_screenshots` | 0 | 0–100000 | Absolute cap; zero uses event cap |
+| Events per hour | `maxevents_per_hour` | 200 | 0–100000 | Time-based event cap |
+| Screenshots per hour | `maxscreenshots_per_hour` | 120 | 0–3600 | Time-based periodic cap |
+| Screen capture width | `screenshot_width` | 960 | 320–1920 pixels | Capture width |
+| Webcam capture width | `webcam_width` | 480 | 320–1920 pixels | Capture width |
+| JPEG quality | `screenshot_quality` | 55 | 1–100 percent | Capture quality |
 | Developer tools size threshold (pixels) | `devtools_size_threshold` | 160 | 1–5000 | Window size difference above which developer tools may be open |
 | Frame cache ms | `frame_cache_ms` | 2000 | 500–10000 | Frame cache ms |
 | Sync interval ms | `sync_interval_ms` | 2000 | 500–10000 | Sync interval ms |
@@ -267,3 +281,7 @@ Site administration → Plugins → Activity modules → Quiz → TAG Proctoring
 ## Limits
 
 Site administration → Plugins → Activity modules → Quiz → TAG Proctoring → Limits controls media sizes and image pixels, S3 timeouts and link lifetime, and scan duration bounds. The minimum scan duration must be lower than the maximum; save them in an order that preserves this relationship. PHP and site upload limits also apply. Multipart requests need space for form fields and boundaries. Saved site and quiz durations outside the bounds are clamped at runtime; re-save quizzes to see the effective values. Existing settings retain their previous defaults.
+
+When scan bounds and the site duration are submitted together, each duration is checked against the submitted valid bounds. Moodle may save valid bounds even if it rejects the duration; the previous duration stays saved and is clamped at runtime, and the form displays the validation error. Re-save affected quizzes to see their effective duration.
+
+`retentiondays` and `screenshotinterval` remain text settings: zero disables retention and periodic captures respectively. No new maximum is imposed on these existing settings in this update; changing their validation requires separately testing legacy values and the active interval's minimum of 10 seconds.
