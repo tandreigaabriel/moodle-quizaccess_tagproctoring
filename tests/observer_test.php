@@ -141,13 +141,16 @@ final class observer_test extends \advanced_testcase {
                 'currentpage' => 0, 'preview' => 0, 'state' => 'finished', 'timestart' => time(),
                 'timefinish' => time(), 'timemodified' => time(), 'timemodifiedoffline' => 0,
             ]);
-            \mod_quiz\event\attempt_submitted::create([
+            // Call the observer directly: external observers are deferred while a database transaction
+            // is open, which made the dispatch-based version of this test depend on the database driver.
+            $event = \mod_quiz\event\attempt_submitted::create([
                 'objectid' => $attemptid,
                 'relateduserid' => $student->id,
                 'courseid' => $course->id,
                 'context' => \context_module::instance($quiz->cmid),
                 'other' => ['quizid' => $quiz->id, 'submitterid' => $student->id, 'studentisonline' => true],
-            ])->trigger();
+            ]);
+            \quizaccess_tagproctoring\local\observer::attempt_submitted($event);
             return $attemptid;
         };
 
