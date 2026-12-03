@@ -29,7 +29,7 @@ Feature: Review proctored quiz attempts
     And user "student1" has attempted "Quiz" with responses:
       | slot | response |
       | 1    | True     |
-    And "student1" has a proctored attempt at "Quiz" with "5" tab switches and a three-part room scan
+    And "student1" has a proctored attempt at "Quiz" with "5" tab switches
 
   @javascript
   Scenario: A teacher marks a session as valid

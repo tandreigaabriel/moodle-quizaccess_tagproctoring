@@ -32,7 +32,7 @@ class behat_quizaccess_tagproctoring extends behat_base {
     /**
      * Create a finished attempt and synthetic evidence for the review report.
      *
-     * @Given /^"(?P<user>[^"]*)" has a proctored attempt at "(?P<quiz>[^"]*)" with "(?P<n>\d+)" tab switches and a three-part room scan$/
+     * @Given /^"(?P<user>[^"]*)" has a proctored attempt at "(?P<quiz>[^"]*)" with "(?P<n>\d+)" tab switches$/
      * @param string $user Username.
      * @param string $quiz Quiz name.
      * @param string $n Number of events.
