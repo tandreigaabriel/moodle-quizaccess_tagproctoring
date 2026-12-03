@@ -66,19 +66,24 @@
                     {{#scan.idphoto_url}}<a href="{{scan.idphoto_url}}" target="_blank" rel="noopener"><img src="{{scan.idphoto_url}}" class="tagrep-selfie-img" onerror="this.classList.add('tagrep-selfie-img--missing')" alt="{{#str}} report_label_idphoto, quizaccess_tagproctoring {{/str}}"></a>{{/scan.idphoto_url}}
                 </div></div>
                 <div class="tagrep-session-info">{{#info}}<div class="tagrep-info-row"><span class="tagrep-info-lbl">{{label}}</span><span class="tagrep-info-val">{{value}}</span></div>{{/info}}</div>
-                {{#identity}}<div class="tagrep-identity-row"><span class="tagrep-badge" style="background:{{color}};">{{label}}</span>
+            </div>
+            <div class="tagrep-scan-chips">{{#objects}}<span class="tagrep-scan-chip" style="background:{{color}};">{{label}} ×{{count}}</span>{{/objects}}</div>
+            <div class="tagrep-review">
+                <div class="tagrep-review-hd">{{#str}} report_review_heading, quizaccess_tagproctoring {{/str}}</div>
+                {{#identity}}<div class="tagrep-review-line"><span class="tagrep-review-lbl">{{#str}} report_review_identity, quizaccess_tagproctoring {{/str}}</span><span class="tagrep-badge" style="background:{{color}};">{{label}}</span>
                     {{#verify}}<button class="tagrep-btn tagrep-btn--outline" onclick="tagRepSetIdentity({{userid}},{{id}},1)">{{#str}} report_identity_mark_verified, quizaccess_tagproctoring {{/str}}</button>{{/verify}}
                     {{#fail}}<button class="tagrep-btn tagrep-btn--outline" onclick="tagRepSetIdentity({{userid}},{{id}},0)">{{#str}} report_identity_mark_failed, quizaccess_tagproctoring {{/str}}</button>{{/fail}}
                     {{#clear}}<button class="tagrep-btn tagrep-btn--outline" onclick="tagRepSetIdentity({{userid}},{{id}},-1)">{{#str}} mmr_clear_identity, quizaccess_tagproctoring {{/str}}</button>{{/clear}}
                 </div>{{/identity}}
+                <div class="tagrep-review-line"><span class="tagrep-review-lbl">{{#str}} report_review_attempt, quizaccess_tagproctoring {{/str}}</span>
+                    {{#override}}<button class="tagrep-btn tagrep-btn--outline" onclick="tagRepSetOverride({{userid}},{{id}},0)">{{#str}} report_action_clear_override, quizaccess_tagproctoring {{/str}}</button>{{/override}}
+                    {{^override}}<button class="tagrep-btn tagrep-btn--outline" onclick="tagRepSetOverride({{userid}},{{id}},1)">{{#str}} report_action_mark_valid, quizaccess_tagproctoring {{/str}}</button>{{/override}}
+                    {{#reviewed}}<button class="tagrep-btn tagrep-btn--outline" onclick="tagRepSetReviewed({{userid}},{{id}},0)">{{#str}} report_action_reviewed_undo, quizaccess_tagproctoring {{/str}}</button>{{/reviewed}}
+                    {{^reviewed}}<button class="tagrep-btn tagrep-btn--outline" onclick="tagRepSetReviewed({{userid}},{{id}},1)">{{#str}} report_action_mark_reviewed, quizaccess_tagproctoring {{/str}}</button>{{/reviewed}}
+                </div>
             </div>
-            <div class="tagrep-scan-chips">{{#objects}}<span class="tagrep-scan-chip" style="background:{{color}};">{{label}} ×{{count}}</span>{{/objects}}</div>
             <div class="tagrep-session-actions">
                 {{#flags}}<button class="tagrep-btn tagrep-btn--danger" onclick="tagRepOpenFlags({{userid}},{{id}})">{{#str}} report_action_view_flags, quizaccess_tagproctoring {{/str}}</button>{{/flags}}
-                {{#override}}<button class="tagrep-btn tagrep-btn--outline" onclick="tagRepSetOverride({{userid}},{{id}},0)">{{#str}} report_action_clear_override, quizaccess_tagproctoring {{/str}}</button>{{/override}}
-                {{^override}}<button class="tagrep-btn tagrep-btn--outline" onclick="tagRepSetOverride({{userid}},{{id}},1)">{{#str}} report_action_mark_valid, quizaccess_tagproctoring {{/str}}</button>{{/override}}
-                {{#reviewed}}<button class="tagrep-btn tagrep-btn--outline" onclick="tagRepSetReviewed({{userid}},{{id}},0)">{{#str}} report_action_reviewed_undo, quizaccess_tagproctoring {{/str}}</button>{{/reviewed}}
-                {{^reviewed}}<button class="tagrep-btn tagrep-btn--outline" onclick="tagRepSetReviewed({{userid}},{{id}},1)">{{#str}} report_action_mark_reviewed, quizaccess_tagproctoring {{/str}}</button>{{/reviewed}}
                 <a href="{{reviewurl}}" target="_blank" rel="noopener" class="tagrep-btn tagrep-btn--outline">{{#str}} report_action_quiz_results, quizaccess_tagproctoring {{/str}}</a>
             </div>
             <div class="tagrep-session-deletes">

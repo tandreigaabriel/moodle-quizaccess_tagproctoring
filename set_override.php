@@ -44,27 +44,7 @@ try {
 
     require_capability('quizaccess/tagproctoring:manage', $context);
 
-    $existing = $DB->get_record('quizaccess_tagproctoring_overrides', ['attemptid' => $attemptid]);
-
-    if ($override) {
-        if ($existing) {
-            $existing->valid_override = 1;
-            $existing->overriddenby = $USER->id;
-            $existing->timecreated = time();
-            $DB->update_record('quizaccess_tagproctoring_overrides', $existing);
-        } else {
-            $DB->insert_record('quizaccess_tagproctoring_overrides', (object) [
-                'attemptid' => $attemptid,
-                'valid_override' => 1,
-                'overriddenby' => $USER->id,
-                'timecreated' => time(),
-            ]);
-        }
-    } else {
-        if ($existing) {
-            \quizaccess_tagproctoring\local\scan_record::clear_override((int) $existing->id);
-        }
-    }
+    \quizaccess_tagproctoring\local\scan_record::set_override($attemptid, (bool) $override, (int) $USER->id);
 
     echo json_encode(['status' => 'ok']);
 } catch (Throwable $e) {

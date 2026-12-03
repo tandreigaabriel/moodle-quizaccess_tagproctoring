@@ -92,6 +92,22 @@ final class media_validator_test extends \advanced_testcase {
     }
 
     /**
+     * A genuine image cannot be uploaded as a room-scan video, even with a video MIME claim.
+     */
+    public function test_image_rejected_as_video(): void {
+        $this->resetAfterTest();
+        $path = tempnam(make_request_directory(), 'media');
+        $image = imagecreatetruecolor(2, 2);
+        imagepng($image, $path);
+        imagedestroy($image);
+
+        $this->expectException(\moodle_exception::class);
+        media_validator::validate_video([
+            'tmp_name' => $path, 'error' => UPLOAD_ERR_OK, 'type' => 'video/webm',
+        ]);
+    }
+
+    /**
      * Actual file bytes and upload error take precedence over declared size.
      */
     public function test_size_and_partial_upload(): void {

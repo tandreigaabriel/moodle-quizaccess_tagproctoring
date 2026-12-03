@@ -49,6 +49,10 @@ class send_attempt_alert extends \core\task\adhoc_task {
         $courseid  = (int) $data->courseid;
         $cmid      = (int) $data->cmid;
 
+        if (\quizaccess_tagproctoring\local\scan_record::is_practice($quizid)) {
+            return;
+        }
+
         // Aggregate event counts for this attempt.
         $eventcounts = [];
         foreach ($DB->get_records('quizaccess_tagproctoring_events', ['attemptid' => $attemptid]) as $e) {

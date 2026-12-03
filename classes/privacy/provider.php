@@ -64,11 +64,28 @@ class provider implements
                 'idphoto_filename' => 'privacy:metadata:quizaccess_tagproctoring_scan:idphoto_filename',
                 'scan_objects'    => 'privacy:metadata:quizaccess_tagproctoring_scan:scan_objects',
                 'scan_suspicious' => 'privacy:metadata:quizaccess_tagproctoring_scan:scan_suspicious',
+                'scan_parts'      => 'privacy:metadata:quizaccess_tagproctoring_scan:scan_parts',
                 'needs_rescan' => 'privacy:metadata:quizaccess_tagproctoring_scan:needs_rescan',
                 'face_match_verified' => 'privacy:metadata:quizaccess_tagproctoring_scan:face_match_verified',
                 'face_match_distance' => 'privacy:metadata:quizaccess_tagproctoring_scan:face_match_distance',
             ],
             'privacy:metadata:quizaccess_tagproctoring_scan'
+        );
+
+        $collection->add_database_table(
+            'quizaccess_tagproctoring_scanhist',
+            [
+                'userid'          => 'privacy:metadata:quizaccess_tagproctoring_scan:userid',
+                'quizid'          => 'privacy:metadata:quizaccess_tagproctoring_scan:quizid',
+                'attemptid'       => 'privacy:metadata:quizaccess_tagproctoring_scan:attemptid',
+                'timecreated'     => 'privacy:metadata:quizaccess_tagproctoring_scan:timecreated',
+                'timereplaced'    => 'privacy:metadata:quizaccess_tagproctoring_scanhist:timereplaced',
+                'filename'        => 'privacy:metadata:quizaccess_tagproctoring_scan:filename',
+                'scan_objects'    => 'privacy:metadata:quizaccess_tagproctoring_scan:scan_objects',
+                'scan_suspicious' => 'privacy:metadata:quizaccess_tagproctoring_scan:scan_suspicious',
+                'scan_parts'      => 'privacy:metadata:quizaccess_tagproctoring_scan:scan_parts',
+            ],
+            'privacy:metadata:quizaccess_tagproctoring_scanhist'
         );
 
         $collection->add_database_table(
@@ -153,6 +170,15 @@ class provider implements
                  WHERE s.userid = :userid";
         $contextlist->add_from_sql($sql, ['contextlevel' => CONTEXT_MODULE, 'userid' => $userid]);
 
+        // Earlier room scans.
+        $sql = "SELECT ctx.id
+                  FROM {context} ctx
+                  JOIN {course_modules} cm ON cm.id = ctx.instanceid AND ctx.contextlevel = :contextlevel
+                  JOIN {modules} m ON m.id = cm.module AND m.name = 'quiz'
+                  JOIN {quizaccess_tagproctoring_scanhist} h ON h.quizid = cm.instance
+                 WHERE h.userid = :userid";
+        $contextlist->add_from_sql($sql, ['contextlevel' => CONTEXT_MODULE, 'userid' => $userid]);
+
         // Screenshot records.
         $sql = "SELECT ctx.id
                   FROM {context} ctx
@@ -222,6 +248,14 @@ class provider implements
                   FROM {quizaccess_tagproctoring_scan} s
                   JOIN {quiz} q ON q.id = s.quizid
                   JOIN {course_modules} cm ON cm.instance = q.id
+                  JOIN {modules} m ON m.id = cm.module AND m.name = 'quiz'
+                  JOIN {context} ctx ON ctx.instanceid = cm.id AND ctx.contextlevel = :contextlevel
+                 WHERE ctx.id = :contextid";
+        $userlist->add_from_sql('userid', $sql, $params);
+
+        $sql = "SELECT h.userid
+                  FROM {quizaccess_tagproctoring_scanhist} h
+                  JOIN {course_modules} cm ON cm.instance = h.quizid
                   JOIN {modules} m ON m.id = cm.module AND m.name = 'quiz'
                   JOIN {context} ctx ON ctx.instanceid = cm.id AND ctx.contextlevel = :contextlevel
                  WHERE ctx.id = :contextid";
@@ -318,6 +352,17 @@ class provider implements
         }
         $rs->close();
 
+        $earlierbyquiz = [];
+        $rs = $DB->get_recordset_select(
+            'quizaccess_tagproctoring_scanhist',
+            "quizid $insql AND userid = :userid",
+            $inparams
+        );
+        foreach ($rs as $row) {
+            $earlierbyquiz[$row->quizid][] = $row;
+        }
+        $rs->close();
+
         $shotsbyquiz = [];
         $rs = $DB->get_recordset_select(
             'quizaccess_tagproctoring_screenshots',
@@ -362,10 +407,10 @@ class provider implements
                 [get_string('privacy:path:reviews', 'quizaccess_tagproctoring')],
                 (object) ['reviews' => array_values($overrides), 'timer_compensations' => array_values($timers)]
             );
-            if (!empty($scansbyquiz[$quizid])) {
+            if (!empty($scansbyquiz[$quizid]) || !empty($earlierbyquiz[$quizid])) {
                 writer::with_context($context)->export_data(
                     [get_string('privacy:path:scans', 'quizaccess_tagproctoring')],
-                    (object)['scans' => $scansbyquiz[$quizid]]
+                    (object)['scans' => $scansbyquiz[$quizid] ?? [], 'earlier_scans' => $earlierbyquiz[$quizid] ?? []]
                 );
             }
             if (!empty($shotsbyquiz[$quizid])) {
@@ -401,7 +446,7 @@ class provider implements
         }
         $quizid = $cm->instance;
 
-        foreach (['scan', 'screenshots', 'events', 'time'] as $table) {
+        foreach (['scan', 'scanhist', 'screenshots', 'events', 'time'] as $table) {
             $DB->delete_records('quizaccess_tagproctoring_' . $table, ['quizid' => $quizid]);
         }
         $DB->delete_records_select(
@@ -490,7 +535,7 @@ class provider implements
                 $store->delete_prefix($store->object_key($quizid, $userid, $area));
             }
         }
-        foreach (['scan', 'screenshots', 'events', 'time'] as $table) {
+        foreach (['scan', 'scanhist', 'screenshots', 'events', 'time'] as $table) {
             $DB->delete_records('quizaccess_tagproctoring_' . $table, ['quizid' => $quizid, 'userid' => $userid]);
         }
         $attemptsql = 'SELECT id FROM {quiz_attempts} WHERE quiz = :quizid';

@@ -104,4 +104,79 @@ final class observer_test extends \advanced_testcase {
         $otherscan = $DB->get_record('quizaccess_tagproctoring_scan', ['quizid' => $quiz->id, 'userid' => $other->id]);
         $this->assertSame(0, (int) $otherscan->needs_rescan);
     }
+    /**
+     * Submitting a practice attempt queues no alert email; a normal proctored quiz still does.
+     * A queued email is dropped if the quiz became a practice exam before it was sent.
+     */
+    public function test_practice_exam_sends_no_alert_email(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        set_config('emailalerts', 1, 'quizaccess_tagproctoring');
+        set_config('emailrecipients', 'reviewer@example.com', 'quizaccess_tagproctoring');
+
+        $course = $this->getDataGenerator()->create_course();
+        $practice = $this->getDataGenerator()->create_module('quiz', ['course' => $course->id]);
+        $normal = $this->getDataGenerator()->create_module('quiz', ['course' => $course->id]);
+        $student = $this->getDataGenerator()->create_user();
+        // Creating a quiz may already add its settings row: update it, or add one.
+        $setsettings = function (int $quizid, int $practicemode) use ($DB): int {
+            $row = $DB->get_record('quizaccess_tagproctoring_settings', ['quizid' => $quizid]);
+            if ($row) {
+                $row->enabled = 1;
+                $row->practicemode = $practicemode;
+                $DB->update_record('quizaccess_tagproctoring_settings', $row);
+                return (int) $row->id;
+            }
+            $settings = (object) ['quizid' => $quizid, 'enabled' => 1, 'practicemode' => $practicemode];
+            return (int) $DB->insert_record('quizaccess_tagproctoring_settings', $settings);
+        };
+        $setsettings($practice->id, 1);
+        $normalsettingsid = $setsettings($normal->id, 0);
+
+        $classname = '\quizaccess_tagproctoring\task\send_attempt_alert';
+        $submit = function (\stdClass $quiz, int $uniqueid) use ($DB, $course, $student): int {
+            $attemptid = (int) $DB->insert_record('quiz_attempts', (object) [
+                'quiz' => $quiz->id, 'userid' => $student->id, 'attempt' => 1, 'uniqueid' => $uniqueid, 'layout' => '',
+                'currentpage' => 0, 'preview' => 0, 'state' => 'finished', 'timestart' => time(),
+                'timefinish' => time(), 'timemodified' => time(), 'timemodifiedoffline' => 0,
+            ]);
+            \mod_quiz\event\attempt_submitted::create([
+                'objectid' => $attemptid,
+                'relateduserid' => $student->id,
+                'courseid' => $course->id,
+                'context' => \context_module::instance($quiz->cmid),
+                'other' => ['quizid' => $quiz->id, 'submitterid' => $student->id, 'studentisonline' => true],
+            ])->trigger();
+            return $attemptid;
+        };
+
+        $submit($practice, 900101);
+        $this->assertCount(0, \core\task\manager::get_adhoc_tasks($classname), 'Practice exam: no email queued.');
+
+        $normalattemptid = $submit($normal, 900102);
+        $tasks = \core\task\manager::get_adhoc_tasks($classname);
+        $this->assertCount(1, $tasks, 'Normal proctored quiz: alert email queued.');
+
+        // Enough flags for a high-risk alert: the normal quiz sends one email.
+        $types = ['tabswitch', 'tabswitch', 'tabswitch', 'screensharestop', 'fullscreenexit', 'fullscreenexit',
+            'fullscreenexit', 'copypaste', 'devtools'];
+        foreach ($types as $type) {
+            $DB->insert_record('quizaccess_tagproctoring_events', (object) [
+                'attemptid' => $normalattemptid, 'userid' => $student->id, 'quizid' => $normal->id,
+                'eventtype' => $type, 'detail' => 'test', 'timecreated' => time(),
+            ]);
+        }
+        $task = reset($tasks);
+        $sink = $this->redirectEmails();
+        $task->execute();
+        $this->assertSame(1, $sink->count(), 'Normal proctored quiz: one alert email.');
+        $sink->clear();
+
+        // The quiz becomes a practice exam before a queued email is sent: nothing is sent.
+        $DB->set_field('quizaccess_tagproctoring_settings', 'practicemode', 1, ['id' => $normalsettingsid]);
+        $task->execute();
+        $this->assertSame(0, $sink->count(), 'Practice exam: queued email dropped.');
+        $sink->close();
+    }
 }

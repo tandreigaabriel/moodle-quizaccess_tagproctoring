@@ -1,7 +1,5 @@
 # TAG Proctoring — Moodle Quiz Access Rule
 
-Upgrades preserve the previous site-wide room-scan behaviour (45 seconds, enabled); administrators can re-save settings afterwards.
-
 **Component:** `quizaccess_tagproctoring`  
 **Moodle:** 4.5+  
 **PHP:** 8.1+  
@@ -9,15 +7,21 @@ Upgrades preserve the previous site-wide room-scan behaviour (45 seconds, enable
 
 ## Overview
 
-TAG Proctoring is a quiz access rule plugin for Moodle that enables lightweight browser-based exam proctoring. Before a student can start a quiz attempt, they are guided through a multi-step wizard that records a room scan video, captures a selfie and photo ID, and prompts for screen sharing. During the attempt, the plugin monitors for suspicious behaviour and captures periodic screenshots from both the webcam and the shared screen. Instructors review proctoring data through a dedicated report page with per-attempt risk scores, evidence carousels, and manual override controls.
+TAG Proctoring is a quiz access rule plugin for Moodle that enables lightweight browser-based exam proctoring. Before a student can start a quiz attempt, they are guided through rules, a selfie, a photo ID, a room scan and screen sharing, in that order. During the attempt, the plugin monitors for suspicious behaviour and captures periodic screenshots from both the webcam and the shared screen. Instructors review proctoring data through a dedicated report page with per-attempt risk scores, evidence carousels, and manual override controls.
 
 ## Features
 
 ### Pre-exam wizard
 
-- Room scan video recording with AI-assisted object detection (phones, books, laptops, extra people, and configurable object classes) — detection runs every second; an object counts only when seen in at least "Minimum detections" intervals, a second person must be a separate confident detection, and "Redo" starts the count from zero
-- Selfie capture with animated guide, auto-capture countdown, and blur/brightness/face validation
-- Photo ID capture with alignment guide box and face detection; auto-capture fires only once an ID-like object is inside the green box (the camera button always works); the captured photo replaces the live preview
+- Practice exams show a separate “Hi &lt;first name&gt;!” welcome and “Let's start” button; real exams begin with the rules. Practice attempts send no alert emails and store no media, only readiness markers.
+- Selfie capture with animated guide, auto-capture countdown, and blur/brightness/face validation.
+- Photo ID capture with alignment guide box and face detection; auto-capture requires an ID-like object inside the green box, and the camera button also works.
+- Room scan records one guided video in three parts: room (half the duration), desk surface (one quarter), then under the desk (one quarter). Parts advance automatically with a chime at each part and a different final chime; “Next” can advance after at least 3 seconds per part. A duration of at least 45 seconds is recommended.
+- Before recording, the optional “Room scan demonstration video” plays; otherwise an animated drawing is shown and respects reduced-motion preferences. Students can use “Test the sound”, “I'm ready, open my camera”, and “Watch the example again”.
+- Only camera permission is requested; room-scan recordings have no microphone audio.
+- On slower computers, object and face checks run sequentially with pauses, and the timer counts elapsed real seconds.
+- On Moodle's separate “Start attempt” page, the standard Start button is hidden and the wizard starts.
+- AI-assisted room scan object detection flags configured objects after “Minimum detections” intervals; a second person must be a separate confident detection, and “Redo” resets the count.
 - Screen share prompt with surface-type enforcement (tab share blocked, full-screen or monitor required)
 - Multi-monitor detection — blocks the exam while more than one display is active; the block lifts by itself when the extra display is unplugged and returns if one is connected during the attempt (Chromium only)
 - Animated fullscreen takeover overlay with escalating warnings on repeated exits
@@ -25,6 +29,8 @@ TAG Proctoring is a quiz access rule plugin for Moodle that enables lightweight 
 
 ### In-exam monitoring
 
+- One departure produces one event: tab, window and full-screen signals arriving within about one second are grouped under the most specific type; short departures are recorded.
+- When screen sharing is stopped, screen events use a full webcam photo. The return-to-full-screen panel reappears after sharing resumes, and evidence labels distinguish screenshots from webcam photos.
 - Evidence screenshots on suspicious events (tab switch, window blur, right-click, face away, face turned, second person) — from the shared screen when available, from the webcam for face events; rate-limited and capped per attempt
 - Evidence is captured when something suspicious happens: tab switch, window focus loss, right click, copy/paste, developer tools, full-screen exit, screen sharing stopped (webcam), second screen, face not visible / turned, second person — capped by "Max event logs per attempt"
 - Optional periodic webcam evidence every "Screenshot interval" seconds (0 = off (the historical default); minimum 10 when on), capped by "Max screenshots per attempt"
@@ -40,11 +46,10 @@ TAG Proctoring is a quiz access rule plugin for Moodle that enables lightweight 
 - Per-attempt risk score (0–100) and risk level (High / Needs Review / Valid); duration shown in seconds under one minute
 - AI summary block: plain-English event breakdown per attempt
 - Flags panel with violation categories and screenshot carousel
-- Room scan video playback in the report
+- Room scan playback includes “Jump to: Room / Desk / Under the desk”; “Earlier room scans” retains previous recordings when a new scan replaces the current one.
 - Selfie and ID photo display per student
-- Face match verification status
-- Manual override (mark attempt as Valid regardless of score)
-- Mark attempt as Reviewed
+- “Teacher review” groups identity decisions (“Same person” / “Not the same person”, initially “Not checked yet”) and attempt decisions (“Mark as Valid” / “Mark as Reviewed”).
+- Moodle dialogues are used for report confirmations and messages.
 - Grant rescan (allow student to re-record room scan)
 - Delete screenshots, delete events, delete scan data per student; deleting a quiz attempt from Moodle's results flags the student for a new readiness check at the next attempt
 - CSV export of all attempt data
@@ -54,11 +59,13 @@ TAG Proctoring is a quiz access rule plugin for Moodle that enables lightweight 
 
 - Risk scoring with configurable per-event weights and threshold boundaries
 - Post-attempt email alerts to configured recipients when risk is Medium or High
-- Grades table proctoring column showing risk badge in Moodle gradebook
+- Grades table badges show Valid / Needs Review / Invalid and follow the teacher’s “Mark as Valid” override.
 - A retention period of 0 keeps evidence indefinitely.
 - Automatic data retention cleanup via scheduled task (also removes rows left behind by deleted attempts)
 - Optional S3-compatible object storage for all media (AWS S3, Supabase Storage, MinIO, Cloudflare R2): uploads go straight to the bucket, invigilators open them through 10-minute presigned links, and deletes, retention and privacy requests remove the objects too
 - Full Moodle Privacy API (GDPR data export and deletion)
+- Retention and the Moodle Privacy API include earlier room scans (`scanhist`); “Delete scan” deletes them too.
+- S3 Endpoint URL validation requires a complete HTTP or HTTPS address, for example `https://…`.
 - Licence key management with automatic activation
 
 ## Requirements
@@ -115,6 +122,7 @@ For numeric tuning and limits below, empty means the default and 0 means zero wh
 | Setting                     | Description                                                             |
 | --------------------------- | ----------------------------------------------------------------------- |
 | Licence key                 | External activation key — contact the provider for terms                          |
+| Room scan demonstration video | Optional `.mp4` or `.webm`; an animated drawing is shown if absent |
 | Enable room scan            | Master switch for the room scan wizard step                             |
 | Enable screenshots          | Master switch for in-exam screenshot capture                            |
 | Screenshot on these events  | Which suspicious events take a screenshot (default: all)                |
@@ -175,6 +183,7 @@ Nothing is hard-coded: the monitor stops **storing** evidence for an attempt onc
 | Require room scan                      | Forces the room scan step in the wizard                                    |
 | Room scan duration                     | Maximum recording time in seconds for this quiz (overrides global, within configured bounds) |
 | Require new room scan for each attempt | Student must re-scan before each attempt, not just the first               |
+| Practice exam (do not keep videos and photos) | Students go through every step, but no video, photo or screenshot is kept and no alert email is sent; events are still logged |
 
 ## Author & Support
 
@@ -210,9 +219,15 @@ Never initialise or run that suite against a restored site containing user data.
 
 ### Room scan and S3 settings
 
+Upgrades preserve the previous site-wide room-scan behaviour (45 seconds, enabled); administrators can re-save settings afterwards.
+
 In site administration, TAG Proctoring settings provide a room-scan master switch and a site duration between the configured minimum and maximum (defaults 30 and 180 seconds; duration default 45). A quiz can override the duration; an empty quiz setting follows the site value. During upgrade, existing 45-second values become site defaults, including values entered explicitly.
 
 Save the S3 settings and use **Test S3 connection** to check upload, listing, signed download and deletion. The test also works while S3 storage is disabled.
+
+## Upgrading to 1.0.9
+
+Run the Moodle plugin upgrade to create `quizaccess_tagproctoring_scanhist` and add `scan_parts` to the current and historical scan tables, then purge caches. Optionally upload a room scan demonstration video in the plugin's global settings. This release adds no capabilities, web services or scheduled tasks.
 
 ## Settings added in 1.0.7
 

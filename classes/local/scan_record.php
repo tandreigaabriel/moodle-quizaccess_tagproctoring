@@ -29,6 +29,64 @@ namespace quizaccess_tagproctoring\local;
  * Scan image record updates shared by selfie and ID uploads.
  */
 class scan_record {
+    /** Filename recorded for evidence of a practice exam: the step was done, but no file was kept. */
+    public const PRACTICE_FILENAME = 'practice-not-stored';
+
+    /**
+     * Whether the quiz is a practice exam (videos and photos are not kept, not on S3 and not on the server).
+     *
+     * @param int $quizid Quiz id.
+     * @return bool
+     */
+    public static function is_practice(int $quizid): bool {
+        global $DB;
+        return (bool) $DB->get_field('quizaccess_tagproctoring_settings', 'practicemode', ['quizid' => $quizid]);
+    }
+
+    /**
+     * Store evidence only for a normal quiz and return the recorded filename.
+     *
+     * @param int $quizid Quiz id.
+     * @param string $filename Filename for normal evidence.
+     * @param callable $store Storage operation for normal evidence.
+     * @return string Recorded filename.
+     */
+    public static function store_upload(int $quizid, string $filename, callable $store): string {
+        if (self::is_practice($quizid)) {
+            return self::PRACTICE_FILENAME;
+        }
+        $store();
+        return $filename;
+    }
+
+    /**
+     * The quiz is no longer a practice exam: every student whose check was done in practice mode (so no
+     * video or photo was kept) must do a new check before the next attempt.
+     *
+     * @param int $quizid Quiz id.
+     */
+    public static function require_new_check_after_practice(int $quizid): void {
+        global $DB;
+        $DB->execute(
+            "UPDATE {quizaccess_tagproctoring_scan}
+                SET needs_rescan = 1
+              WHERE quizid = :quizid
+                AND (filename = :f1 OR selfie_filename = :f2 OR idphoto_filename = :f3)",
+            ['quizid' => $quizid, 'f1' => self::PRACTICE_FILENAME, 'f2' => self::PRACTICE_FILENAME,
+                'f3' => self::PRACTICE_FILENAME]
+        );
+    }
+
+    /**
+     * Whether a recorded filename points to a real stored file (and not to a practice exam placeholder).
+     *
+     * @param string|null $filename Filename from the scan or screenshots table.
+     * @return bool
+     */
+    public static function is_stored_file(?string $filename): bool {
+        return (string) $filename !== '' && $filename !== self::PRACTICE_FILENAME;
+    }
+
     /**
      * Whether students of this quiz must record a room scan.
      *
@@ -108,6 +166,57 @@ class scan_record {
     }
 
     /**
+     * A new room scan is about to replace the current one: keep the current one as an earlier scan
+     * (its row goes to the scan history table; its video file stays where it is, on S3 or in Moodle).
+     *
+     * @param int $quizid Quiz id.
+     * @param int $userid Student id.
+     * @return bool True when an earlier scan was kept.
+     */
+    public static function keep_earlier_roomscan(int $quizid, int $userid): bool {
+        global $DB;
+        $scan = $DB->get_record('quizaccess_tagproctoring_scan', ['quizid' => $quizid, 'userid' => $userid]);
+        if (!$scan || !self::is_stored_file($scan->filename)) {
+            return false;
+        }
+        if (
+            $DB->record_exists('quizaccess_tagproctoring_scanhist', [
+            'quizid' => $quizid, 'userid' => $userid, 'filename' => $scan->filename,
+            ])
+        ) {
+            return false;
+        }
+        $DB->insert_record('quizaccess_tagproctoring_scanhist', (object) [
+            'quizid' => $quizid,
+            'userid' => $userid,
+            'attemptid' => (int) $scan->attemptid,
+            'timecreated' => (int) $scan->timecreated,
+            'timereplaced' => time(),
+            'filename' => $scan->filename,
+            'scan_objects' => $scan->scan_objects,
+            'scan_suspicious' => (int) $scan->scan_suspicious,
+            'scan_parts' => $scan->scan_parts ?? null,
+        ]);
+        return true;
+    }
+
+    /**
+     * Earlier room scans of a student on a quiz, oldest first.
+     *
+     * @param int $quizid Quiz id.
+     * @param int $userid Student id.
+     * @return \stdClass[]
+     */
+    public static function earlier_roomscans(int $quizid, int $userid): array {
+        global $DB;
+        return array_values($DB->get_records(
+            'quizaccess_tagproctoring_scanhist',
+            ['quizid' => $quizid, 'userid' => $userid],
+            'timecreated ASC, id ASC'
+        ));
+    }
+
+    /**
      * Whether the student may record or replace readiness evidence (room scan, selfie, ID photo) now.
      *
      * Evidence can only be (re)recorded while the readiness check is required: no record yet, an
@@ -180,6 +289,39 @@ class scan_record {
     }
 
     /**
+     * Set or clear a teacher override.
+     *
+     * @param int $attemptid Attempt ID.
+     * @param bool $valid Whether the attempt is marked valid.
+     * @param int $userid Teacher ID.
+     */
+    public static function set_override(int $attemptid, bool $valid, int $userid): void {
+        global $DB;
+
+        $existing = $DB->get_record('quizaccess_tagproctoring_overrides', ['attemptid' => $attemptid]);
+
+        if ($valid) {
+            if ($existing) {
+                $existing->valid_override = 1;
+                $existing->overriddenby = $userid;
+                $existing->timecreated = time();
+                $DB->update_record('quizaccess_tagproctoring_overrides', $existing);
+            } else {
+                $DB->insert_record('quizaccess_tagproctoring_overrides', (object) [
+                    'attemptid' => $attemptid,
+                    'valid_override' => 1,
+                    'overriddenby' => $userid,
+                    'timecreated' => time(),
+                ]);
+            }
+        } else {
+            if ($existing) {
+                self::clear_override((int) $existing->id);
+            }
+        }
+    }
+
+    /**
      * Clear only the manual risk override, preserving the independent review.
      *
      * @param int $recordid Existing override record ID.
@@ -190,5 +332,36 @@ class scan_record {
             'id' => $recordid,
             'valid_override' => 0,
         ]);
+    }
+
+    /**
+     * Clean the "scan_parts" sent by the browser: {room: 0, desk: s, under: s}, seconds within the video.
+     *
+     * @param string $raw JSON from the browser.
+     * @return string|null JSON to store, or null when there is nothing usable.
+     */
+    public static function clean_scan_parts(string $raw): ?string {
+        $decoded = json_decode($raw, true);
+        if (!is_array($decoded)) {
+            return null;
+        }
+        $parts = [];
+        foreach (['room', 'desk', 'under'] as $key) {
+            if (isset($decoded[$key]) && is_numeric($decoded[$key])) {
+                $parts[$key] = round(max(0, min(3600, (float) $decoded[$key])), 1);
+            }
+        }
+        return $parts ? json_encode($parts) : null;
+    }
+
+    /**
+     * Stored "scan_parts" as an array for the report.
+     *
+     * @param string|null $json Stored value.
+     * @return array part => seconds
+     */
+    public static function scan_parts(?string $json): array {
+        $decoded = $json ? json_decode($json, true) : null;
+        return is_array($decoded) ? $decoded : [];
     }
 }

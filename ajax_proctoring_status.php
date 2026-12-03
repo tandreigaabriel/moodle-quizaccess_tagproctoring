@@ -46,37 +46,7 @@ try {
 
     $quizid = (int) $cm->instance;
 
-    // Get all events for this quiz, grouped by attemptid and eventtype.
-    $events = $DB->get_records('quizaccess_tagproctoring_events', ['quizid' => $quizid]);
-
-    $eventcountsbyattempt = [];
-    foreach ($events as $e) {
-        if (!isset($eventcountsbyattempt[$e->attemptid])) {
-            $eventcountsbyattempt[$e->attemptid] = [];
-        }
-        $eventcountsbyattempt[$e->attemptid][$e->eventtype] =
-            ($eventcountsbyattempt[$e->attemptid][$e->eventtype] ?? 0) + 1;
-    }
-
-    // Get scan suspicious flag per userid for this quiz.
-    $scans = $DB->get_records('quizaccess_tagproctoring_scan', ['quizid' => $quizid], '', 'userid, scan_suspicious');
-    $suspiciousbyuser = [];
-    foreach ($scans as $s) {
-        $suspiciousbyuser[(int) $s->userid] = !empty($s->scan_suspicious);
-    }
-
-    // Get all attempts (all states) for this quiz to cover what the grades report shows.
-    $attempts = $DB->get_records('quiz_attempts', ['quiz' => $quizid], '', 'id, userid');
-
-    $result = [];
-    foreach ($attempts as $attempt) {
-        $eventcounts = $eventcountsbyattempt[$attempt->id] ?? [];
-        $scansuspicious = $suspiciousbyuser[(int) $attempt->userid] ?? false;
-        $result[(string) $attempt->id] = quizaccess_tagproctoring_calculate_attempt_risk(
-            $eventcounts,
-            $scansuspicious
-        );
-    }
+    $result = quizaccess_tagproctoring_attempt_statuses($quizid);
 
     ob_end_clean();
     echo json_encode($result);

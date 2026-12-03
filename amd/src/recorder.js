@@ -24,18 +24,25 @@
 
 /* global cocoSsd, blazeface */
 
-define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctoring/strings'], function(Str, I18n) {
+define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctoring/strings', 'core/log'],
+function(Str, I18n, Log) {
     'use strict';
 
     var cfg = {};
-    var T = {scan_min_record_seconds: 10, scan_video_bitrate: 1000000, scan_countdown_seconds: 5,
-        selfie_min_face_ratio: 0.05, min_brightness: 30, idbox_change_threshold: 30,
-        idbox_changed_ratio: 0.35, idbox_edge_min: 6, min_brightness_idphoto: 25, selfie_max_face_y: 0.65};
+    var T = {scanMinRecordSeconds: 10, scanVideoBitrate: 1000000, scanCountdownSeconds: 5,
+        selfieMinFaceRatio: 0.05, minBrightness: 30, idboxChangeThreshold: 30,
+        idboxChangedRatio: 0.35, idboxEdgeMin: 6, minBrightnessIdphoto: 25, selfieMaxFaceY: 0.65};
     // Error strings loaded from Moodle lang on init.
     var ES = {};
 
     // Step completion flags: 0=rules, 1=roomscan, 2=selfie, 3=idphoto, 4=screenshare.
     var done = [false, false, false, false, false];
+    // Order on screen: rules, selfie, ID photo, room scan, ready. The panel ids keep their
+    // old numbers (1 = room scan), STEP_POS gives each one its place on the bar.
+    var STEP_POS = [0, 3, 1, 2, 4];
+    // Step 5 (screen sharing) is ready as soon as the wizard loads, but it is only shown as done when
+    // the student gets there: marking it done at load showed a green tick before steps 2-4 were done.
+    var screenStepReady = false;
 
     // Shared webcam stream (reused across steps 1–3).
     var webcamStream = null;
@@ -47,6 +54,10 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
     var faceModel = null;
     var detectedObjects = {};
     var detectionInterval = null;
+    /** True while a room-scan detection is still running (slow computers: never start a second one). */
+    var scanDetectBusy = false;
+    // Earliest time (ms) the next room-scan detection may start (adaptive pause, see detectScanFrame).
+    var scanNextAllowed = 0;
 
     // Vendor base URL — resolved from cfg.vendorBase at runtime (set in rule.php).
     // Falls back to jsDelivr CDN if local files are not yet deployed.
@@ -69,6 +80,7 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
      * @param {number} idx Step index to activate (0–4).
      */
     function showStep(idx) {
+        var pos = STEP_POS[idx];
         for (var i = 0; i < 5; i++) {
             var panel = el('tagwiz-step-' + i);
             if (panel) {
@@ -77,15 +89,16 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
             var ind = el('tagwiz-ind-' + i);
             if (ind) {
                 ind.className = 'tagwiz-ind';
-                if (i < idx || done[i]) {
+                if (STEP_POS[i] < pos || done[i]) {
                     ind.classList.add('tagwiz-ind--done');
                 } else if (i === idx) {
                     ind.classList.add('tagwiz-ind--active');
                 }
             }
+            // Connectors are numbered by position on the bar (0 = after the first circle).
             var conn = el('tagwiz-conn-' + i);
             if (conn) {
-                conn.className = 'tagwiz-connector' + (i < idx ? ' tagwiz-connector--done' : '');
+                conn.className = 'tagwiz-connector' + (i < pos ? ' tagwiz-connector--done' : '');
             }
         }
     }
@@ -152,24 +165,22 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
         }
 
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-            callback(null, new Error(ES.media_unavailable || I18n.get('ui_media_devices_are_not_available_in_this_browser')));
+            callback(null, new Error(ES.mediaUnavailable || I18n.get('ui_media_devices_are_not_available_in_this_browser')));
             return;
         }
 
-        navigator.mediaDevices.getUserMedia({video: true, audio: true})
+        // Camera only: the plugin does not record the student's voice or room sound (Andrei, 1.0.20). An open
+        // microphone also makes Windows turn other sounds down, so the room-scan chime was not heard.
+        // The callback runs outside the promise chain (setTimeout), so an error inside it is never
+        // mistaken for a camera failure.
+        getVideoOnlyStream(null)
             .then(function(stream) {
                 webcamStream = stream;
-                callback(stream);
+                setTimeout(callback, 0, stream);
+                return;
             })
             .catch(function(err) {
-                navigator.mediaDevices.getUserMedia({video: true, audio: false})
-                    .then(function(stream) {
-                        webcamStream = stream;
-                        callback(stream);
-                    })
-                    .catch(function(videoErr) {
-                        callback(null, videoErr || err);
-                    });
+                setTimeout(callback, 0, null, err);
             });
     }
 
@@ -184,7 +195,9 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
             return;
         }
         videoEl.srcObject = stream;
-        videoEl.play().catch(function() {});
+        videoEl.play().catch(function() {
+            // Nothing to do.
+        });
     }
 
     /**
@@ -221,6 +234,37 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
     // ── AI Detection ─────────────────────────────────────────────────────────
 
     /**
+     * Hide RequireJS's AMD flag (define.amd) while a UMD library loads, so TF.js / COCO-SSD / BlazeFace register
+     * as browser globals instead of anonymous AMD modules. define() itself stays in place: Moodle may load its own
+     * modules at the same moment (hiding define broke them: "define is not a function"). Counted on window so
+     * overlapping loads (monitor + recorder) put the flag back only once, after the last one.
+     */
+    function hideAmd() {
+        var d = window.define;
+        if (!d) {
+            return;
+        }
+        if (!window.tagproctoringAmdHold) {
+            window.tagproctoringSavedAmd = d.amd;
+            d.amd = undefined;
+        }
+        window.tagproctoringAmdHold = (window.tagproctoringAmdHold || 0) + 1;
+    }
+
+    /**
+     * Put define.amd back after the last overlapping library load finished.
+     */
+    function restoreAmd() {
+        if (!window.tagproctoringAmdHold) {
+            return;
+        }
+        window.tagproctoringAmdHold--;
+        if (!window.tagproctoringAmdHold && window.define) {
+            window.define.amd = window.tagproctoringSavedAmd;
+        }
+    }
+
+    /**
      * Dynamically load an external script while temporarily hiding RequireJS define
      * to prevent "Mismatched anonymous define()" errors from TF.js / COCO-SSD / BlazeFace.
      *
@@ -228,29 +272,46 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
      * @param {Function} callback Called with no args on success, or ("error") on failure.
      */
     function loadScript(src, callback) {
-        if (document.querySelector('script[src="' + src + '"]')) {
-            callback();
-            return;
+        var called = false;
+        var finish = function(err) {
+            if (!called) {
+                called = true;
+                callback(err);
+            }
+        };
+        // One shared download per library for the whole page (monitor.js and recorder.js both load TF.js):
+        // a second caller waits for the first download instead of continuing before the library is ready.
+        var reg = window.tagproctoringScripts = window.tagproctoringScripts || {};
+        var pending = reg[src];
+        if (!pending) {
+            if (document.querySelector('script[src="' + src + '"]')) {
+                finish();
+                return;
+            }
+            // Download first with nothing hidden, then run the code in one go: define.amd is hidden only while
+            // the library starts (synchronously), so Moodle code that checks define.amd at the same moment (icon
+            // system, notifications: "SystemClass is not a constructor") can never see it missing.
+            pending = fetch(src, {credentials: 'same-origin'}).then(function(r) {
+                if (!r.ok) {
+                    throw new Error('HTTP ' + r.status);
+                }
+                return r.text();
+            }).then(function(code) {
+                var s = document.createElement('script');
+                s.text = code + '\n//# sourceURL=' + src;
+                hideAmd();
+                document.head.appendChild(s);
+                restoreAmd();
+                return true;
+            });
+            reg[src] = pending;
         }
-
-        var savedDefine = window.define;
-        window.define = undefined;
-
-        var s = document.createElement("script");
-        s.src = src;
-        s.async = true;
-
-        s.onload = function() {
-            window.define = savedDefine;
-            callback();
-        };
-
-        s.onerror = function() {
-            window.define = savedDefine;
-            callback("error");
-        };
-
-        document.head.appendChild(s);
+        pending.then(function() {
+            finish();
+            return true;
+        }).catch(function() {
+            finish('error');
+        });
     }
 
     /**
@@ -279,58 +340,174 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
             }
             loadScript(COCO, function() {
                 loadScript(FACE, function() {
-                    cocoSsd.load().then(function(model) {
-                        tfModel = model;
-                        blazeface.load().then(function(face) {
-                            faceModel = face;
-                            detectionInterval = setInterval(function() {
-                                if (!videoEl || videoEl.readyState < 2) {
-                                    return;
-                                }
-                                tfModel.detect(videoEl).then(function(objects) {
-                                    var personBoxes = [];
-                                    objects.forEach(function(o) {
-                                        var configuredConfidence = Number(cfg.aiConfidence);
-                                        var confidence = Number.isFinite(configuredConfidence) && configuredConfidence > 0
-                                            ? configuredConfidence : 0.35;
-                                        if (o.score < confidence) {
-                                            return;
-                                        }
-                                        var cls = o.class;
-                                        var flagged = cfg.flaggedObjects || ["cell phone", "book", "laptop", "tablet", "remote"];
-                                        if (flagged.includes(cls)) {
-                                            detectedObjects[cls] = (detectedObjects[cls] || 0) + 1;
-                                        }
-                                        // A second person must be a confident, separate box: COCO-SSD often
-                                        // returns two overlapping boxes for the same student.
-                                        if (cls === "person" && o.score >= 0.5 && !overlapsAny(o.bbox, personBoxes)) {
-                                            personBoxes.push(o.bbox);
-                                        }
-                                    });
-                                    var persons = personBoxes.length;
-                                    if (persons > 1) {
-                                        detectedObjects["extra_person"] =
-                                            (detectedObjects["extra_person"] || 0) + 1;
-                                    }
-                                });
-
-                                if (faceModel) {
-                                    faceModel.estimateFaces(videoEl, false).then(function(faces) {
-                                        // Only flag multiple faces — extra person present in the room.
-                                        // no_face and face_turned are expected during room panning and
-                                        // must NOT be flagged as suspicious in the room scan context.
-                                        if (faces.length > 1) {
-                                            detectedObjects["multiple_faces"] =
-                                                (detectedObjects["multiple_faces"] || 0) + 1;
-                                        }
-                                    });
-                                }
-                            }, 1000);
-                        });
-                    });
+                    loadScanModels(videoEl);
                 });
             });
         });
+    }
+
+    /**
+     * Load the object and face models, then check the room scan video once a second.
+     *
+     * @param {HTMLVideoElement} videoEl Room scan video.
+     */
+    function loadScanModels(videoEl) {
+        cocoSsd.load().then(function(model) {
+            tfModel = model;
+            return blazeface.load();
+        }).then(function(face) {
+            faceModel = face;
+            detectionInterval = setInterval(function() {
+                detectScanFrame(videoEl);
+            }, 1000);
+            return;
+        }).catch(Log.error);
+    }
+
+    /**
+     * Check one frame of the room scan for flagged objects, extra people and extra faces.
+     *
+     * @param {HTMLVideoElement} videoEl Room scan video.
+     */
+    function detectScanFrame(videoEl) {
+        // Without a graphics card TensorFlow runs on the CPU and one check can block the page for over a
+        // second. Never start a check while one is running (they pile up and freeze the page), and after
+        // each check pause twice as long as it took, so the page (Stop button, timer) stays responsive
+        // at least two thirds of the time. Fast computers still check every second.
+        if (scanDetectBusy || Date.now() < scanNextAllowed || !videoEl || videoEl.readyState < 2) {
+            return;
+        }
+        scanDetectBusy = true;
+        var checkStart = Date.now();
+        // The two models run one after the other with a short break between them (a timer, not only a
+        // promise chain), so clicks and the timer can be handled in between.
+        tfModel.detect(videoEl).then(function(objects) {
+            countScanObjects(objects);
+            return new Promise(function(resolve) {
+                setTimeout(resolve, 0);
+            });
+        }).then(function() {
+            return faceModel ? faceModel.estimateFaces(videoEl, false) : null;
+        }).then(function(faces) {
+            if (faces) {
+                countScanFaces(faces);
+            }
+            scanCheckFinished(checkStart);
+            return;
+        }).catch(function(err) {
+            scanCheckFinished(checkStart);
+            Log.error(err);
+        });
+    }
+
+    /**
+     * A room-scan check finished: allow the next one after a pause twice as long as this one took.
+     *
+     * @param {number} checkStart Time (ms) the check started.
+     */
+    function scanCheckFinished(checkStart) {
+        scanDetectBusy = false;
+        scanNextAllowed = Date.now() + 2 * (Date.now() - checkStart);
+    }
+
+    /**
+     * Count flagged objects and extra people found by COCO-SSD in one frame.
+     *
+     * @param {Object[]} objects COCO-SSD detections.
+     */
+    function countScanObjects(objects) {
+        var personBoxes = [];
+        objects.forEach(function(o) {
+            if (o.score < (Number.isFinite(Number(cfg.aiConfidence)) ? Number(cfg.aiConfidence) : 0.35)) {
+                return;
+            }
+            var cls = o.class;
+            var flagged = cfg.flaggedObjects || ["cell phone", "book", "laptop", "tablet", "remote"];
+            if (flagged.includes(cls)) {
+                detectedObjects[cls] = (detectedObjects[cls] || 0) + 1;
+            }
+            // A second person must be a confident, separate box: COCO-SSD often
+            // returns two overlapping boxes for the same student.
+            if (cls === "person" && o.score >= 0.5 && !overlapsAny(o.bbox, personBoxes)) {
+                personBoxes.push(o.bbox);
+            }
+        });
+        var persons = personBoxes.length;
+        if (persons > 1) {
+            // eslint-disable-next-line camelcase -- key read by the PHP side.
+            detectedObjects.extra_person = (detectedObjects.extra_person || 0) + 1;
+        }
+    }
+
+    /**
+     * Count extra faces in one frame of the room scan.
+     *
+     * Only multiple faces are flagged (extra person present in the room). no_face and face_turned
+     * are expected during room panning and must NOT be flagged as suspicious in the room scan.
+     *
+     * @param {Object[]} faces BlazeFace detections.
+     */
+    function countScanFaces(faces) {
+        if (faces.length > 1) {
+            // eslint-disable-next-line camelcase -- key read by the PHP side.
+            detectedObjects.multiple_faces = (detectedObjects.multiple_faces || 0) + 1;
+        }
+    }
+
+    /**
+     * Open the camera without the microphone.
+     *
+     * @param {Error|null} err Earlier error to report if this request fails without its own error.
+     * @returns {Promise<MediaStream>}
+     */
+    function getVideoOnlyStream(err) {
+        return navigator.mediaDevices.getUserMedia({video: true, audio: false}).catch(function(videoErr) {
+            throw videoErr || err;
+        });
+    }
+
+    /**
+     * Read an upload response: JSON body, or an error with the server's message.
+     *
+     * @param {Response} r Fetch response.
+     * @returns {Promise<Object>} Parsed JSON.
+     */
+    function parseUploadResponse(r) {
+        return r.text().then(function(text) {
+            return parseUploadText(r, text);
+        });
+    }
+
+    /**
+     * Parse an upload response body.
+     *
+     * @param {Response} r Fetch response (for the HTTP status).
+     * @param {string} text Response body.
+     * @returns {Object} Parsed JSON.
+     */
+    function parseUploadText(r, text) {
+        var data;
+        try {
+            data = JSON.parse(text);
+        } catch (e) {
+            throw new Error(text ? text.slice(0, 180) : I18n.get('ui_empty_upload_response'));
+        }
+        if (!r.ok) {
+            throw new Error(data.message || ('HTTP ' + r.status));
+        }
+        return data;
+    }
+
+    /**
+     * Load the "media unavailable" error string used by getWebcam().
+     */
+    function loadErrorStrings() {
+        Str.get_strings([
+            {key: 'error_media_unavailable', component: 'quizaccess_tagproctoring'},
+        ]).then(function(strs) {
+            ES.mediaUnavailable = strs[0];
+            return;
+        }).catch(Log.error);
     }
 
     /**
@@ -392,9 +569,10 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
                 }
                 blazeface.load().then(function(model) {
                     faceModel = model;
-                    callback();
+                    setTimeout(callback, 0);
+                    return;
                 }).catch(function() {
-                    callback();
+                    setTimeout(callback, 0);
                 });
             });
         });
@@ -450,14 +628,27 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
      */
     function initRules() {
         var nextBtn = el('tagwiz-rules-next');
-        var slides  = document.querySelectorAll('#tagwiz-rule-slides .tagwiz-rule-slide');
+        var slides = document.querySelectorAll('#tagwiz-rule-slides .tagwiz-rule-slide');
         var counter = el('tagwiz-rule-counter');
-        var fill    = el('tagwiz-rule-progress-fill');
+        var fill = el('tagwiz-rule-progress-fill');
         if (!nextBtn || !slides.length) {
             return;
         }
-        var total   = slides.length;
+        var total = slides.length;
         var current = 0;
+        // Practice exams (1.0.21, Andrei): the "Hi <name>!" welcome has its own screen first; "Let's start" opens
+        // the rules.
+        var step0 = el('tagwiz-step-0');
+        var practiceStart = el('tagwiz-practice-start');
+        if (practiceStart && !practiceStart.dataset.bound) {
+            practiceStart.dataset.bound = '1';
+            practiceStart.addEventListener('click', function() {
+                if (step0) {
+                    step0.classList.remove('is-welcome');
+                }
+                nextBtn.focus();
+            });
+        }
 
         /** @returns {void} */
         function updateSlide() {
@@ -481,43 +672,320 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
                 updateSlide();
                 return;
             }
-            var fsEl  = document.documentElement;
+            var fsEl = document.documentElement;
             var fsReq = fsEl.requestFullscreen || fsEl.webkitRequestFullscreen || fsEl.mozRequestFullScreen;
-            if (fsReq) { fsReq.call(fsEl).catch(function() {}); }
-            markDone(0);
-            if (cfg && cfg.enableRoomScan === 0) {
-                markDone(1);
-                showStep(2);
-                initSelfie();
-            } else {
-                showStep(1);
-                initRoomScan();
+            if (fsReq) {
+                fsReq.call(fsEl).catch(function() {
+                    // Nothing to do.
+                });
             }
+            markDone(0);
+            showStep(2);
+            initSelfie();
         });
     }
 
     // ── Step 1 — Room Scan ──────────────────────────────────────────────────
 
     /**
+     * Create (or wake up) the page's sound player. Call it from a click so the browser allows sound.
+     *
+     * @returns {AudioContext|null}
+     */
+    function unlockSound() {
+        try {
+            var Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) {
+                return null;
+            }
+            unlockSound.ctx = unlockSound.ctx || new Ctx();
+            if (unlockSound.ctx.state === 'suspended' && unlockSound.ctx.resume) {
+                unlockSound.ctx.resume().catch(function() {
+                    // Still blocked: the on-screen text changes anyway.
+                });
+            }
+            return unlockSound.ctx;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    /**
+     * Build a short chime as a WAV sound file (data URL), so it plays like any normal sound file. Some PCs play
+     * nothing through the browser's synthesiser (Web Audio) but do play sound files (Andrei heard no chime).
+     *
+     * @param {number[]} notes Note frequencies in Hz, played one after the other.
+     * @returns {string} data:audio/wav URL.
+     */
+    function chimeWav(notes) {
+        var key = notes.join(',');
+        chimeWav.cache = chimeWav.cache || {};
+        if (chimeWav.cache[key]) {
+            return chimeWav.cache[key];
+        }
+        var rate = 22050;
+        // 0.8 s of very quiet hiss first: Bluetooth headphones and monitor (HDMI) speakers sleep when nothing plays
+        // and cut the first second of a sound, which swallowed the whole chime on Andrei's PC.
+        var lead = Math.round(rate * 0.8);
+        var step = Math.round(rate * 0.3);
+        var noteLen = Math.round(rate * 0.6);
+        var total = lead + step * (notes.length - 1) + noteLen;
+        var mix = new Float32Array(total);
+        for (var z = 0; z < lead; z++) {
+            mix[z] = (Math.random() - 0.5) * 0.002;
+        }
+        notes.forEach(function(freq, n) {
+            for (var i = 0; i < noteLen; i++) {
+                var env = Math.min(1, i / (rate * 0.01)) * Math.exp(-5 * i / noteLen);
+                mix[lead + n * step + i] += 0.8 * env * Math.sin(2 * Math.PI * freq * i / rate);
+            }
+        });
+        var bin = '';
+        var w16 = function(v) {
+            bin += String.fromCharCode(v % 256, Math.floor(v / 256) % 256);
+        };
+        var w32 = function(v) {
+            w16(v % 65536);
+            w16(Math.floor(v / 65536) % 65536);
+        };
+        bin += 'RIFF';
+        w32(36 + total * 2);
+        bin += 'WAVEfmt ';
+        w32(16);
+        w16(1);
+        w16(1);
+        w32(rate);
+        w32(rate * 2);
+        w16(2);
+        w16(16);
+        bin += 'data';
+        w32(total * 2);
+        for (var k = 0; k < total; k++) {
+            var sample = Math.round(Math.max(-1, Math.min(1, mix[k])) * 32767);
+            w16(sample < 0 ? sample + 65536 : sample);
+        }
+        chimeWav.cache[key] = 'data:audio/wav;base64,' + window.btoa(bin);
+        return chimeWav.cache[key];
+    }
+
+    /** @type {boolean} Whether the room-scan step has been initialised. */
+    var roomScanInitialised = false;
+
+    /**
      * Initialise the room-scan recording step.
      */
     function initRoomScan() {
-        var video     = el('tagwiz-rs-video');
-        var startBtn  = el('tagwiz-rs-start');
-        var dot       = el('tagwiz-rs-dot');
-        var statusEl  = el('tagwiz-rs-status');
-        var timerEl   = el('tagwiz-rs-timer');
+        if (roomScanInitialised) {
+            return;
+        }
+        roomScanInitialised = true;
+        var video = el('tagwiz-rs-video');
+        // Demonstration film (if one is set): only downloaded and played once the student reaches this step.
+        var film = document.querySelector('#tagwiz-step-1 .tagwiz-rsdemo-video');
+        var demoPhase = el('tagwiz-rs-demo-phase');
+        var camPhase = el('tagwiz-rs-cam-phase');
+        var readyBtn = el('tagwiz-rs-ready');
+        var replayBtn = el('tagwiz-rs-replay');
+
+        /**
+         * 1.0.20 (Andrei): the example film has its own screen first; the camera comes after "I'm ready".
+         *
+         * @param {boolean} demo True to show the example film, false to show the camera.
+         */
+        function showRsPhase(demo) {
+            if (demoPhase) {
+                demoPhase.style.display = demo ? '' : 'none';
+            }
+            if (camPhase) {
+                camPhase.style.display = demo ? 'none' : '';
+            }
+            if (film && film.play) {
+                if (demo) {
+                    var playing = film.play();
+                    if (playing && playing.catch) {
+                        playing.catch(function() {
+                            // Autoplay refused: the film keeps its first frame and has its own play control.
+                        });
+                    }
+                } else if (film.pause) {
+                    film.pause();
+                }
+            }
+        }
+        if (readyBtn && !readyBtn.dataset.bound) {
+            readyBtn.dataset.bound = '1';
+            readyBtn.addEventListener('click', function() {
+                unlockSound();
+                showRsPhase(false);
+            });
+        }
+        var testSoundBtn = el('tagwiz-rs-testsound');
+        if (testSoundBtn && !testSoundBtn.dataset.bound) {
+            testSoundBtn.dataset.bound = '1';
+            testSoundBtn.addEventListener('click', function() {
+                var msg = el('tagwiz-rs-soundmsg');
+                chime(false, function(ok) {
+                    if (msg) {
+                        msg.textContent = I18n.get(ok ? 'wizard_rs_sound_played' : 'wizard_rs_sound_blocked');
+                    }
+                });
+            });
+        }
+        if (replayBtn && !replayBtn.dataset.bound) {
+            replayBtn.dataset.bound = '1';
+            replayBtn.addEventListener('click', function() {
+                if (mediaRecorder && mediaRecorder.state === 'recording') {
+                    return;
+                }
+                showRsPhase(true);
+            });
+        }
+        showRsPhase(true);
+        var startBtn = el('tagwiz-rs-start');
+        var dot = el('tagwiz-rs-dot');
+        var statusEl = el('tagwiz-rs-status');
+        var timerEl = el('tagwiz-rs-timer');
         var successEl = el('tagwiz-rs-success');
-        var nextBtn   = el('tagwiz-rs-next');
+        var nextBtn = el('tagwiz-rs-next');
 
         var MAX_SEC = (cfg && cfg.scanDuration && parseInt(cfg.scanDuration, 10) > 0)
             ? parseInt(cfg.scanDuration, 10)
             : 45;
-        var MIN_SEC = Math.min(T.scan_min_record_seconds, MAX_SEC);
+        var MIN_SEC = Math.min(T.scanMinRecordSeconds, MAX_SEC);
         var elapsed = 0;
+        var recordStart = 0;
         var tickInterval = null;
         var started = false;
         var recordingFormat = getRecordingFormat();
+        // Three guided parts in one recording: 1 the room, 2 the desk, 3 under the desk. partStart[n] = second
+        // of the video where part n began (saved with the scan, so the reviewer can jump to each part).
+        var PART_MIN_SEC = 3;
+        var part = 0;
+        var partStart = [0, 0, 0, 0];
+        var partEls = [null, el('tagwiz-rspart-1'), el('tagwiz-rspart-2'), el('tagwiz-rspart-3')];
+        // 1.0.20 (Andrei): with a built-in laptop camera the student turns the whole laptop and cannot see or press
+        // the button, so the parts move on by themselves: half the time for the room, a quarter each for the desk and
+        // under the desk. A beep and a spoken cue announce each part; the button can still move on earlier.
+        var partLen = [0, Math.round(MAX_SEC * 0.5), Math.round(MAX_SEC * 0.25), 0];
+        partLen[3] = MAX_SEC - partLen[1] - partLen[2];
+
+        /**
+         * Soft chime, so the student knows the part changed even when the screen faces away (Andrei: no voice).
+         * Next part = two rising notes; finished = three notes going down. Browsers only allow sound that a click
+         * switched on, so unlockSound() runs on "I'm ready" and "Start room scan".
+         *
+         * First as a sound file (works on PCs where the synthesiser is silent); if the browser refuses it,
+         * through Web Audio.
+         *
+         * @param {boolean} last True when the room scan has finished.
+         * @param {Function} [done] Called with true when the sound was played, false when the browser blocked it.
+         */
+        function chime(last, done) {
+            var log = window.tagproctoringChimes = window.tagproctoringChimes || [];
+            var report = done || function() {
+                return;
+            };
+            var notes = last ? [784, 659, 523] : [659, 880];
+            try {
+                var audio = new Audio(chimeWav(notes));
+                audio.volume = 1;
+                var playing = audio.play();
+                if (playing && playing.then) {
+                    playing.then(function() {
+                        log.push((last ? 'end:' : 'part:') + 'file');
+                        report(true);
+                        return;
+                    }).catch(function() {
+                        report(chimeSynth(last));
+                    });
+                    return;
+                }
+                log.push((last ? 'end:' : 'part:') + 'file');
+                report(true);
+            } catch (e) {
+                report(chimeSynth(last));
+            }
+        }
+
+        /**
+         * Web Audio version of the chime (fallback).
+         *
+         * @param {boolean} last True when the room scan has finished.
+         * @returns {boolean} True when the sound player was running.
+         */
+        function chimeSynth(last) {
+            var log = window.tagproctoringChimes = window.tagproctoringChimes || [];
+            try {
+                var ctx = unlockSound();
+                if (!ctx) {
+                    log.push('no-audio');
+                    return false;
+                }
+                var notes = last ? [784, 659, 523] : [659, 880];
+                notes.forEach(function(freq, i) {
+                    var t = ctx.currentTime + 0.05 + i * 0.3;
+                    var osc = ctx.createOscillator();
+                    var gain = ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.value = freq;
+                    gain.gain.setValueAtTime(0.0001, t);
+                    gain.gain.exponentialRampToValueAtTime(0.9, t + 0.02);
+                    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start(t);
+                    osc.stop(t + 0.65);
+                });
+                log.push((last ? 'end:' : 'part:') + ctx.state);
+                return ctx.state !== 'suspended';
+            } catch (e) {
+                log.push('error');
+                return false;
+            }
+        }
+
+        /**
+         * Show part n of the room scan: highlight it, say what to film, and label the button with what comes next.
+         *
+         * @param {number} n Part 1-3, or 0 when not recording.
+         */
+        function setPart(n) {
+            part = n;
+            if (n > 0) {
+                partStart[n] = Math.max(0, (Date.now() - recordStart) / 1000);
+            }
+            for (var k = 1; k <= 3; k++) {
+                if (partEls[k]) {
+                    partEls[k].classList.toggle('is-current', k === n);
+                    partEls[k].classList.toggle('is-done', n > 0 && k < n);
+                }
+            }
+            if (n > 0) {
+                statusEl.textContent = I18n.get('wizard_rspart_now_' + n);
+                startBtn.textContent = n < 3 ? I18n.get('wizard_rspart_next_' + (n + 1)) : I18n.get('wizard_rspart_finish');
+                chime(false);
+            }
+        }
+
+        /**
+         * Timer text while recording: total time plus when the current part ends.
+         *
+         * @returns {string}
+         */
+        function partTimer() {
+            var left = Math.max(0, Math.ceil(partStart[part] + partLen[part] - recSeconds()));
+            return I18n.get(part < 3 ? 'wizard_rspart_timer_next' : 'wizard_rspart_timer_end',
+                {elapsed: elapsed, total: MAX_SEC, left: left});
+        }
+
+        /**
+         * Seconds since recording started.
+         *
+         * @returns {number}
+         */
+        function recSeconds() {
+            return (Date.now() - recordStart) / 1000;
+        }
 
         if (!recordingFormat) {
             setStatus('tagwiz-rs-status',
@@ -540,7 +1008,7 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
             try {
                 // Cap the bitrate: browsers default to ~2.5 Mbps, which pushes a
                 // 45-second scan past common PHP post_max_size limits (8 MB).
-                var recorderOptions = {videoBitsPerSecond: T.scan_video_bitrate};
+                var recorderOptions = {videoBitsPerSecond: T.scanVideoBitrate};
                 if (recordingFormat.mimeType) {
                     recorderOptions.mimeType = recordingFormat.mimeType;
                 }
@@ -566,54 +1034,71 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
                 stopAI();
             };
 
+            if (startBtn.dataset.bound) {
+                return;
+            }
+            startBtn.dataset.bound = '1';
             startBtn.addEventListener('click', function() {
                 if (mediaRecorder.state === 'inactive' && !started) {
+                    unlockSound();
+                    if (replayBtn) {
+                        replayBtn.style.display = 'none';
+                    }
                     // 5-second get-ready countdown before recording begins.
                     startBtn.disabled = true;
-                    var countdown = T.scan_countdown_seconds;
+                    var countdown = T.scanCountdownSeconds;
                     statusEl.textContent = '';
                     timerEl.textContent = I18n.get('wizard_start_countdown', countdown);
 
-                    var cdInterval;
-                    var countdownTick = function() {
+                    var cdInterval = setInterval(function() {
                         countdown--;
                         if (countdown <= 0) {
                             clearInterval(cdInterval);
                             // Begin actual recording.
                             started = true;
                             elapsed = 0;
+                            recordStart = Date.now();
+                            partStart = [0, 0, 0, 0];
                             recordedChunks = [];
                             // A redo starts from zero: objects seen in the previous take must not carry over.
                             detectedObjects = {};
                             mediaRecorder.start();
                             dot.classList.add('is-recording');
                             startBtn.disabled = false;
-                            startBtn.textContent = I18n.get('ui_stop_recording');
                             startBtn.classList.remove('tagwiz-btn--record');
                             startBtn.classList.add('tagwiz-btn--danger');
-                            statusEl.textContent =
-                                I18n.get('ui_recording_slowly_pan_360_around_the_room_and_desk');
-                            timerEl.textContent = I18n.get('wizard_seconds', {elapsed: 0, total: MAX_SEC});
+                            setPart(1);
+                            timerEl.textContent = partTimer();
 
                             tickInterval = setInterval(function() {
-                                elapsed++;
-                                timerEl.textContent = I18n.get('wizard_seconds', {elapsed: elapsed, total: MAX_SEC});
-                                if (elapsed >= MAX_SEC) {
-                                    clearInterval(tickInterval);
-                                    stopRecording();
+                                // Real seconds, not timer ticks: a busy page fires the interval late.
+                                elapsed = Math.floor((Date.now() - recordStart) / 1000);
+                                if (part > 0 && part < 3 && recSeconds() - partStart[part] >= partLen[part]) {
+                                    setPart(part + 1);
                                 }
+                                var partDone = part === 3 && recSeconds() - partStart[3] >= partLen[3] && elapsed >= MIN_SEC;
+                                if (elapsed >= MAX_SEC || partDone) {
+                                    clearInterval(tickInterval);
+                                    chime(true);
+                                    stopRecording();
+                                    return;
+                                }
+                                timerEl.textContent = partTimer();
                             }, 1000);
                         } else {
                             timerEl.textContent = I18n.get('wizard_start_countdown', countdown);
                         }
-                    };
-                    if (countdown === 0) {
-                        countdownTick();
-                    } else {
-                        cdInterval = setInterval(countdownTick, 1000);
-                    }
+                    }, countdown > 0 ? 1000 : 0);
 
                 } else if (mediaRecorder.state === 'recording') {
+                    if (part > 0 && part < 3) {
+                        if (recSeconds() - partStart[part] < PART_MIN_SEC) {
+                            setStatus('tagwiz-rs-status', I18n.get('wizard_rspart_keep_' + part), '');
+                            return;
+                        }
+                        setPart(part + 1);
+                        return;
+                    }
                     if (elapsed < MIN_SEC) {
                         setStatus('tagwiz-rs-status',
                             I18n.get('wizard_scan_progress', {elapsed: elapsed, minimum: MIN_SEC}),
@@ -621,6 +1106,7 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
                         return;
                     }
                     clearInterval(tickInterval);
+                    chime(true);
                     stopRecording();
                 }
             });
@@ -630,6 +1116,7 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
          * Stop the active room-scan recording and trigger upload.
          */
         function stopRecording() {
+            setPart(0);
             dot.classList.remove('is-recording');
             startBtn.disabled = true;
             startBtn.textContent = I18n.get('ui_uploading');
@@ -648,24 +1135,20 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
             fd.append('video', blob, 'roomscan.' + recordingFormat.extension);
             fd.append('video_mime', recordingFormat.mimeType || blob.type || '');
             fd.append('scan_objects', JSON.stringify(detectedObjects));
+            // Where each part starts in the video (seconds); a part never reached is left out.
+            var parts = {room: 0};
+            if (partStart[2] > 0) {
+                parts.desk = Math.round(partStart[2] * 10) / 10;
+            }
+            if (partStart[3] > 0) {
+                parts.under = Math.round(partStart[3] * 10) / 10;
+            }
+            fd.append('scan_parts', JSON.stringify(parts));
             fd.append('quizid', cfg.quizid);
             fd.append('sesskey', M.cfg.sesskey);
 
             fetch(cfg.uploadurl, {method: 'POST', body: fd, credentials: 'same-origin'})
-                .then(function(r) {
-                    return r.text().then(function(text) {
-                        var data;
-                        try {
-                            data = JSON.parse(text);
-                        } catch (e) {
-                            throw new Error(text ? text.slice(0, 180) : I18n.get('ui_empty_upload_response'));
-                        }
-                        if (!r.ok) {
-                            throw new Error(data.message || ('HTTP ' + r.status));
-                        }
-                        return data;
-                    });
-                })
+                .then(parseUploadResponse)
                 .then(function(data) {
                     if (data && data.status === 'ok') {
                         if (data.suspicious) {
@@ -700,6 +1183,7 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
                         startBtn.classList.add('tagwiz-btn--record');
                         started = false;
                     }
+                    return;
                 })
                 .catch(function(err) {
                     setStatus('tagwiz-rs-status',
@@ -718,8 +1202,7 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
             if (!done[1]) {
                 return;
             }
-            showStep(2);
-            initSelfie();
+            showStep(4);
         });
     }
 
@@ -729,29 +1212,29 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
      * Initialise the selfie capture step with real-time face detection and auto-capture.
      */
     function initSelfie() {
-        var video       = el('tagwiz-selfie-video');
-        var videoWrap   = video ? video.closest('.tagwiz-video-wrap') : null;
-        var captureBtn  = el('tagwiz-selfie-capture');
-        var retakeBtn   = el('tagwiz-selfie-retake');
+        var video = el('tagwiz-selfie-video');
+        var videoWrap = video ? video.closest('.tagwiz-video-wrap') : null;
+        var captureBtn = el('tagwiz-selfie-capture');
+        var retakeBtn = el('tagwiz-selfie-retake');
         var previewWrap = el('tagwiz-selfie-preview-wrap');
-        var previewImg  = el('tagwiz-selfie-preview');
-        var nextBtn     = el('tagwiz-selfie-next');
+        var previewImg = el('tagwiz-selfie-preview');
+        var nextBtn = el('tagwiz-selfie-next');
         var countdownEl = el('tagwiz-selfie-countdown');
 
         var selfieCanvas = el('tagwiz-selfie-canvas');
-        var selfieCtx    = selfieCanvas ? selfieCanvas.getContext('2d') : null;
-        var blurAnimId   = null;
+        var selfieCtx = selfieCanvas ? selfieCanvas.getContext('2d') : null;
+        var blurAnimId = null;
 
         // Oval guide appearance -- updated by face detection loop.
         var ovalColor = 'rgba(156,163,175,0.85)';
-        var ovalDash  = [10, 6];
+        var ovalDash = [10, 6];
 
         // Auto-capture state.
-        var stableFrames     = 0;
-        var captureTimer     = null;
-        var captureActive    = false;
+        var stableFrames = 0;
+        var captureTimer = null;
+        var captureActive = false;
         var faceScanInterval = null;
-        var faceScanActive   = false;
+        var faceScanActive = false;
 
         /**
          * Render one frame: blurred background, dark tint, clear oval, colour-coded border.
@@ -761,8 +1244,8 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
                 blurAnimId = requestAnimationFrame(drawBlurFrame);
                 return;
             }
-            var W  = selfieCanvas.width;
-            var H  = selfieCanvas.height;
+            var W = selfieCanvas.width;
+            var H = selfieCanvas.height;
             var cx = W / 2;
             var cy = H / 2;
             var rx = W * 0.38;
@@ -796,7 +1279,7 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
         }
 
         if (selfieCanvas) {
-            selfieCanvas.width  = 640;
+            selfieCanvas.width = 640;
             selfieCanvas.height = 480;
         }
 
@@ -834,7 +1317,8 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
                         return;
                     }
                     updateFaceGuide(faces);
-                });
+                    return;
+                }).catch(Log.error);
             }, 500);
         }
 
@@ -859,32 +1343,32 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
                 return;
             }
             if (faces.length === 0) {
-                ovalColor    = 'rgba(239,68,68,0.85)';
-                ovalDash     = [];
+                ovalColor = 'rgba(239,68,68,0.85)';
+                ovalDash = [];
                 stableFrames = 0;
                 setStatus('tagwiz-selfie-status', I18n.get('ui_no_face_detected_centre_your_face_in_the_oval'), '');
                 return;
             }
             if (faces.length > 1) {
-                ovalColor    = 'rgba(239,68,68,0.85)';
-                ovalDash     = [];
+                ovalColor = 'rgba(239,68,68,0.85)';
+                ovalDash = [];
                 stableFrames = 0;
                 setStatus('tagwiz-selfie-status', I18n.get('ui_multiple_faces_detected_ensure_only_you_are_visible'), '');
                 return;
             }
-            var face     = faces[0];
-            var tl       = face.topLeft;
-            var br       = face.bottomRight;
+            var face = faces[0];
+            var tl = face.topLeft;
+            var br = face.bottomRight;
             var faceArea = (br[0] - tl[0]) * (br[1] - tl[1]);
-            if (faceArea / (640 * 480) < T.selfie_min_face_ratio) {
-                ovalColor    = 'rgba(249,115,22,0.85)';
-                ovalDash     = [8, 4];
+            if (faceArea / (640 * 480) < T.selfieMinFaceRatio) {
+                ovalColor = 'rgba(249,115,22,0.85)';
+                ovalDash = [8, 4];
                 stableFrames = 0;
                 setStatus('tagwiz-selfie-status', I18n.get('ui_move_closer_your_face_is_too_small'), '');
                 return;
             }
             ovalColor = 'rgba(34,197,94,0.90)';
-            ovalDash  = [10, 6];
+            ovalDash = [10, 6];
             stableFrames++;
             setStatus('tagwiz-selfie-status', I18n.get('ui_face_detected_hold_still'), '');
             if (stableFrames >= 4) {
@@ -897,7 +1381,7 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
          */
         function cancelCountdown() {
             captureActive = false;
-            stableFrames  = 0;
+            stableFrames = 0;
             if (captureTimer) {
                 clearInterval(captureTimer);
                 captureTimer = null;
@@ -948,31 +1432,31 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
          */
         function validateSelfieImage(ctx, W, H) {
             var imageData = ctx.getImageData(0, 0, W, H);
-            var pixels    = imageData.data;
+            var pixels = imageData.data;
             var bi, lumaSum, lumaCount, avgLuma;
             var ly, lx, idx, g, gU, gD, gL, gR, lapSum, lapCount;
 
-            lumaSum   = 0;
+            lumaSum = 0;
             lumaCount = 0;
             for (bi = 0; bi < pixels.length; bi += 40) {
                 lumaSum += 0.299 * pixels[bi] + 0.587 * pixels[bi + 1] + 0.114 * pixels[bi + 2];
                 lumaCount++;
             }
             avgLuma = lumaCount > 0 ? lumaSum / lumaCount : 128;
-            if (avgLuma < T.min_brightness) {
+            if (avgLuma < T.minBrightness) {
                 return {ok: false, reason: I18n.get('ui_lighting_too_dark_move_to_a_brighter_spot')};
             }
 
-            lapSum   = 0;
+            lapSum = 0;
             lapCount = 0;
             for (ly = 1; ly < H - 1; ly += 4) {
                 for (lx = 1; lx < W - 1; lx += 4) {
                     idx = (ly * W + lx) * 4;
-                    g   = 0.299 * pixels[idx]           + 0.587 * pixels[idx + 1]           + 0.114 * pixels[idx + 2];
-                    gU  = 0.299 * pixels[idx - W * 4]   + 0.587 * pixels[idx - W * 4 + 1]   + 0.114 * pixels[idx - W * 4 + 2];
-                    gD  = 0.299 * pixels[idx + W * 4]   + 0.587 * pixels[idx + W * 4 + 1]   + 0.114 * pixels[idx + W * 4 + 2];
-                    gL  = 0.299 * pixels[idx - 4]       + 0.587 * pixels[idx - 3]            + 0.114 * pixels[idx - 2];
-                    gR  = 0.299 * pixels[idx + 4]       + 0.587 * pixels[idx + 5]            + 0.114 * pixels[idx + 6];
+                    g = 0.299 * pixels[idx] + 0.587 * pixels[idx + 1] + 0.114 * pixels[idx + 2];
+                    gU = 0.299 * pixels[idx - W * 4] + 0.587 * pixels[idx - W * 4 + 1] + 0.114 * pixels[idx - W * 4 + 2];
+                    gD = 0.299 * pixels[idx + W * 4] + 0.587 * pixels[idx + W * 4 + 1] + 0.114 * pixels[idx + W * 4 + 2];
+                    gL = 0.299 * pixels[idx - 4] + 0.587 * pixels[idx - 3] + 0.114 * pixels[idx - 2];
+                    gR = 0.299 * pixels[idx + 4] + 0.587 * pixels[idx + 5] + 0.114 * pixels[idx + 6];
                     lapSum += Math.abs(4 * g - gU - gD - gL - gR);
                     lapCount++;
                 }
@@ -994,7 +1478,7 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
                 blurAnimId = null;
             }
             var snapCanvas = document.createElement('canvas');
-            snapCanvas.width  = 640;
+            snapCanvas.width = 640;
             snapCanvas.height = 480;
             var snapCtx = snapCanvas.getContext('2d');
             snapCtx.drawImage(video, 0, 0, 640, 480);
@@ -1003,8 +1487,8 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
             if (!validation.ok) {
                 setStatus('tagwiz-selfie-status',
                     I18n.get('wizard_photo_rejected', validation.reason), 'danger');
-                ovalColor    = 'rgba(156,163,175,0.85)';
-                ovalDash     = [10, 6];
+                ovalColor = 'rgba(156,163,175,0.85)';
+                ovalDash = [10, 6];
                 stableFrames = 0;
                 if (selfieCtx && !blurAnimId) {
                     drawBlurFrame();
@@ -1028,7 +1512,7 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
                     selfieCanvas.style.display = 'none';
                 }
                 captureBtn.style.display = 'none';
-                retakeBtn.style.display  = 'inline-block';
+                retakeBtn.style.display = 'inline-block';
                 uploadSelfie(blob);
             }, 'image/jpeg', 0.88);
         }
@@ -1048,12 +1532,12 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
                 selfieCanvas.style.display = 'block';
             }
             captureBtn.style.display = 'inline-block';
-            retakeBtn.style.display  = 'none';
-            nextBtn.disabled  = true;
-            done[2]           = false;
-            ovalColor         = 'rgba(156,163,175,0.85)';
-            ovalDash          = [10, 6];
-            stableFrames      = 0;
+            retakeBtn.style.display = 'none';
+            nextBtn.disabled = true;
+            done[2] = false;
+            ovalColor = 'rgba(156,163,175,0.85)';
+            ovalDash = [10, 6];
+            stableFrames = 0;
             setStatus('tagwiz-selfie-status', I18n.get('ui_centre_your_face_in_the_oval'), '');
             if (selfieCtx && !blurAnimId) {
                 drawBlurFrame();
@@ -1076,7 +1560,9 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
             fd.append('sesskey', M.cfg.sesskey);
 
             fetch(cfg.selfieurl, {method: 'POST', body: fd, credentials: 'same-origin'})
-                .then(function(r) { return r.json(); })
+                .then(function(r) {
+                    return r.json();
+                })
                 .then(function(data) {
                     if (data && data.status === 'ok') {
                         setStatus('tagwiz-selfie-status', I18n.get('ui_selfie_saved_you_can_continue'), 'success');
@@ -1085,6 +1571,7 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
                     } else {
                         setStatus('tagwiz-selfie-status', I18n.get('ui_upload_failed_please_retake'), 'danger');
                     }
+                    return;
                 })
                 .catch(function() {
                     setStatus('tagwiz-selfie-status', I18n.get('ui_upload_error_please_retake'), 'danger');
@@ -1107,22 +1594,22 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
      * Initialise the ID-photo capture step.
      */
     function initIdPhoto() {
-        var video        = el('tagwiz-id-video');
-        var videoWrap    = video ? video.closest('.tagwiz-video-wrap') : null;
-        var captureBtn   = el('tagwiz-id-capture');
-        var retakeBtn    = el('tagwiz-id-retake');
-        var previewWrap  = el('tagwiz-id-preview-wrap');
-        var previewImg   = el('tagwiz-id-preview');
-        var nextBtn      = el('tagwiz-id-next');
-        var countdownEl  = el('tagwiz-id-countdown');
-        var guideEl      = el('tagwiz-id-guide');
+        var video = el('tagwiz-id-video');
+        var videoWrap = video ? video.closest('.tagwiz-video-wrap') : null;
+        var captureBtn = el('tagwiz-id-capture');
+        var retakeBtn = el('tagwiz-id-retake');
+        var previewWrap = el('tagwiz-id-preview-wrap');
+        var previewImg = el('tagwiz-id-preview');
+        var nextBtn = el('tagwiz-id-next');
+        var countdownEl = el('tagwiz-id-countdown');
+        var guideEl = el('tagwiz-id-guide');
         var guideLabelEl = el('tagwiz-id-guide-label');
 
-        var stableFrames  = 0;
-        var captureTimer  = null;
+        var stableFrames = 0;
+        var captureTimer = null;
         var captureActive = false;
-        var scanInterval  = null;
-        var scanActive    = false;
+        var scanInterval = null;
+        var scanActive = false;
 
         /* Small canvas for quick per-frame brightness sampling */
         var sampleCanvas = document.createElement('canvas');
@@ -1137,7 +1624,7 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
            edges of printed text, has to appear inside the guide box compared with the empty box
            remembered when the step started. The camera button still captures manually. */
         var boxCanvas = document.createElement('canvas');
-        boxCanvas.width  = 128;
+        boxCanvas.width = 128;
         boxCanvas.height = 96;
         var boxCtx = boxCanvas.getContext('2d');
         var boxBaseline = null;
@@ -1186,12 +1673,15 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
                 boxBaselineFrames++;
                 return false;
             }
-            bchanged = 0; btotal = 0; bedgeSum = 0; bedgeCount = 0;
+            bchanged = 0;
+            btotal = 0;
+            bedgeSum = 0;
+            bedgeCount = 0;
             for (byi = by0; byi < by1; byi++) {
                 for (bxi = bx0; bxi < bx1; bxi++) {
                     bp = byi * 128 + bxi;
                     btotal++;
-                    if (Math.abs(bluma[bp] - boxBaseline[bp]) > T.idbox_change_threshold) {
+                    if (Math.abs(bluma[bp] - boxBaseline[bp]) > T.idboxChangeThreshold) {
                         bchanged++;
                     }
                     if (byi > by0 && byi < by1 - 1 && bxi > bx0 && bxi < bx1 - 1) {
@@ -1200,8 +1690,8 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
                     }
                 }
             }
-            return btotal > 0 && bedgeCount > 0 && (bchanged / btotal) >= T.idbox_changed_ratio
-                && (bedgeSum / bedgeCount) >= T.idbox_edge_min;
+            return btotal > 0 && bedgeCount > 0 && (bchanged / btotal) >= T.idboxChangedRatio
+                && (bedgeSum / bedgeCount) >= T.idboxEdgeMin;
         }
 
         /**
@@ -1211,8 +1701,12 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
          * @param {string} text  Label text to display inside the guide box.
          */
         function setGuide(color, text) {
-            if (guideEl)      { guideEl.style.setProperty('--id-guide-color', color); }
-            if (guideLabelEl) { guideLabelEl.textContent = text; }
+            if (guideEl) {
+                guideEl.style.setProperty('--id-guide-color', color);
+            }
+            if (guideLabelEl) {
+                guideLabelEl.textContent = text;
+            }
         }
 
         ensureWebcam(function(stream) {
@@ -1232,16 +1726,21 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
         function startScan() {
             scanActive = true;
             scanInterval = setInterval(function() {
-                if (!scanActive || !video || video.readyState < 2) { return; }
+                if (!scanActive || !video || video.readyState < 2) {
+                    return;
+                }
                 if (!faceModel) {
                     setStatus('tagwiz-id-status',
                         I18n.get('ui_centre_your_face_above_the_box_and_hold_your_id_inside_it'), '');
                     return;
                 }
                 faceModel.estimateFaces(video, false).then(function(faces) {
-                    if (!scanActive) { return; }
+                    if (!scanActive) {
+                        return;
+                    }
                     updateGuide(faces);
-                });
+                    return;
+                }).catch(Log.error);
             }, 600);
         }
 
@@ -1262,7 +1761,9 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
          * @param {Array} faces BlazeFace prediction array (returnTensors = false).
          */
         function updateGuide(faces) {
-            if (captureActive) { return; }
+            if (captureActive) {
+                return;
+            }
 
             var videoH = video.videoHeight || 480;
 
@@ -1276,7 +1777,7 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
             }
             avgLuma = lumaCount > 0 ? lumaSum / lumaCount : 128;
 
-            if (avgLuma < T.min_brightness_idphoto) {
+            if (avgLuma < T.minBrightnessIdphoto) {
                 cancelCountdown();
                 stableFrames = 0;
                 setGuide('rgba(249,115,22,.85)', I18n.get('ui_improve_room_lighting'));
@@ -1293,11 +1794,13 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
             }
 
             /* Face must be in the upper portion of the frame, not over the ID guide */
-            var topLeft     = faces[0].topLeft;
+            var topLeft = faces[0].topLeft;
             var bottomRight = faces[0].bottomRight;
-            if (!topLeft || !bottomRight) { return; }
+            if (!topLeft || !bottomRight) {
+                return;
+            }
             var faceCy = ((topLeft[1] + bottomRight[1]) / 2) / videoH;
-            if (faceCy > T.selfie_max_face_y) {
+            if (faceCy > T.selfieMaxFaceY) {
                 cancelCountdown();
                 stableFrames = 0;
                 setGuide('rgba(249,115,22,.85)', I18n.get('ui_move_your_face_higher_in_the_frame'));
@@ -1329,15 +1832,21 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
          */
         function cancelCountdown() {
             captureActive = false;
-            if (captureTimer) { clearTimeout(captureTimer); captureTimer = null; }
-            if (countdownEl)  { countdownEl.style.display = 'none'; }
+            if (captureTimer) {
+                clearTimeout(captureTimer); captureTimer = null;
+            }
+            if (countdownEl) {
+                countdownEl.style.display = 'none';
+            }
         }
 
         /**
          * Begin the 3-second countdown then fire doCapture.
          */
         function startCountdown() {
-            if (captureActive) { return; }
+            if (captureActive) {
+                return;
+            }
             captureActive = true;
             var count = 3;
 
@@ -1345,9 +1854,13 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
              * Advance the countdown by one second.
              */
             function tick() {
-                if (!captureActive) { return; }
+                if (!captureActive) {
+                    return;
+                }
                 if (count <= 0) {
-                    if (countdownEl) { countdownEl.style.display = 'none'; }
+                    if (countdownEl) {
+                        countdownEl.style.display = 'none';
+                    }
                     doCapture();
                     return;
                 }
@@ -1373,27 +1886,31 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
             var pixels = ctx.getImageData(0, 0, W, H).data;
             lumaSum = 0; lumaCount = 0;
             for (bi = 0; bi < pixels.length; bi += 4) {
-                lumaSum  += 0.299 * pixels[bi] + 0.587 * pixels[bi + 1] + 0.114 * pixels[bi + 2];
+                lumaSum += 0.299 * pixels[bi] + 0.587 * pixels[bi + 1] + 0.114 * pixels[bi + 2];
                 lumaCount++;
             }
             avgLuma = lumaCount > 0 ? lumaSum / lumaCount : 128;
-            if (avgLuma < T.min_brightness) { return {ok: false, reason: I18n.get('ui_lighting_too_dark')}; }
+            if (avgLuma < T.minBrightness) {
+                return {ok: false, reason: I18n.get('ui_lighting_too_dark')};
+            }
 
             lapSum = 0; lapCount = 0;
             for (ly = 1; ly < H - 1; ly += 4) {
                 for (lx = 1; lx < W - 1; lx += 4) {
                     idx = (ly * W + lx) * 4;
-                    g  = 0.299 * pixels[idx]         + 0.587 * pixels[idx + 1]         + 0.114 * pixels[idx + 2];
+                    g = 0.299 * pixels[idx] + 0.587 * pixels[idx + 1] + 0.114 * pixels[idx + 2];
                     gU = 0.299 * pixels[idx - W * 4] + 0.587 * pixels[idx - W * 4 + 1] + 0.114 * pixels[idx - W * 4 + 2];
                     gD = 0.299 * pixels[idx + W * 4] + 0.587 * pixels[idx + W * 4 + 1] + 0.114 * pixels[idx + W * 4 + 2];
-                    gL = 0.299 * pixels[idx - 4]     + 0.587 * pixels[idx - 3]         + 0.114 * pixels[idx - 2];
-                    gR = 0.299 * pixels[idx + 4]     + 0.587 * pixels[idx + 5]         + 0.114 * pixels[idx + 6];
+                    gL = 0.299 * pixels[idx - 4] + 0.587 * pixels[idx - 3] + 0.114 * pixels[idx - 2];
+                    gR = 0.299 * pixels[idx + 4] + 0.587 * pixels[idx + 5] + 0.114 * pixels[idx + 6];
                     lapSum += Math.abs(4 * g - gU - gD - gL - gR);
                     lapCount++;
                 }
             }
             var lapMean = lapCount > 0 ? lapSum / lapCount : 0;
-            if (lapMean < 2.0) { return {ok: false, reason: I18n.get('ui_please_hold_the_id_steady')}; }
+            if (lapMean < 2.0) {
+                return {ok: false, reason: I18n.get('ui_please_hold_the_id_steady')};
+            }
 
             return {ok: true, reason: ''};
         }
@@ -1403,7 +1920,9 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
          */
         function doCapture() {
             stopScan();
-            if (countdownEl) { countdownEl.style.display = 'none'; }
+            if (countdownEl) {
+                countdownEl.style.display = 'none';
+            }
 
             var snapCanvas = document.createElement('canvas');
             snapCanvas.width = 640;
@@ -1414,7 +1933,7 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
             var validation = validateImage(snapCtx, 640, 480);
             if (!validation.ok) {
                 captureActive = false;
-                stableFrames  = 0;
+                stableFrames = 0;
                 setGuide('rgba(156,163,175,.80)', I18n.get('ui_place_your_id_inside_the_green_box'));
                 setStatus('tagwiz-id-status',
                     I18n.get('wizard_id_unreadable', validation.reason), 'danger');
@@ -1425,17 +1944,23 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
             snapCanvas.toBlob(function(blob) {
                 if (!blob) {
                     captureActive = false;
-                    stableFrames  = 0;
+                    stableFrames = 0;
                     ensureFaceModel(startScan);
                     return;
                 }
                 previewImg.src = URL.createObjectURL(blob);
                 previewWrap.style.display = 'block';
-                if (videoWrap) { videoWrap.style.display = 'none'; }
-                captureBtn.style.display  = 'none';
-                retakeBtn.style.display   = 'inline-block';
-                if (guideEl) { guideEl.style.display = 'none'; }
-                if (countdownEl) { countdownEl.style.display = 'none'; }
+                if (videoWrap) {
+                    videoWrap.style.display = 'none';
+                }
+                captureBtn.style.display = 'none';
+                retakeBtn.style.display = 'inline-block';
+                if (guideEl) {
+                    guideEl.style.display = 'none';
+                }
+                if (countdownEl) {
+                    countdownEl.style.display = 'none';
+                }
                 uploadIdPhoto(blob);
             }, 'image/jpeg', 0.88);
         }
@@ -1444,20 +1969,22 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
             stopScan();
             cancelCountdown();
             captureActive = false;
-            stableFrames  = 0;
+            stableFrames = 0;
             doCapture();
         });
 
         retakeBtn.addEventListener('click', function() {
             previewImg.src = '';
             previewWrap.style.display = 'none';
-            if (videoWrap) { videoWrap.style.display = ''; }
-            captureBtn.style.display  = 'inline-block';
-            retakeBtn.style.display   = 'none';
+            if (videoWrap) {
+                videoWrap.style.display = '';
+            }
+            captureBtn.style.display = 'inline-block';
+            retakeBtn.style.display = 'none';
             nextBtn.disabled = true;
-            done[3]       = false;
+            done[3] = false;
             captureActive = false;
-            stableFrames  = 0;
+            stableFrames = 0;
             if (guideEl) {
                 guideEl.style.display = '';
                 guideEl.style.removeProperty('--id-guide-color');
@@ -1477,11 +2004,13 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
             setStatus('tagwiz-id-status', I18n.get('ui_uploading_id_photo'), '');
             var fd = new FormData();
             fd.append('idphoto', blob, 'idphoto.jpg');
-            fd.append('quizid',  cfg.quizid);
+            fd.append('quizid', cfg.quizid);
             fd.append('sesskey', M.cfg.sesskey);
 
             fetch(cfg.idphotourl, {method: 'POST', body: fd, credentials: 'same-origin'})
-                .then(function(r) { return r.json(); })
+                .then(function(r) {
+                    return r.json();
+                })
                 .then(function(data) {
                     if (data && data.status === 'ok') {
                         setStatus('tagwiz-id-status',
@@ -1492,6 +2021,7 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
                     } else {
                         setStatus('tagwiz-id-status', I18n.get('ui_upload_failed_please_retake'), 'danger');
                     }
+                    return;
                 })
                 .catch(function() {
                     setStatus('tagwiz-id-status', I18n.get('ui_upload_error_please_retake'), 'danger');
@@ -1499,10 +2029,27 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
         }
 
         nextBtn.addEventListener('click', function() {
-            if (!done[3]) { return; }
+            if (!done[3]) {
+                return;
+            }
+            nextBtn.disabled = true;
             stopScan();
-            showStep(4);
+            goToRoomScanOrReady();
         });
+    }
+
+    /**
+     * After the ID photo: the room scan (now the last check, the student is already standing up for it), or
+     * straight to "Ready to start" when the quiz does not ask for a room scan.
+     */
+    function goToRoomScanOrReady() {
+        if (cfg && cfg.enableRoomScan === 0) {
+            markDone(1);
+            showStep(4);
+            return;
+        }
+        showStep(1);
+        initRoomScan();
     }
 
     // ── Step 4 — Screen Share ────────────────────────────────────────────────
@@ -1515,12 +2062,12 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
      * the quiz attempt, so this step only prepares the student for that prompt.
      */
     function initScreenShare() {
-        var shareBtn    = el('tagwiz-ss-share');
+        var shareBtn = el('tagwiz-ss-share');
         var checklistEl = el('tagwiz-checklist');
-        var chkScanEl   = el('tagwiz-chk-scan');
-        var startBtn    = el('tagwiz-start-quiz');
-        var multimonEl  = el('tagwiz-ss-multimon');
-        var beforeEl    = el('tagwiz-ss-before');
+        var chkScanEl = el('tagwiz-chk-scan');
+        var startBtn = el('tagwiz-start-quiz');
+        var multimonEl = el('tagwiz-ss-multimon');
+        var beforeEl = el('tagwiz-ss-before');
 
         if (shareBtn) {
             shareBtn.style.display = 'none';
@@ -1537,26 +2084,30 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
         if (checklistEl) {
             checklistEl.style.display = 'block';
         }
-        markDone(4);
-        setStatus('tagwiz-ss-status',
-            I18n.get('ui_after_you_start_choose_entire_screen_when_your_browser_asks'),
-            'success');
+        // No extra "choose Entire Screen" banner here: step 2 of the guide above already says it.
+        screenStepReady = true;
 
         if (startBtn) {
             startBtn.addEventListener('click', function() {
-                if (!done[4]) { return; }
+                if (!screenStepReady) {
+                    return;
+                }
                 startBtn.disabled = true;
                 startBtn.textContent = I18n.get('ui_starting');
 
                 var moodleConsent = el('id_tagproctoring_consent');
-                if (moodleConsent) { moodleConsent.checked = true; }
+                if (moodleConsent) {
+                    moodleConsent.checked = true;
+                }
 
                 var completeField = el('id_tagproctoring_complete');
-                if (completeField) { completeField.value = '1'; }
+                if (completeField) {
+                    completeField.value = '1';
+                }
 
                 try {
                     sessionStorage.setItem('tagproctoring_reset_timer', cfg.quizid || '1');
-                } catch (e) { /* sessionStorage blocked */ }
+                } catch (e) { /* SessionStorage blocked */ }
 
                 var fsTarget = document.documentElement;
                 var fsReq = fsTarget.requestFullscreen ||
@@ -1564,8 +2115,12 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
                     fsTarget.mozRequestFullScreen;
                 var fsPromise = fsReq ? fsReq.call(fsTarget) : Promise.resolve();
                 Promise.resolve(fsPromise)
-                    .catch(function() { /* fullscreen denied - proceed */ })
-                    .then(function() { submitMoodleForm(); });
+                    .catch(function() { /* Fullscreen denied - proceed */ })
+                    .then(function() {
+                        submitMoodleForm();
+                        return;
+                    })
+                    .catch(Log.error);
             });
         }
     }
@@ -1619,15 +2174,49 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
         }
         showStep(0);
         initRules();
-        initScreenShare(); // attach listener upfront; step panel is hidden until reached
+        initScreenShare(); // Attach listener upfront; step panel is hidden until reached
+        if (cfg && cfg.behat) {
+            // Behat only (the test browser's fake camera shows no face, so the selfie step cannot be passed):
+            // open the room scan step directly to test it.
+            window.tagproctoringBehatRoomScan = function() {
+                markDone(0);
+                markDone(2);
+                markDone(3);
+                goToRoomScanOrReady();
+                var rb = el('tagwiz-rs-ready');
+                if (rb) {
+                    rb.click();
+                }
+            };
+        }
 
         // Preload TF.js in the background so it is ready when the room-scan step starts.
         if (cfg && cfg.enableRoomScan !== 0) {
             var tfUrl = (cfg && cfg.vendorBase)
                 ? cfg.vendorBase + '/js/tf.min.js'
                 : 'https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.11.0/dist/tf.min.js';
-            loadScript(tfUrl, function() {});
+            loadScript(tfUrl, function() {
+                // Nothing to do.
+            });
         }
+    }
+
+    /**
+     * Is Moodle's "Start attempt" box (with the wizard inside) open on screen?
+     *
+     * @param {HTMLElement|null} wrap The wizard wrapper.
+     * @returns {boolean}
+     */
+    function preflightDialogueOpen(wrap) {
+        var box = wrap ? wrap.closest('.moodle-dialogue-base, .modal') : null;
+        if (!box || wrap.closest('.moodle-dialogue-hidden') || box.getAttribute('aria-hidden') === 'true') {
+            return false;
+        }
+        if (box.classList.contains('modal') && !box.classList.contains('show')) {
+            return false;
+        }
+        var form = wrap.closest('form') || box;
+        return form.getClientRects().length > 0 && window.getComputedStyle(box).visibility !== 'hidden';
     }
 
     /**
@@ -1668,25 +2257,23 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
         /**
          * Initialise the recorder module with server-provided config.
          *
-         * Server configuration is supplied via Moodle page requirements.
          */
         init: function() {
             return I18n.load().then(function() {
             cfg = JSON.parse(document.getElementById('tagproctoring-recorder-config')?.textContent || '{}');
             Object.keys(T).forEach(function(key) {
-                var raw = cfg.timings && cfg.timings[key];
+                var configKey = key.replace(/[A-Z]/g, function(letter) {
+                    return '_' + letter.toLowerCase();
+                });
+                var raw = cfg.timings && cfg.timings[configKey];
                 var value = raw === null || raw === undefined || raw === '' ? NaN : Number(raw);
-                var zeroAllowed = key === 'scan_countdown_seconds' || key.indexOf('min_brightness') === 0 ||
-                    key.indexOf('idbox_') === 0;
+                var zeroAllowed = key === 'scanCountdownSeconds' || key.indexOf('minBrightness') === 0 ||
+                    key.indexOf('idbox') === 0;
                 if (Number.isFinite(value) && (value > 0 || (zeroAllowed && value === 0))) {
                     T[key] = value;
                 }
             });
-            Str.get_strings([
-                {key: 'error_media_unavailable', component: 'quizaccess_tagproctoring'},
-            ]).then(function(strs) {
-                ES.media_unavailable = strs[0];
-            });
+            loadErrorStrings();
 
             /**
              * @returns {void}
@@ -1696,7 +2283,18 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
                 var modal = wrap ? wrap.closest('.modal') : null;
                 var attemptTrigger = findAttemptTrigger();
 
-                if (modal && !modal.classList.contains('show')) {
+                if (wrap && preflightDialogueOpen(wrap)) {
+                    // The student already clicked "Attempt quiz" while this module was still loading
+                    // (slow connection): Moodle's box is open, so start the wizard now. Waiting for the
+                    // click would leave only "Cancel" on screen (Moodle's Start button is hidden).
+                    initWizard();
+                } else if (wrap && !wrap.closest('.modal, .moodle-dialogue-base') &&
+                        window.location.pathname.indexOf('/mod/quiz/startattempt.php') !== -1) {
+                    // Moodle's separate "Start attempt" page (the student clicked "Attempt quiz" before the
+                    // quiz page had loaded its scripts). Its own Start button is hidden and there is nothing
+                    // else to click, so start the wizard now (before: only "Cancel" on screen, stuck).
+                    initWizard();
+                } else if (modal && !modal.classList.contains('show')) {
                     // Preflight form is inside a hidden Bootstrap modal (pre-rendered on the
                     // quiz view page). Only start the wizard after the student clicks
                     // "Attempt quiz" and the modal is fully open.
@@ -1712,6 +2310,15 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
                         attemptTrigger.removeEventListener('click', onAttemptClick);
                         window.setTimeout(initWizard, 0);
                     });
+                    // Safety net: if the box opens some other way, start the wizard anyway.
+                    var openCheck = window.setInterval(function() {
+                        if (wizardStarted) {
+                            window.clearInterval(openCheck);
+                        } else if (preflightDialogueOpen(wrap)) {
+                            window.clearInterval(openCheck);
+                            initWizard();
+                        }
+                    }, 400);
                 } else {
                     // Standalone preflight form page, or modal already open.
                     initWizard();
@@ -1723,6 +2330,7 @@ define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctori
             } else {
                 setup();
             }
+                return;
             });
         }
     };

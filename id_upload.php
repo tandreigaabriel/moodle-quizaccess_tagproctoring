@@ -72,21 +72,35 @@ try {
         'filename' => $filename,
     ];
 
-    // Delete previous ID photo for this user quiz.
-    foreach ($fs->get_area_files($context->id, 'quizaccess_tagproctoring', 'idphoto', $USER->id, 'timecreated DESC', false) as $f) {
-        $f->delete();
-    }
+    $filename = \quizaccess_tagproctoring\local\scan_record::store_upload(
+        $quizid,
+        $filename,
+        static function () use ($fs, $context, $USER, $quizid, $filename, $fileinfo) {
+            // Delete previous ID photo for this user quiz.
+            $oldfiles = $fs->get_area_files(
+                $context->id,
+                'quizaccess_tagproctoring',
+                'idphoto',
+                $USER->id,
+                'timecreated DESC',
+                false
+            );
+            foreach ($oldfiles as $f) {
+                $f->delete();
+            }
 
-    $store = \quizaccess_tagproctoring\local\s3_store::from_config();
-    $stored = false;
-    if ($store) {
-        $store->delete_prefix($store->object_key($quizid, (int) $USER->id, 'idphoto'));
-        $key = $store->object_key($quizid, (int) $USER->id, 'idphoto', $filename);
-        $stored = $store->put_file($key, $_FILES['idphoto']['tmp_name'], 'image/jpeg');
-    }
-    if (!$stored) {
-        $fs->create_file_from_pathname($fileinfo, $_FILES['idphoto']['tmp_name']);
-    }
+            $store = \quizaccess_tagproctoring\local\s3_store::from_config();
+            $stored = false;
+            if ($store) {
+                $store->delete_prefix($store->object_key($quizid, (int) $USER->id, 'idphoto'));
+                $key = $store->object_key($quizid, (int) $USER->id, 'idphoto', $filename);
+                $stored = $store->put_file($key, $_FILES['idphoto']['tmp_name'], 'image/jpeg');
+            }
+            if (!$stored) {
+                $fs->create_file_from_pathname($fileinfo, $_FILES['idphoto']['tmp_name']);
+            }
+        }
+    );
 
     \quizaccess_tagproctoring\local\scan_record::save_image($quizid, (int) $USER->id, 'idphoto', $filename);
 

@@ -161,6 +161,16 @@ if ($ADMIN->fulltree) {
         1
     ));
 
+    // Room scan demonstration film shown to students before they record (empty: an animated drawing).
+    $settings->add(new admin_setting_configstoredfile(
+        'quizaccess_tagproctoring/demovideo',
+        get_string('settings_demovideo', 'quizaccess_tagproctoring'),
+        get_string('settings_demovideo_desc', 'quizaccess_tagproctoring'),
+        'demovideo',
+        0,
+        ['maxfiles' => 1, 'accepted_types' => ['.mp4', '.webm']]
+    ));
+
     // Room scan duration: applies to every quiz that does not set its own.
     $settings->add(new \quizaccess_tagproctoring\admin\setting_seconds(
         'quizaccess_tagproctoring/scanduration',
@@ -600,7 +610,7 @@ if ($ADMIN->fulltree) {
         get_string('settings_s3_endpoint', 'quizaccess_tagproctoring'),
         get_string('settings_s3_endpoint_desc', 'quizaccess_tagproctoring'),
         '',
-        PARAM_URL
+        '/^$|' . substr(\quizaccess_tagproctoring\local\s3_store::ENDPOINT_PATTERN, 1)
     ));
     $settings->add(new admin_setting_configtext(
         'quizaccess_tagproctoring/s3_region',

@@ -22,7 +22,7 @@
 {{!
     @template quizaccess_tagproctoring/wizard
 
-    Pre-exam proctoring wizard: rules, room scan, selfie, ID photo, screen share.
+    Pre-exam proctoring wizard: rules, selfie, ID photo, room scan (3 parts), ready to start.
     All content is static HTML; interactive state is managed entirely by JavaScript.
 
     @package    quizaccess_tagproctoring
@@ -32,6 +32,9 @@
 
     Example context (json):
     {
+        "practice": true,
+        "practicehello": "Hi Sam!",
+        "demovideo": "https://example.com/pluginfile.php/1/quizaccess_tagproctoring/demovideo/0/roomscan.webm"
     }
 }}
 <div class="tagwiz-wrap tagwiz-wrap--guided" id="tagwiz-wrap" style="display:none">
@@ -54,30 +57,30 @@
     </div>
     <div class="tagwiz-connector" id="tagwiz-conn-0"></div>
 
-    <div class="tagwiz-ind" id="tagwiz-ind-1">
+    <div class="tagwiz-ind" id="tagwiz-ind-2">
       <div class="tagwiz-ind-circle">
         <span class="tagwiz-ind-num">2</span>
         <span class="tagwiz-ind-icon"></span>
       </div>
-      <div class="tagwiz-ind-label">{{#str}} wizard_step_roomscan, quizaccess_tagproctoring {{/str}}</div>
+      <div class="tagwiz-ind-label">{{#str}} wizard_step_selfie, quizaccess_tagproctoring {{/str}}</div>
     </div>
     <div class="tagwiz-connector" id="tagwiz-conn-1"></div>
 
-    <div class="tagwiz-ind" id="tagwiz-ind-2">
+    <div class="tagwiz-ind" id="tagwiz-ind-3">
       <div class="tagwiz-ind-circle">
         <span class="tagwiz-ind-num">3</span>
         <span class="tagwiz-ind-icon"></span>
       </div>
-      <div class="tagwiz-ind-label">{{#str}} wizard_step_selfie, quizaccess_tagproctoring {{/str}}</div>
+      <div class="tagwiz-ind-label">{{#str}} wizard_step_idphoto, quizaccess_tagproctoring {{/str}}</div>
     </div>
     <div class="tagwiz-connector" id="tagwiz-conn-2"></div>
 
-    <div class="tagwiz-ind" id="tagwiz-ind-3">
+    <div class="tagwiz-ind" id="tagwiz-ind-1">
       <div class="tagwiz-ind-circle">
         <span class="tagwiz-ind-num">4</span>
         <span class="tagwiz-ind-icon"></span>
       </div>
-      <div class="tagwiz-ind-label">{{#str}} wizard_step_idphoto, quizaccess_tagproctoring {{/str}}</div>
+      <div class="tagwiz-ind-label">{{#str}} wizard_step_roomscan, quizaccess_tagproctoring {{/str}}</div>
     </div>
     <div class="tagwiz-connector" id="tagwiz-conn-3"></div>
 
@@ -90,7 +93,7 @@
     </div>
   </div>
 
-  <div id="tagwiz-step-0" class="tagwiz-card">
+  <div id="tagwiz-step-0" class="tagwiz-card{{#practice}} is-welcome{{/practice}}">
     <div class="tagwiz-card-header">
       <div class="tagwiz-badge tagwiz-badge--rules">01</div>
       <div>
@@ -99,6 +102,18 @@
       </div>
     </div>
     <div class="tagwiz-card-body">
+
+      {{#practice}}
+      <div class="tagwiz-practice-welcome" id="tagwiz-practice-welcome" role="note">
+        <div class="tagwiz-practice-welcome-hello">{{practicehello}}</div>
+        <p class="tagwiz-practice-welcome-text">{{#str}} wizard_practice_welcome, quizaccess_tagproctoring {{/str}}</p>
+        <div class="tagwiz-actions tagwiz-practice-actions">
+          <button type="button" class="tagwiz-btn tagwiz-btn--next" id="tagwiz-practice-start">
+            {{#str}} wizard_practice_start, quizaccess_tagproctoring {{/str}}
+          </button>
+        </div>
+      </div>
+      {{/practice}}
 
       <div id="tagwiz-rule-slides">
 
@@ -185,16 +200,86 @@
 
   <div id="tagwiz-step-1" class="tagwiz-card" style="display:none">
     <div class="tagwiz-card-header">
-      <div class="tagwiz-badge tagwiz-badge--scan">02</div>
+      <div class="tagwiz-badge tagwiz-badge--scan">04</div>
       <div>
         <h4 class="tagwiz-title">{{#str}} wizard_step1_title, quizaccess_tagproctoring {{/str}}</h4>
         <p class="tagwiz-subtitle">{{#str}} wizard_step1_sub, quizaccess_tagproctoring {{/str}}</p>
       </div>
     </div>
     <div class="tagwiz-card-body">
-      <div class="tagwiz-room-intro">
-        {{#str}} wizard_roomscan_intro, quizaccess_tagproctoring {{/str}}
+      <div id="tagwiz-rs-demo-phase" class="tagwiz-rs-demo-phase">
+      <div class="tagwiz-rsdemo">
+        {{#demovideo}}
+        <div class="tagwiz-rsdemo-film">
+          <video class="tagwiz-rsdemo-video" src="{{demovideo}}" preload="none" muted loop playsinline
+                 aria-label="{{#str}} wizard_roomscan_film_alt, quizaccess_tagproctoring {{/str}}"></video>
+        </div>
+        {{/demovideo}}
+        {{^demovideo}}
+        <svg class="tagwiz-rsdemo-svg" viewBox="0 0 240 150" role="img" focusable="false"
+             aria-label="{{#str}} wizard_roomscan_demo_alt, quizaccess_tagproctoring {{/str}}">
+          <defs>
+            <g id="tagwiz-rsdemo-room-{{uniqid}}">
+              <rect x="10" y="8" width="220" height="134" rx="4" fill="#1e293b" stroke="#cbd5e1" stroke-width="2"/>
+              <line x1="90" y1="8" x2="150" y2="8" stroke="#38bdf8" stroke-width="5"/>
+              <line x1="30" y1="142" x2="30" y2="112" stroke="#f59e0b" stroke-width="3"/>
+              <path d="M30 112 A30 30 0 0 1 60 142" fill="none" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="3 3"/>
+              <rect x="14" y="36" width="12" height="62" rx="2" fill="#8b5cf6"/>
+              <line x1="14" y1="57" x2="26" y2="57" stroke="#1e293b" stroke-width="2"/>
+              <line x1="14" y1="77" x2="26" y2="77" stroke="#1e293b" stroke-width="2"/>
+              <rect x="176" y="92" width="48" height="44" rx="5" fill="#64748b"/>
+              <rect x="181" y="97" width="14" height="34" rx="3" fill="#cbd5e1"/>
+              <circle cx="210" cy="26" r="9" fill="#22c55e"/>
+              <circle cx="120" cy="104" r="8" fill="#475569"/>
+              <rect x="94" y="62" width="52" height="28" rx="3" fill="#a16207"/>
+            </g>
+            <mask id="tagwiz-rsdemo-mask-{{uniqid}}">
+              <g transform="translate(120 76)">
+                <g class="tagwiz-rsdemo-turn">
+                  <path d="M0 0 L138.6 -80 A160 160 0 0 1 138.6 80 Z" fill="#fff"/>
+                  <circle cx="-160" cy="0" r="0.5" fill="none"/>
+                </g>
+              </g>
+            </mask>
+            <clipPath id="tagwiz-rsdemo-clip-{{uniqid}}">
+              <rect x="10" y="8" width="220" height="134" rx="4"/>
+            </clipPath>
+            <radialGradient id="tagwiz-rsdemo-beam-{{uniqid}}" cx="0.5" cy="0.5" r="0.5">
+              <stop offset="0" stop-color="#22c55e" stop-opacity="0.45"/>
+              <stop offset="1" stop-color="#22c55e" stop-opacity="0"/>
+            </radialGradient>
+          </defs>
+          <use href="#tagwiz-rsdemo-room-{{uniqid}}" class="tagwiz-rsdemo-dim"/>
+          <use href="#tagwiz-rsdemo-room-{{uniqid}}" mask="url(#tagwiz-rsdemo-mask-{{uniqid}})"/>
+          <g clip-path="url(#tagwiz-rsdemo-clip-{{uniqid}})">
+            <g transform="translate(120 76)">
+              <g class="tagwiz-rsdemo-turn">
+                <path d="M0 0 L138.6 -80 A160 160 0 0 1 138.6 80 Z" fill="url(#tagwiz-rsdemo-beam-{{uniqid}})"/>
+                <circle cx="-160" cy="0" r="0.5" fill="none"/>
+                <rect x="-7" y="-9" width="13" height="18" rx="2" fill="#334155" stroke="#94a3b8" stroke-width="1"/>
+                <line x1="7" y1="-9" x2="7" y2="9" stroke="#e2e8f0" stroke-width="2.5" stroke-linecap="round"/>
+                <circle cx="8.5" cy="0" r="1.6" fill="#22c55e"/>
+              </g>
+            </g>
+          </g>
+        </svg>
+        {{/demovideo}}
+        <div class="tagwiz-room-intro">
+          {{#str}} wizard_roomscan_intro, quizaccess_tagproctoring {{/str}}
+          <span class="tagwiz-rsdemo-caption">{{#str}} wizard_roomscan_demo_caption, quizaccess_tagproctoring {{/str}}</span>
+        </div>
       </div>
+      <div class="tagwiz-actions tagwiz-rs-demo-actions">
+        <button type="button" class="tagwiz-btn tagwiz-btn--retake" id="tagwiz-rs-testsound">
+          {{#str}} wizard_rs_testsound, quizaccess_tagproctoring {{/str}}
+        </button>
+        <button type="button" class="tagwiz-btn tagwiz-btn--next" id="tagwiz-rs-ready">
+          {{#str}} wizard_rs_ready, quizaccess_tagproctoring {{/str}}
+        </button>
+      </div>
+      <p class="tagwiz-rs-soundmsg" id="tagwiz-rs-soundmsg" role="status" aria-live="polite"></p>
+      </div>
+      <div id="tagwiz-rs-cam-phase" class="tagwiz-rs-cam-phase" style="display:none">
       <div class="tagwiz-grid">
         <div>
           <div class="tagwiz-video-wrap">
@@ -218,25 +303,40 @@
         </div>
 
         <div class="tagwiz-info-col">
-          <p class="tagwiz-section-title">{{#str}} wizard_scan_checklist_title, quizaccess_tagproctoring {{/str}}</p>
-          <ul class="tagwiz-list">
-            <li>{{#str}} wizard_scan_checklist_1, quizaccess_tagproctoring {{/str}}</li>
-            <li>{{#str}} wizard_scan_checklist_2, quizaccess_tagproctoring {{/str}}</li>
-            <li>{{#str}} wizard_scan_checklist_3, quizaccess_tagproctoring {{/str}}</li>
-            <li>{{#str}} wizard_scan_checklist_4, quizaccess_tagproctoring {{/str}}</li>
-            <li>{{#str}} wizard_scan_checklist_5, quizaccess_tagproctoring {{/str}}</li>
-          </ul>
+          <p class="tagwiz-section-title">{{#str}} wizard_rsparts_title, quizaccess_tagproctoring {{/str}}</p>
+          <ol class="tagwiz-rsparts">
+            <li class="tagwiz-rspart" id="tagwiz-rspart-1">
+              <span class="tagwiz-rspart-num" aria-hidden="true">1</span>
+              <span class="tagwiz-rspart-text"><strong>{{#str}} wizard_rspart_1_title, quizaccess_tagproctoring {{/str}}</strong>
+                {{#str}} wizard_rspart_1_text, quizaccess_tagproctoring {{/str}}</span>
+            </li>
+            <li class="tagwiz-rspart" id="tagwiz-rspart-2">
+              <span class="tagwiz-rspart-num" aria-hidden="true">2</span>
+              <span class="tagwiz-rspart-text"><strong>{{#str}} wizard_rspart_2_title, quizaccess_tagproctoring {{/str}}</strong>
+                {{#str}} wizard_rspart_2_text, quizaccess_tagproctoring {{/str}}</span>
+            </li>
+            <li class="tagwiz-rspart" id="tagwiz-rspart-3">
+              <span class="tagwiz-rspart-num" aria-hidden="true">3</span>
+              <span class="tagwiz-rspart-text"><strong>{{#str}} wizard_rspart_3_title, quizaccess_tagproctoring {{/str}}</strong>
+                {{#str}} wizard_rspart_3_text, quizaccess_tagproctoring {{/str}}</span>
+            </li>
+          </ol>
+          <p class="tagwiz-rsparts-note">{{#str}} wizard_rsparts_note, quizaccess_tagproctoring {{/str}}</p>
+          <button type="button" class="tagwiz-rs-replay" id="tagwiz-rs-replay">
+            {{#str}} wizard_rs_replay, quizaccess_tagproctoring {{/str}}
+          </button>
           <div id="tagwiz-rs-success" style="display:none" class="tagwiz-success">
             {{#str}} wizard_scan_success, quizaccess_tagproctoring {{/str}}
           </div>
         </div>
+      </div>
       </div>
     </div>
   </div>
 
   <div id="tagwiz-step-2" class="tagwiz-card" style="display:none">
     <div class="tagwiz-card-header">
-      <div class="tagwiz-badge tagwiz-badge--selfie">03</div>
+      <div class="tagwiz-badge tagwiz-badge--selfie">02</div>
       <div>
         <h4 class="tagwiz-title">{{#str}} wizard_step2_title, quizaccess_tagproctoring {{/str}}</h4>
         <p class="tagwiz-subtitle">{{#str}} wizard_step2_sub, quizaccess_tagproctoring {{/str}}</p>
@@ -285,7 +385,7 @@
 
   <div id="tagwiz-step-3" class="tagwiz-card" style="display:none">
     <div class="tagwiz-card-header">
-      <div class="tagwiz-badge tagwiz-badge--id">04</div>
+      <div class="tagwiz-badge tagwiz-badge--id">03</div>
       <div>
         <h4 class="tagwiz-title">{{#str}} wizard_step3_title, quizaccess_tagproctoring {{/str}}</h4>
         <p class="tagwiz-subtitle">{{#str}} wizard_step3_sub, quizaccess_tagproctoring {{/str}}</p>
@@ -344,6 +444,8 @@
     </div>
     <div class="tagwiz-card-body">
       <div class="tagwiz-ss-center">
+        <p id="tagwiz-ss-status" class="tagwiz-status-msg"></p>
+        <div class="tagwiz-ss-ready">
         <div id="tagwiz-ss-before" class="tagwiz-ss-before">
           <p class="tagwiz-ss-before-title">{{#str}} wizard_ss_before_title, quizaccess_tagproctoring {{/str}}</p>
           <div class="tagwiz-ss-guide">
@@ -378,21 +480,20 @@
           </button>
         </div>
 
-        <p id="tagwiz-ss-status" class="tagwiz-status-msg"></p>
-
         <div id="tagwiz-checklist" class="tagwiz-checklist" style="display:none">
           <div class="tagwiz-checklist-title">{{#str}} wizard_checklist_title, quizaccess_tagproctoring {{/str}}</div>
           <ul class="tagwiz-checklist-list">
             <li><span class="tagwiz-chk-mark">&#x2713;</span> {{#str}} wizard_chk_rules, quizaccess_tagproctoring {{/str}}</li>
-            <li id="tagwiz-chk-scan"><span class="tagwiz-chk-mark">&#x2713;</span> {{#str}} wizard_chk_scan, quizaccess_tagproctoring {{/str}}</li>
             <li><span class="tagwiz-chk-mark">&#x2713;</span> {{#str}} wizard_chk_selfie, quizaccess_tagproctoring {{/str}}</li>
             <li><span class="tagwiz-chk-mark">&#x2713;</span> {{#str}} wizard_chk_idphoto, quizaccess_tagproctoring {{/str}}</li>
+            <li id="tagwiz-chk-scan"><span class="tagwiz-chk-mark">&#x2713;</span> {{#str}} wizard_chk_scan, quizaccess_tagproctoring {{/str}}</li>
             <li><span class="tagwiz-chk-mark">&#x2713;</span> {{#str}} wizard_chk_screenshare, quizaccess_tagproctoring {{/str}}</li>
             <li><span class="tagwiz-chk-mark">&#x2713;</span> {{#str}} wizard_chk_fullscreen, quizaccess_tagproctoring {{/str}}</li>
           </ul>
           <button type="button" class="tagwiz-btn tagwiz-btn--start" id="tagwiz-start-quiz">
             {{#str}} wizard_btn_start_exam, quizaccess_tagproctoring {{/str}}
           </button>
+        </div>
         </div>
 
         <div class="tagwiz-ss-actions" style="display:none">

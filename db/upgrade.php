@@ -293,5 +293,47 @@ function xmldb_quizaccess_tagproctoring_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026120300, 'quizaccess', 'tagproctoring');
     }
 
+    // Keep every room scan: earlier scans are no longer deleted when a new one is recorded.
+    if ($oldversion < 2026120401) {
+        $table = new xmldb_table('quizaccess_tagproctoring_scanhist');
+        $table->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
+        $table->add_field('quizid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, null);
+        $table->add_field('userid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, null);
+        $table->add_field('attemptid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('timereplaced', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('filename', XMLDB_TYPE_CHAR, '255', null, XMLDB_NOTNULL, null, null);
+        $table->add_field('scan_objects', XMLDB_TYPE_TEXT, null, null, null, null, null);
+        $table->add_field('scan_suspicious', XMLDB_TYPE_INTEGER, '1', null, XMLDB_NOTNULL, null, '0');
+        $table->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+        $table->add_index('quizid_userid', XMLDB_INDEX_NOTUNIQUE, ['quizid', 'userid']);
+        $table->add_index('timecreated', XMLDB_INDEX_NOTUNIQUE, ['timecreated']);
+        if (!$dbman->table_exists($table)) {
+            $dbman->create_table($table);
+        }
+        upgrade_plugin_savepoint(true, 2026120401, 'quizaccess', 'tagproctoring');
+    }
+
+    // Room scan in three guided parts (room, desk, under the desk): where each part starts in the video.
+    if ($oldversion < 2026120402) {
+        foreach (['quizaccess_tagproctoring_scan', 'quizaccess_tagproctoring_scanhist'] as $tablename) {
+            $table = new xmldb_table($tablename);
+            $field = new xmldb_field('scan_parts', XMLDB_TYPE_CHAR, '255', null, null, null, null, 'scan_suspicious');
+            if (!$dbman->field_exists($table, $field)) {
+                $dbman->add_field($table, $field);
+            }
+        }
+        upgrade_plugin_savepoint(true, 2026120402, 'quizaccess', 'tagproctoring');
+    }
+
+    if ($oldversion < 2026120403) {
+        $table = new xmldb_table('quizaccess_tagproctoring_settings');
+        $field = new xmldb_field('practicemode', XMLDB_TYPE_INTEGER, '1', null, XMLDB_NOTNULL, null, '0');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+        upgrade_plugin_savepoint(true, 2026120403, 'quizaccess', 'tagproctoring');
+    }
+
     return true;
 }

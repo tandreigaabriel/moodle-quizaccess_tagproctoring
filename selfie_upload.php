@@ -73,21 +73,35 @@ try {
         'filename' => $filename,
     ];
 
-    // Delete previous selfie for this user/quiz.
-    foreach ($fs->get_area_files($context->id, 'quizaccess_tagproctoring', 'selfie', $USER->id, 'timecreated DESC', false) as $f) {
-        $f->delete();
-    }
+    $filename = \quizaccess_tagproctoring\local\scan_record::store_upload(
+        $quizid,
+        $filename,
+        static function () use ($fs, $context, $USER, $quizid, $filename, $fileinfo) {
+            // Delete previous selfie for this user/quiz.
+            $oldfiles = $fs->get_area_files(
+                $context->id,
+                'quizaccess_tagproctoring',
+                'selfie',
+                $USER->id,
+                'timecreated DESC',
+                false
+            );
+            foreach ($oldfiles as $f) {
+                $f->delete();
+            }
 
-    $store = \quizaccess_tagproctoring\local\s3_store::from_config();
-    $stored = false;
-    if ($store) {
-        $store->delete_prefix($store->object_key($quizid, (int) $USER->id, 'selfie'));
-        $key = $store->object_key($quizid, (int) $USER->id, 'selfie', $filename);
-        $stored = $store->put_file($key, $_FILES['selfie']['tmp_name'], 'image/jpeg');
-    }
-    if (!$stored) {
-        $fs->create_file_from_pathname($fileinfo, $_FILES['selfie']['tmp_name']);
-    }
+            $store = \quizaccess_tagproctoring\local\s3_store::from_config();
+            $stored = false;
+            if ($store) {
+                $store->delete_prefix($store->object_key($quizid, (int) $USER->id, 'selfie'));
+                $key = $store->object_key($quizid, (int) $USER->id, 'selfie', $filename);
+                $stored = $store->put_file($key, $_FILES['selfie']['tmp_name'], 'image/jpeg');
+            }
+            if (!$stored) {
+                $fs->create_file_from_pathname($fileinfo, $_FILES['selfie']['tmp_name']);
+            }
+        }
+    );
 
     \quizaccess_tagproctoring\local\scan_record::save_image($quizid, (int) $USER->id, 'selfie', $filename);
 

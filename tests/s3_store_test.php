@@ -261,4 +261,27 @@ final class s3_store_test extends \advanced_testcase {
         $this->assertTrue($steps[3]['ok']);
         $this->assertSame('DELETE', end($methods));
     }
+    /**
+     * A bucket name typed into "Endpoint URL" is reported without any network request.
+     */
+    public function test_check_rejects_endpoint_that_is_not_a_url(): void {
+        $this->resetAfterTest();
+        $calls = 0;
+        $transport = function () use (&$calls): array {
+            $calls++;
+            return [200, '', ''];
+        };
+        $store = new s3_store('my-bucket-an', 'eu-west-1', 'my-bucket-an', 'k', 's', true, 'proctoring', $transport);
+        $steps = $store->check();
+
+        $this->assertSame(0, $calls);
+        $this->assertFalse($steps[0]['ok']);
+        $this->assertSame('endpointnoturl', $steps[0]['code']);
+        $this->assertNull($steps[1]['ok']);
+        $this->assertTrue(s3_store::valid_endpoint('https://s3.eu-west-1.amazonaws.com'));
+        $this->assertTrue(s3_store::valid_endpoint('https://abc.storage.supabase.co/storage/v1/s3'));
+        $this->assertTrue(s3_store::valid_endpoint('http://minio:9000'));
+        $this->assertFalse(s3_store::valid_endpoint('my-bucket-eu-west-1-an'));
+        $this->assertFalse(s3_store::valid_endpoint('s3.eu-west-1.amazonaws.com'));
+    }
 }

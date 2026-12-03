@@ -44,6 +44,7 @@ $string['deletescan_description'] = 'Detta tar permanent bort rumsgenomsöknings
 $string['deletescan_heading'] = 'Ta bort genomsökningsdata för {$a->user} (Quiz: {$a->quiz})?';
 $string['deletescan_success'] = 'Genomsökningsdata borttagen.';
 $string['deletescan_title'] = 'Ta bort genomsökningsdata';
+$string['duration'] = 'Rumsgenomsökningens längd (sekunder)';
 $string['email_attempt_body'] = 'En student har lämnat in ett övervakat quizförsök med registrerade övervakningsflaggor.
 
 Student:        {$a->student}
@@ -366,6 +367,7 @@ $string['settings_emailrecipients_desc'] = 'Ange de e-postadresser som ska få T
 $string['settings_enableevents'] = 'Aktivera spårning av misstänkta händelser';
 $string['settings_enableevents_desc'] = 'Logga flikbyten, kopiering/inklistring, DevTools och andra misstänkta händelser.';
 $string['settings_enableroomscan'] = 'Aktivera rumsskanningssteget';
+$string['settings_enableroomscan_desc'] = 'När detta är aktiverat måste studenter spela in en kort rumsskanningsvideo innan provet börjar.';
 $string['settings_enablescreenshots'] = 'Aktivera webbkameraskärmdumpar';
 $string['settings_enablescreenshots_desc'] = 'Ta periodiska webbkameraskärmdumpar under quizförsök.';
 $string['settings_event_dedupe_seconds'] = 'Upprepningsfönster för samma händelse (sekunder)';

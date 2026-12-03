@@ -44,6 +44,7 @@ $string['deletescan_description'] = 'Damit werden das Raumscan-Video, das Selfie
 $string['deletescan_heading'] = 'Scan-Daten für {$a->user} löschen (Quiz: {$a->quiz})?';
 $string['deletescan_success'] = 'Scan-Daten gelöscht.';
 $string['deletescan_title'] = 'Scan-Daten löschen';
+$string['duration'] = 'Dauer des Raumscans (Sekunden)';
 $string['email_attempt_body'] = 'Ein Teilnehmer hat einen beaufsichtigten Testversuch mit aufgezeichneten Proctoring-Markierungen abgegeben.
 
 Teilnehmer:    {$a->student}
@@ -366,6 +367,7 @@ $string['settings_emailrecipients_desc'] = 'Geben Sie die E-Mail-Adressen ein, d
 $string['settings_enableevents'] = 'Verdächtige Ereignisverfolgung aktivieren';
 $string['settings_enableevents_desc'] = 'Tab-Wechsel, Kopieren/Einfügen, DevTools und andere verdächtige Ereignisse protokollieren.';
 $string['settings_enableroomscan'] = 'Raumscan-Schritt aktivieren';
+$string['settings_enableroomscan_desc'] = 'Wenn aktiviert, müssen Teilnehmer vor Beginn der Prüfung ein kurzes Raumscan-Video aufnehmen.';
 $string['settings_enablescreenshots'] = 'Webcam-Screenshots aktivieren';
 $string['settings_enablescreenshots_desc'] = 'Regelmäßige Webcam-Screenshots während Quiz-Versuchen aufnehmen.';
 $string['settings_event_dedupe_seconds'] = 'Wiederholungsfenster für gleiche Ereignisse (Sekunden)';

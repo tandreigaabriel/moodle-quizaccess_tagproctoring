@@ -9,6 +9,7 @@
                 <FIELD NAME="enabled" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0"/>
                 <FIELD NAME="enableroomscan" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="1"/>
                 <FIELD NAME="durationsec" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" COMMENT="Room scan seconds for this quiz; 0 = use the site setting"/>
+                <FIELD NAME="practicemode" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0"/>
                 <FIELD NAME="rescanperattempt" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" COMMENT="1 = require new room scan for every new attempt"/>
             </FIELDS>
             <KEYS>
@@ -29,6 +30,7 @@
                 <FIELD NAME="idphoto_filename" TYPE="char" LENGTH="255" NOTNULL="false"/>
                 <FIELD NAME="scan_objects" TYPE="text" NOTNULL="false"/>
                 <FIELD NAME="scan_suspicious" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0"/>
+                <FIELD NAME="scan_parts" TYPE="char" LENGTH="255" NOTNULL="false" COMMENT="JSON: second of the video where each part (room, desk, under) starts"/>
                 <FIELD NAME="needs_rescan" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" COMMENT="1 = teacher granted student a rescan"/>
                 <FIELD NAME="face_match_verified" TYPE="int" LENGTH="2" NOTNULL="false" COMMENT="1=match 0=mismatch -1=unknown"/>
                 <FIELD NAME="face_match_distance" TYPE="number" LENGTH="5" DECIMALS="3" NOTNULL="false" COMMENT="Euclidean distance between face descriptors (0.0–2.0)"/>
@@ -39,6 +41,28 @@
             <INDEXES>
                 <INDEX NAME="quizid_userid" UNIQUE="true" FIELDS="quizid, userid" COMMENT="One scan row per student and quiz"/>
                 <INDEX NAME="attemptid" UNIQUE="false" FIELDS="attemptid"/>
+                <INDEX NAME="timecreated" UNIQUE="false" FIELDS="timecreated"/>
+            </INDEXES>
+        </TABLE>
+
+        <TABLE NAME="quizaccess_tagproctoring_scanhist" COMMENT="Earlier room scans of a student, kept when a new scan replaced them">
+            <FIELDS>
+                <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+                <FIELD NAME="quizid" TYPE="int" LENGTH="10" NOTNULL="true"/>
+                <FIELD NAME="userid" TYPE="int" LENGTH="10" NOTNULL="true"/>
+                <FIELD NAME="attemptid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" COMMENT="Attempt the earlier scan was used for; 0 = never used"/>
+                <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" COMMENT="When the earlier scan was recorded"/>
+                <FIELD NAME="timereplaced" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" COMMENT="When a new scan replaced it"/>
+                <FIELD NAME="filename" TYPE="char" LENGTH="255" NOTNULL="true"/>
+                <FIELD NAME="scan_objects" TYPE="text" NOTNULL="false"/>
+                <FIELD NAME="scan_suspicious" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0"/>
+                <FIELD NAME="scan_parts" TYPE="char" LENGTH="255" NOTNULL="false" COMMENT="JSON: second of the video where each part (room, desk, under) starts"/>
+            </FIELDS>
+            <KEYS>
+                <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+            </KEYS>
+            <INDEXES>
+                <INDEX NAME="quizid_userid" UNIQUE="false" FIELDS="quizid, userid"/>
                 <INDEX NAME="timecreated" UNIQUE="false" FIELDS="timecreated"/>
             </INDEXES>
         </TABLE>

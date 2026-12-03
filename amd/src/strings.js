@@ -16,8 +16,8 @@
 /**
  * Shared translation cache for proctoring UI event handlers.
  * @module quizaccess_tagproctoring/strings
- * @copyright  2026 TAG Digital Solutions Ltd <https://tandreig.com>
- * @author     Andrei Toma
+ * @copyright 2026 TAG Digital Solutions Ltd <https://tandreig.com>
+ * @author Andrei Toma
  * @license https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 define(['core/str'], function(Str) {
@@ -46,6 +46,7 @@ define(['core/str'], function(Str) {
         "report_unknown_error",
         "ui_a_second_screen_has_been_detected_you_must_disconnect_it_before_continuing",
         "ui_after_you_start_choose_entire_screen_when_your_browser_asks",
+        "ui_away_also_left_fullscreen",
         "ui_camera_access_denied_please_allow_camera_access_in_your_browser_and_reload",
         "ui_camera_unavailable",
         "ui_centre_your_face_above_the_box_and_hold_your_id_inside_it",
@@ -123,6 +124,18 @@ define(['core/str'], function(Str) {
         "ui_show_your_face_above_the_id_box",
         "ui_starting",
         "ui_stop_recording",
+        "wizard_rspart_finish",
+        "wizard_rspart_keep_1",
+        "wizard_rspart_keep_2",
+        "wizard_rspart_next_2",
+        "wizard_rspart_next_3",
+        "wizard_rspart_now_1",
+        "wizard_rspart_now_2",
+        "wizard_rspart_now_3",
+        "wizard_rs_sound_blocked",
+        "wizard_rs_sound_played",
+        "wizard_rspart_timer_end",
+        "wizard_rspart_timer_next",
         "ui_student_exited_fullscreen_count",
         "ui_student_failed_to_restart_screen_sharing",
         "ui_student_initiated_screen_share",
@@ -165,7 +178,10 @@ define(['core/str'], function(Str) {
                 pending = Str.get_strings(keys.map(function(key) {
                     return {key: key, component: 'quizaccess_tagproctoring'};
                 })).then(function(values) {
-                    keys.forEach(function(key, i) { cache[key] = values[i]; });
+                    keys.forEach(function(key, i) {
+                        cache[key] = values[i];
+                    });
+                    return;
                 });
             }
             return pending;

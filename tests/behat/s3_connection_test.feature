@@ -4,6 +4,10 @@ Feature: Object storage (S3) connection test
   As an administrator
   I need a button that tests the saved S3 settings
 
+  Background:
+    Given the following config values are set as admin:
+      | license_token | {"expires_at":4102444800} | quizaccess_tagproctoring |
+
   Scenario: The test explains which S3 settings are still missing
     Given the following config values are set as admin:
       | config      | value                  | plugin                   |

@@ -101,13 +101,14 @@ define(['quizaccess_tagproctoring/strings', 'core/templates', 'core/notification
                 return response.json();
             })
             .then(function(data) {
-                var colors  = {high: '#dc2626', medium: '#d97706', low: '#16a34a'};
-                var icons   = {high: '⚠', medium: '⚠', low: '✓'};
+                // Same words and colours as the Proctoring Report (Invalid / Needs Review / Valid).
+                var colors = {high: '#dc2626', medium: '#b45309', low: '#15803d'};
+                var icons = {high: '⚠', medium: '⚠', low: '✓'};
                 var strings = cfg.strings || {};
-                var labels  = {
-                    high:   strings.high   || I18n.get('ui_high_risk'),
+                var labels = {
+                    high:   strings.high || I18n.get('ui_high_risk'),
                     medium: strings.medium || I18n.get('ui_medium'),
-                    low:    strings.low    || I18n.get('ui_clean'),
+                    low:    strings.low || I18n.get('ui_clean'),
                 };
 
                 Object.keys(rowmap).forEach(function(attemptid) {
@@ -120,17 +121,14 @@ define(['quizaccess_tagproctoring/strings', 'core/templates', 'core/notification
                         cell.textContent = '—';
                         return;
                     }
-                    var risk  = info.risk || 'low';
+                    var risk = info.risk || 'low';
                     var color = colors[risk] || '#6b7280';
-                    var icon  = icons[risk]  || '';
+                    var icon = icons[risk] || '';
                     var label = labels[risk] || risk;
 
-                    Templates.renderForPromise('quizaccess_tagproctoring/grades_badge', {
-                        url: cfg.reporturl, color: color, icon: icon, label: label
-                    }).then(function(result) {
-                        Templates.replaceNodeContents(cell, result.html, result.js);
-                    }).catch(Notification.exception);
+                    renderBadge(cell, {url: cfg.reporturl, color: color, icon: icon, label: label});
                 });
+                return;
             })
             .catch(function() {
                 // Silently fail — proctoring column is informational only.
@@ -143,10 +141,21 @@ define(['quizaccess_tagproctoring/strings', 'core/templates', 'core/notification
             });
     }
 
+    /**
+     * Render the proctoring badge into a grades table cell.
+     *
+     * @param {HTMLElement} cell Table cell.
+     * @param {Object} context Template context: url, color, icon, label.
+     */
+    function renderBadge(cell, context) {
+        Templates.renderForPromise('quizaccess_tagproctoring/grades_badge', context).then(function(result) {
+            Templates.replaceNodeContents(cell, result.html, result.js);
+            return;
+        }).catch(Notification.exception);
+    }
+
     return {
-        /**
-         * Initialise using the server configuration.
-         */
+        /** Initialise using the server configuration. */
         init: function() {
             return I18n.load().then(function() {
             cfg = JSON.parse(document.getElementById('tagproctoring-grades-config')?.textContent || '{}');
@@ -155,6 +164,7 @@ define(['quizaccess_tagproctoring/strings', 'core/templates', 'core/notification
             } else {
                 injectColumn();
             }
+                return;
             });
         }
     };

@@ -38,6 +38,86 @@ use quizaccess_tagproctoring\task\cleanup_files;
  */
 final class cleanup_files_test extends \advanced_testcase {
     /**
+     * Earlier scans expire by their own creation time, including their stored files.
+     */
+    public function test_earlier_scans_follow_retention(): void {
+        global $DB;
+        $this->resetAfterTest();
+        set_config('retentiondays', 30, 'quizaccess_tagproctoring');
+        $course = $this->getDataGenerator()->create_course();
+        $quiz = $this->getDataGenerator()->create_module('quiz', ['course' => $course->id]);
+        $user = $this->getDataGenerator()->create_user();
+        $context = \context_module::instance($quiz->cmid);
+        $fs = get_file_storage();
+        $ids = [];
+        foreach (['old.webm' => time() - 31 * DAYSECS, 'new.webm' => time()] as $name => $created) {
+            $fs->create_file_from_string([
+                'contextid' => $context->id, 'component' => 'quizaccess_tagproctoring', 'filearea' => 'roomscan',
+                'itemid' => $user->id, 'filepath' => '/', 'filename' => $name,
+            ], 'synthetic');
+            $ids[$name] = $DB->insert_record('quizaccess_tagproctoring_scanhist', (object) [
+                'quizid' => $quiz->id, 'userid' => $user->id, 'attemptid' => 0,
+                'timecreated' => $created, 'timereplaced' => time(), 'filename' => $name,
+            ]);
+        }
+        ob_start();
+        (new cleanup_files())->execute();
+        ob_end_clean();
+        foreach (['old.webm' => false, 'new.webm' => true] as $name => $exists) {
+            $this->assertSame($exists, $DB->record_exists('quizaccess_tagproctoring_scanhist', ['id' => $ids[$name]]));
+            $this->assertSame($exists, $fs->file_exists(
+                $context->id,
+                'quizaccess_tagproctoring',
+                'roomscan',
+                $user->id,
+                '/',
+                $name
+            ));
+        }
+    }
+
+
+    /**
+     * Old unreferenced uploads expire; referenced and recent uploads survive.
+     */
+    public function test_unreferenced_roomscan_retention(): void {
+        global $DB;
+        $this->resetAfterTest();
+        set_config('retentiondays', 30, 'quizaccess_tagproctoring');
+        $course = $this->getDataGenerator()->create_course();
+        $quiz = $this->getDataGenerator()->create_module('quiz', ['course' => $course->id]);
+        $user = $this->getDataGenerator()->create_user();
+        $context = \context_module::instance($quiz->cmid);
+        $fs = get_file_storage();
+        foreach (['orphan.webm', 'referenced.webm', 'recent.webm'] as $name) {
+            $file = $fs->create_file_from_string([
+                'contextid' => $context->id, 'component' => 'quizaccess_tagproctoring', 'filearea' => 'roomscan',
+                'itemid' => $user->id, 'filepath' => '/', 'filename' => $name,
+            ], 'synthetic');
+            if ($name !== 'recent.webm') {
+                $DB->set_field('files', 'timecreated', time() - 31 * DAYSECS, ['id' => $file->get_id()]);
+            }
+        }
+        $DB->insert_record('quizaccess_tagproctoring_scanhist', (object) [
+            'quizid' => $quiz->id, 'userid' => $user->id, 'attemptid' => 0,
+            'timecreated' => time(), 'timereplaced' => time(), 'filename' => 'referenced.webm',
+        ]);
+        ob_start();
+        (new cleanup_files())->execute();
+        ob_end_clean();
+        foreach (['orphan.webm' => false, 'referenced.webm' => true, 'recent.webm' => true] as $name => $exists) {
+            $this->assertSame($exists, $fs->file_exists(
+                $context->id,
+                'quizaccess_tagproctoring',
+                'roomscan',
+                $user->id,
+                '/',
+                $name
+            ));
+        }
+    }
+
+    /**
      * Screenshot rows/files and events whose quiz attempt no longer exists are removed
      * even when they are newer than the retention period.
      */

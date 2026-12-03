@@ -44,6 +44,7 @@ $string['deletescan_description'] = 'Ez véglegesen törli a szobaszken videót,
 $string['deletescan_heading'] = 'Törli {$a->user} szkennelési adatait (Teszt: {$a->quiz})?';
 $string['deletescan_success'] = 'Szkennelési adatok törölve.';
 $string['deletescan_title'] = 'Szkennelési adatok törlése';
+$string['duration'] = 'Szobaszken időtartama (másodperc)';
 $string['email_attempt_body'] = 'Egy hallgató felügyelt tesztkísérletet adott be rögzített felügyeleti jelzésekkel.
 
 Hallgató:       {$a->student}
@@ -366,6 +367,7 @@ $string['settings_emailrecipients_desc'] = 'Adja meg azokat az e-mail-címeket, 
 $string['settings_enableevents'] = 'Gyanús eseménykövetés engedélyezése';
 $string['settings_enableevents_desc'] = 'Lapváltások, másolás/beillesztés, DevTools és egyéb gyanús események naplózása.';
 $string['settings_enableroomscan'] = 'Szobaellenőrzési lépés engedélyezése';
+$string['settings_enableroomscan_desc'] = 'Ha engedélyezve van, a hallgatóknak a vizsga megkezdése előtt rövid szobaellenőrzési videót kell rögzíteniük.';
 $string['settings_enablescreenshots'] = 'Webkamera-képernyőképek engedélyezése';
 $string['settings_enablescreenshots_desc'] = 'Időszakos webkamera-képernyőképek rögzítése a tesztkísérletek során.';
 $string['settings_event_dedupe_seconds'] = 'Azonos esemény ismétlési ablaka (másodperc)';
