@@ -30,6 +30,63 @@ use Behat\Mink\Exception\ExpectationException;
  */
 class behat_quizaccess_tagproctoring extends behat_base {
     /**
+     * Create a finished attempt and synthetic evidence for the review report.
+     *
+     * @Given /^"(?P<user>[^"]*)" has a proctored attempt at "(?P<quiz>[^"]*)" with "(?P<n>\d+)" tab switches$/
+     * @param string $user Username.
+     * @param string $quiz Quiz name.
+     * @param string $n Number of events.
+     */
+    public function proctored_attempt(string $user, string $quiz, string $n): void {
+        global $DB;
+        $student = $DB->get_record('user', ['username' => $user], '*', MUST_EXIST);
+        $activity = $DB->get_record('quiz', ['name' => $quiz], '*', MUST_EXIST);
+        $cm = get_coursemodule_from_instance('quiz', $activity->id, 0, false, MUST_EXIST);
+        $context = \context_module::instance($cm->id);
+        // Reuse a real attempt (made with "user ... has attempted ... with responses") so it shows in
+        // the Grades report; otherwise create a bare finished attempt.
+        $attemptid = $DB->get_field('quiz_attempts', 'id', ['quiz' => $activity->id, 'userid' => $student->id], IGNORE_MULTIPLE);
+        if (!$attemptid) {
+            $usage = \question_engine::make_questions_usage_by_activity('mod_quiz', $context);
+            $usage->set_preferred_behaviour('deferredfeedback');
+            \question_engine::save_questions_usage_by_activity($usage);
+            $attemptid = $DB->insert_record('quiz_attempts', (object) [
+                'quiz' => $activity->id, 'userid' => $student->id, 'attempt' => 1, 'uniqueid' => $usage->get_id(),
+                'layout' => '', 'state' => 'finished', 'timestart' => time() - 100, 'timefinish' => time() - 10,
+            ]);
+        }
+        \quizaccess_tagproctoring\local\scan_record::upsert($activity->id, $student->id, [
+            'attemptid' => $attemptid, 'filename' => 'roomscan.webm',
+            'scan_parts' => \quizaccess_tagproctoring\local\scan_record::clean_scan_parts('{"room":0,"desk":10,"under":20}'),
+        ]);
+        get_file_storage()->create_file_from_string([
+            'contextid' => $context->id, 'component' => 'quizaccess_tagproctoring', 'filearea' => 'roomscan',
+            'itemid' => $student->id, 'filepath' => '/', 'filename' => 'roomscan.webm',
+        ], 'synthetic video');
+        for ($i = 0; $i < (int) $n; $i++) {
+            $DB->insert_record('quizaccess_tagproctoring_events', (object) [
+                'quizid' => $activity->id, 'userid' => $student->id, 'attemptid' => $attemptid,
+                'timecreated' => time() - 90 + $i, 'eventtype' => 'tabswitch',
+            ]);
+        }
+    }
+
+    /**
+     * Mark a student's attempt valid.
+     *
+     * @Given /^the proctoring attempt of "(?P<user>[^"]*)" at "(?P<quiz>[^"]*)" is marked valid$/
+     * @param string $user Username.
+     * @param string $quiz Quiz name.
+     */
+    public function mark_attempt_valid(string $user, string $quiz): void {
+        global $DB, $USER;
+        $student = $DB->get_record('user', ['username' => $user], '*', MUST_EXIST);
+        $activity = $DB->get_record('quiz', ['name' => $quiz], '*', MUST_EXIST);
+        $attempt = $DB->get_record('quiz_attempts', ['quiz' => $activity->id, 'userid' => $student->id], '*', MUST_EXIST);
+        \quizaccess_tagproctoring\local\scan_record::set_override((int) $attempt->id, true, (int) $USER->id);
+    }
+
+    /**
      * Click "Next" through every exam rule slide and accept the last one ("I Agree & Continue").
      *
      * @Given /^I accept the proctoring exam rules$/
@@ -70,6 +127,17 @@ class behat_quizaccess_tagproctoring extends behat_base {
                 $this->getSession()
             );
         }
+    }
+
+    /**
+     * Open the room scan step directly when camera photos cannot be captured.
+     *
+     * @Given /^I go straight to the proctoring room scan step$/
+     */
+    public function i_go_straight_to_the_proctoring_room_scan_step(): void {
+        $this->getSession()->wait(10000, 'typeof window.tagproctoringBehatRoomScan === "function"');
+        $this->getSession()->executeScript('window.tagproctoringBehatRoomScan();');
+        $this->ensure_element_is_visible('#tagwiz-rs-start', 'css_element');
     }
 
     /**

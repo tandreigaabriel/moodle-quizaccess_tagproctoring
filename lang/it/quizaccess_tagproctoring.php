@@ -44,6 +44,7 @@ $string['deletescan_description'] = 'Verranno eliminati definitivamente il video
 $string['deletescan_heading'] = 'Eliminare i dati di scansione per {$a->user} (Quiz: {$a->quiz})?';
 $string['deletescan_success'] = 'Dati di scansione eliminati.';
 $string['deletescan_title'] = 'Elimina dati scansione';
+$string['duration'] = 'Durata della scansione della stanza (secondi)';
 $string['email_attempt_body'] = 'Uno studente ha consegnato un tentativo di quiz supervisionato con segnalazioni di supervisione registrate.
 
 Studente:       {$a->student}
@@ -366,6 +367,7 @@ $string['settings_emailrecipients_desc'] = 'Inserisci gli indirizzi e-mail che d
 $string['settings_enableevents'] = 'Abilita tracciamento eventi sospetti';
 $string['settings_enableevents_desc'] = 'Registra cambi di scheda, copia/incolla, DevTools e altri eventi sospetti.';
 $string['settings_enableroomscan'] = 'Abilita il passaggio di scansione della stanza';
+$string['settings_enableroomscan_desc'] = 'Se abilitato, gli studenti devono registrare un breve video di scansione della stanza prima di iniziare l\'esame.';
 $string['settings_enablescreenshots'] = 'Abilita screenshot webcam';
 $string['settings_enablescreenshots_desc'] = 'Cattura screenshot periodici dalla webcam durante i tentativi di quiz.';
 $string['settings_event_dedupe_seconds'] = 'Finestra di ripetizione dello stesso evento (secondi)';

@@ -60,6 +60,12 @@ try {
         'id' => $attemptid, 'userid' => $USER->id, 'quiz' => $quizid, 'state' => 'inprogress',
     ], '*', MUST_EXIST);
 
+    if (\quizaccess_tagproctoring\local\scan_record::is_practice((int) $quizid)) {
+        ob_end_clean();
+        echo json_encode(['status' => 'ok', 'skipped' => true, 'reason' => 'practice']);
+        exit;
+    }
+
     if (empty($_FILES['screenshot']) || !is_uploaded_file($_FILES['screenshot']['tmp_name'])) {
         ob_end_clean();
         http_response_code(400);
@@ -129,7 +135,9 @@ try {
 
     $fs = get_file_storage();
     // Append a short uniqid suffix so concurrent uploads in the same second never collide.
-    $filename = $source . '_' . $attemptid . '_' . $USER->id . '_' . time() . '_' . substr(uniqid(), -8) . '.jpg';
+    $camera = optional_param('camera', 0, PARAM_BOOL);
+    $filename = $source . ($camera ? '_cam' : '') . '_' . $attemptid . '_' . $USER->id . '_' . time()
+        . '_' . substr(uniqid(), -8) . '.jpg';
 
     $fileinfo = [
         'contextid' => $context->id,

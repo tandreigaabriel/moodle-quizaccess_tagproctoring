@@ -44,6 +44,7 @@ $string['deletescan_description'] = 'Це назавжди видалить ві
 $string['deletescan_heading'] = 'Видалити дані сканування для {$a->user} (Тест: {$a->quiz})?';
 $string['deletescan_success'] = 'Дані сканування видалено.';
 $string['deletescan_title'] = 'Видалити дані сканування';
+$string['duration'] = 'Тривалість огляду кімнати (секунди)';
 $string['email_attempt_body'] = 'Студент надіслав спробу тесту з прокторингом, у якій зафіксовано позначки прокторингу.
 
 Студент:        {$a->student}
@@ -366,6 +367,7 @@ $string['settings_emailrecipients_desc'] = 'Введіть електронні 
 $string['settings_enableevents'] = 'Увімкнути відстеження підозрілих подій';
 $string['settings_enableevents_desc'] = 'Реєструвати перемикання вкладок, копіювання/вставку, DevTools та інші підозрілі події.';
 $string['settings_enableroomscan'] = 'Увімкнути крок сканування кімнати';
+$string['settings_enableroomscan_desc'] = 'Якщо ввімкнено, студенти мають записати коротке відео сканування кімнати перед початком іспиту.';
 $string['settings_enablescreenshots'] = 'Увімкнути знімки з веб-камери';
 $string['settings_enablescreenshots_desc'] = 'Робити періодичні знімки з веб-камери під час спроб тесту.';
 $string['settings_event_dedupe_seconds'] = 'Вікно повтору однакової події (секунди)';

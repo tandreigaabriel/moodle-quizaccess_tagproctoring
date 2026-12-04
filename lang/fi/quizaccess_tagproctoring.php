@@ -44,6 +44,7 @@ $string['deletescan_description'] = 'Tämä poistaa pysyvästi tämän opiskelij
 $string['deletescan_heading'] = 'Poistetaanko {$a->user} skannaustiedot (Tentti: {$a->quiz})?';
 $string['deletescan_success'] = 'Skannaustiedot poistettu.';
 $string['deletescan_title'] = 'Poista skannaustiedot';
+$string['duration'] = 'Huoneentarkastuksen kesto (sekuntia)';
 $string['email_attempt_body'] = 'Opiskelija on palauttanut valvotun tenttisuorituksen, johon on kirjattu valvontamerkintöjä.
 
 Opiskelija:     {$a->student}
@@ -366,6 +367,7 @@ $string['settings_emailrecipients_desc'] = 'Anna sähköpostiosoitteet, joiden t
 $string['settings_enableevents'] = 'Ota epäilyttävien tapahtumien seuranta käyttöön';
 $string['settings_enableevents_desc'] = 'Kirjaa välilehtien vaihdot, kopiointi/liittäminen, DevTools ja muut epäilyttävät tapahtumat.';
 $string['settings_enableroomscan'] = 'Ota huoneskannausvaihe käyttöön';
+$string['settings_enableroomscan_desc'] = 'Kun käytössä, opiskelijoiden on tallennettava lyhyt huoneskannausvideo ennen tentin aloittamista.';
 $string['settings_enablescreenshots'] = 'Ota web-kameran kuvakaappaukset käyttöön';
 $string['settings_enablescreenshots_desc'] = 'Ota jaksottaisia web-kameran kuvakaappauksia tenttiyrityksen aikana.';
 $string['settings_event_dedupe_seconds'] = 'Saman tapahtuman toistoikkuna (sekuntia)';

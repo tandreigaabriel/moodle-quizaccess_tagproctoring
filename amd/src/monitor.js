@@ -47,26 +47,26 @@ function(Ajax, I18n, Templates, Notification) {
     var webcamStream = null;
     // Overlay strings loaded from Moodle lang on init.
     var OS = {};
-    var liveVideo = null;          // persistent hidden video element for webcam frame capture
-    var screenVideo = null;        // persistent hidden video element for screen-share frame capture
+    var liveVideo = null; // Persistent hidden video element for webcam frame capture
+    var screenVideo = null; // Persistent hidden video element for screen-share frame capture
     var cfg = {};
     var statusBarWebcamDot = null;
     var statusBarScreenDot = null;
 
     // Face-turn / face-away detection.
     var faceDetectModel = null;
-    var noFaceCount     = 0;      // consecutive 3-s polls with no face in frame
-    var lastNoFaceShot  = 0;      // Date.now() of last face-away screenshot
-    var multiFaceCount  = 0;      // consecutive 3-s polls with more than one face
-    var lastMultiFaceShot = 0;    // Date.now() of last multiple-faces event
-    var faceTurnCount   = 0;      // consecutive 3-s polls with the head turned to the side
-    var lastFaceTurnShot = 0;     // Date.now() of last face-turn event
-    var periodicShots   = 0;      // periodic webcam captures uploaded in this session
+    var noFaceCount = 0; // Consecutive 3-s polls with no face in frame
+    var lastNoFaceShot = 0; // Date.now() of last face-away screenshot
+    var multiFaceCount = 0; // Consecutive 3-s polls with more than one face
+    var lastMultiFaceShot = 0; // Date.now() of last multiple-faces event
+    var faceTurnCount = 0; // Consecutive 3-s polls with the head turned to the side
+    var lastFaceTurnShot = 0; // Date.now() of last face-turn event
+    var periodicShots = 0; // Periodic webcam captures uploaded in this session
 
     // Cached last-good frame so screenshots succeed even when live videos are paused.
     var lastFrameCanvas = null;
-    var lastEventShotSent = 0;     // time of the last event-triggered capture (periodic ones excluded)
-    var T = {};                    // admin "Timings and limits" (cfg.timings), filled in init()
+    var lastEventShotSent = 0; // Time of the last event-triggered capture (periodic ones excluded)
+    var T = {}; // Admin "Timings and limits" (cfg.timings), filled in init()
     var TIMING_DEFAULTS = {faceCheckInterval: 3, faceAwaySeconds: 9, faceTurnSeconds: 9, multipleFacesSeconds: 6,
         faceAlertCooldown: 30, devtoolsCheckInterval: 10, devtoolsSizeThreshold: 160, multipleScreenWait: 300, screenshotWidth: 960,
         webcamWidth: 480, screenshotQuality: 55, frameCacheMs: 2000, syncIntervalMs: 2000, eventShotGraceMs: 500};
@@ -84,9 +84,9 @@ function(Ajax, I18n, Templates, Notification) {
     // Screenshot rate-limiting: enforce a minimum gap between uploads and prevent
     // concurrent requests. With 800+ simultaneous students this avoids server overload.
     var lastScreenshotSent = 0;
-    var screenshotInFlight = false;  // a periodic upload is running
-    var evidenceQueue = [];           // frames of stored events waiting for the minimum gap
-    var evidenceSending = false;      // an event-evidence upload is running
+    var screenshotInFlight = false; // A periodic upload is running
+    var evidenceQueue = []; // Frames of stored events waiting for the minimum gap
+    var evidenceSending = false; // An event-evidence upload is running
 
     /**
      * Detect the current browser name and version from the user-agent string.
@@ -96,11 +96,21 @@ function(Ajax, I18n, Templates, Notification) {
     function detectBrowser() {
         var ua = navigator.userAgent;
         var m;
-        if ((m = ua.match(/Edg\/(\d+)/)))    { return 'Edge ' + m[1]; }
-        if ((m = ua.match(/OPR\/(\d+)/)))    { return 'Opera ' + m[1]; }
-        if ((m = ua.match(/Firefox\/(\d+)/))){ return 'Firefox ' + m[1]; }
-        if ((m = ua.match(/Version\/(\d+).+Safari/))) { return 'Safari ' + m[1]; }
-        if ((m = ua.match(/Chrome\/(\d+)/))) { return 'Chrome ' + m[1]; }
+        if ((m = ua.match(/Edg\/(\d+)/))) {
+            return 'Edge ' + m[1];
+        }
+        if ((m = ua.match(/OPR\/(\d+)/))) {
+            return 'Opera ' + m[1];
+        }
+        if ((m = ua.match(/Firefox\/(\d+)/))) {
+            return 'Firefox ' + m[1];
+        }
+        if ((m = ua.match(/Version\/(\d+).+Safari/))) {
+            return 'Safari ' + m[1];
+        }
+        if ((m = ua.match(/Chrome\/(\d+)/))) {
+            return 'Chrome ' + m[1];
+        }
         return I18n.get('ui_unknown_browser');
     }
 
@@ -111,13 +121,27 @@ function(Ajax, I18n, Templates, Notification) {
      */
     function detectOS() {
         var ua = navigator.userAgent;
-        if (/Windows NT 10/.test(ua)) { return 'Windows 10/11'; }
-        if (/Windows NT 6\.3/.test(ua)) { return 'Windows 8.1'; }
-        if (/Windows/.test(ua)) { return 'Windows'; }
-        if (/Mac OS X/.test(ua)) { return 'macOS'; }
-        if (/Linux/.test(ua)) { return 'Linux'; }
-        if (/Android/.test(ua)) { return 'Android'; }
-        if (/iPhone|iPad/.test(ua)) { return 'iOS'; }
+        if (/Windows NT 10/.test(ua)) {
+            return 'Windows 10/11';
+        }
+        if (/Windows NT 6\.3/.test(ua)) {
+            return 'Windows 8.1';
+        }
+        if (/Windows/.test(ua)) {
+            return 'Windows';
+        }
+        if (/Mac OS X/.test(ua)) {
+            return 'macOS';
+        }
+        if (/Linux/.test(ua)) {
+            return 'Linux';
+        }
+        if (/Android/.test(ua)) {
+            return 'Android';
+        }
+        if (/iPhone|iPad/.test(ua)) {
+            return 'iOS';
+        }
         return I18n.get('ui_unknown_os');
     }
 
@@ -176,6 +200,37 @@ function(Ajax, I18n, Templates, Notification) {
     }
 
     /**
+     * Hide RequireJS's AMD flag (define.amd) while a UMD library loads, so TF.js / COCO-SSD / BlazeFace register
+     * as browser globals instead of anonymous AMD modules. define() itself stays in place: Moodle may load its own
+     * modules at the same moment (hiding define broke them: "define is not a function"). Counted on window so
+     * overlapping loads (monitor + recorder) put the flag back only once, after the last one.
+     */
+    function hideAmd() {
+        var d = window.define;
+        if (!d) {
+            return;
+        }
+        if (!window.tagproctoringAmdHold) {
+            window.tagproctoringSavedAmd = d.amd;
+            d.amd = undefined;
+        }
+        window.tagproctoringAmdHold = (window.tagproctoringAmdHold || 0) + 1;
+    }
+
+    /**
+     * Put define.amd back after the last overlapping library load finished.
+     */
+    function restoreAmd() {
+        if (!window.tagproctoringAmdHold) {
+            return;
+        }
+        window.tagproctoringAmdHold--;
+        if (!window.tagproctoringAmdHold && window.define) {
+            window.define.amd = window.tagproctoringSavedAmd;
+        }
+    }
+
+    /**
      * Dynamically load an external script while hiding RequireJS define
      * to prevent "Mismatched anonymous define()" errors from TF.js / BlazeFace.
      *
@@ -183,18 +238,46 @@ function(Ajax, I18n, Templates, Notification) {
      * @param {Function} callback Called with no args on success, ("error") on failure.
      */
     function loadScript(src, callback) {
-        if (document.querySelector('script[src="' + src + '"]')) {
-            callback();
-            return;
+        var called = false;
+        var finish = function(err) {
+            if (!called) {
+                called = true;
+                callback(err);
+            }
+        };
+        // One shared download per library for the whole page (monitor.js and recorder.js both load TF.js):
+        // a second caller waits for the first download instead of continuing before the library is ready.
+        var reg = window.tagproctoringScripts = window.tagproctoringScripts || {};
+        var pending = reg[src];
+        if (!pending) {
+            if (document.querySelector('script[src="' + src + '"]')) {
+                finish();
+                return;
+            }
+            // Download first with nothing hidden, then run the code in one go: define.amd is hidden only while
+            // the library starts (synchronously), so Moodle code that checks define.amd at the same moment (icon
+            // system, notifications: "SystemClass is not a constructor") can never see it missing.
+            pending = fetch(src, {credentials: 'same-origin'}).then(function(r) {
+                if (!r.ok) {
+                    throw new Error('HTTP ' + r.status);
+                }
+                return r.text();
+            }).then(function(code) {
+                var s = document.createElement('script');
+                s.text = code + '\n//# sourceURL=' + src;
+                hideAmd();
+                document.head.appendChild(s);
+                restoreAmd();
+                return true;
+            });
+            reg[src] = pending;
         }
-        var savedDefine = window.define;
-        window.define = undefined;
-        var s = document.createElement('script');
-        s.src = src;
-        s.async = true;
-        s.onload  = function() { window.define = savedDefine; callback(); };
-        s.onerror = function() { window.define = savedDefine; callback('error'); };
-        document.head.appendChild(s);
+        pending.then(function() {
+            finish();
+            return true;
+        }).catch(function() {
+            finish('error');
+        });
     }
 
     /**
@@ -213,7 +296,9 @@ function(Ajax, I18n, Templates, Notification) {
                           'opacity:0;pointer-events:none';
         v.srcObject = webcamStream;
         document.body.appendChild(v);
-        v.play().catch(function() {});
+        v.play().catch(function() {
+            // Nothing to do.
+        });
         liveVideo = v;
     }
 
@@ -231,29 +316,41 @@ function(Ajax, I18n, Templates, Notification) {
         ].join('');
         document.body.appendChild(el);
         renderInto('monitor_sharestop', OS, el).then(function() {
-
-        document.getElementById('tagproctor-ss-restart').addEventListener('click', function() {
-            el.style.display = 'none';
-            ownScreenShareActive = true;
-            awaitingScreenShare  = true;
-            navigator.mediaDevices.getDisplayMedia({
-                video: {displaySurface: 'monitor'},
-                audio: false
-            }).then(function(stream) {
-                ownScreenShareActive = false;
-                awaitingScreenShare  = false;
-                if (el.parentNode) {
-                    el.parentNode.removeChild(el);
-                }
-                createScreenVideo(stream);
-            }).catch(function() {
-                ownScreenShareActive = false;
-                awaitingScreenShare  = false;
-                logEvent('screensharefailed', I18n.get('ui_student_failed_to_restart_screen_sharing'));
-                el.style.display = 'flex'; // show overlay again if they cancelled
+            document.getElementById('tagproctor-ss-restart').addEventListener('click', function() {
+                restartScreenShare(el);
             });
-        });
+            return;
         }).catch(Notification.exception);
+    }
+
+    /**
+     * Ask the student to share the screen again after sharing stopped.
+     *
+     * @param {HTMLElement} el The "screen sharing stopped" overlay.
+     */
+    function restartScreenShare(el) {
+        el.style.display = 'none';
+        ownScreenShareActive = true;
+        awaitingScreenShare = true;
+        navigator.mediaDevices.getDisplayMedia({
+            video: {displaySurface: 'monitor'},
+            audio: false
+        }).then(function(stream) {
+            ownScreenShareActive = false;
+            awaitingScreenShare = false;
+            if (el.parentNode) {
+                el.parentNode.removeChild(el);
+            }
+            createScreenVideo(stream);
+            // Full-screen changes are ignored while the share picker is open: check again now.
+            document.dispatchEvent(new CustomEvent('tagproctoring:fsrecheck'));
+            return;
+        }).catch(function() {
+            ownScreenShareActive = false;
+            awaitingScreenShare = false;
+            logEvent('screensharefailed', I18n.get('ui_student_failed_to_restart_screen_sharing'));
+            el.style.display = 'flex'; // Show overlay again if they cancelled
+        });
     }
 
     /**
@@ -274,7 +371,9 @@ function(Ajax, I18n, Templates, Notification) {
                           'opacity:0;pointer-events:none';
         v.srcObject = stream;
         document.body.appendChild(v);
-        v.play().catch(function() {});
+        v.play().catch(function() {
+            // Nothing to do.
+        });
         screenVideo = v;
         updateStatusScreen(true);
 
@@ -314,9 +413,10 @@ function(Ajax, I18n, Templates, Notification) {
         var w = src.videoWidth || 320;
         var h = src.videoHeight || 240;
         var scale = Math.min(T.screenshotWidth / w, 1);
-        lastFrameCanvas.width  = Math.round(w * scale);
+        lastFrameCanvas.width = Math.round(w * scale);
         lastFrameCanvas.height = Math.round(h * scale);
         lastFrameCanvas.getContext('2d').drawImage(src, 0, 0, lastFrameCanvas.width, lastFrameCanvas.height);
+        lastFrameCanvas.tagCamera = (src === liveVideo);
     }
 
     /**
@@ -338,20 +438,24 @@ function(Ajax, I18n, Templates, Notification) {
             var h = screenVideo.videoHeight;
             // Scale down to the admin "Screen capture width" — smaller reduces storage and I/O.
             var scale = Math.min(T.screenshotWidth / w, 1);
-            canvas.width  = Math.round(w * scale);
+            canvas.width = Math.round(w * scale);
             canvas.height = Math.round(h * scale);
             canvas.getContext('2d').drawImage(screenVideo, 0, 0, canvas.width, canvas.height);
         } else if (liveVideo && liveVideo.readyState >= 2) {
             // Webcam frame — evidence of who is in front of the camera, and the fallback when
             // screen share is unavailable.
-            canvas.width  = wantWebcam ? T.webcamWidth : 256;
+            // Full webcam size also when a screen event falls back to the webcam (screen sharing off):
+            // the picture is marked so the report calls it a webcam photo, not a screenshot.
+            canvas.width = T.webcamWidth;
+            canvas.tagCamera = true;
             canvas.height = Math.round(canvas.width * 3 / 4);
             canvas.getContext('2d').drawImage(liveVideo, 0, 0, canvas.width, canvas.height);
         } else if (lastFrameCanvas && lastFrameCanvas.width > 0) {
             // Both live videos are paused — copy the last cached frame (the cache keeps changing).
-            canvas.width  = lastFrameCanvas.width;
+            canvas.width = lastFrameCanvas.width;
             canvas.height = lastFrameCanvas.height;
             canvas.getContext('2d').drawImage(lastFrameCanvas, 0, 0);
+            canvas.tagCamera = !!lastFrameCanvas.tagCamera;
         } else {
             return null;
         }
@@ -373,19 +477,22 @@ function(Ajax, I18n, Templates, Notification) {
             }
             var fd = new FormData();
             fd.append('screenshot', blob, 'shot.jpg');
-            fd.append('cmid',      cfg.cmid);
+            fd.append('cmid', cfg.cmid);
             fd.append('attemptid', cfg.attemptid);
-            fd.append('sesskey',   M.cfg.sesskey);
-            fd.append('source',    trigger || 'screen');
+            fd.append('sesskey', M.cfg.sesskey);
+            fd.append('source', trigger || 'screen');
+            if (canvas.tagCamera) {
+                fd.append('camera', 1);
+            }
             fetch(M.cfg.wwwroot + '/mod/quiz/accessrule/tagproctoring/screenshot_upload.php', {
                 method: 'POST',
                 body: fd,
                 credentials: 'same-origin'
             }).then(function() {
-                done();
+                setTimeout(done, 0);
                 return null;
             }).catch(function() {
-                done();
+                setTimeout(done, 0);
             });
         }, 'image/jpeg', T.screenshotQuality / 100);
     }
@@ -505,6 +612,19 @@ function(Ajax, I18n, Templates, Notification) {
      * If the student's face turns significantly, log an event and capture a screenshot.
      */
     function loadFaceDetection() {
+        /**
+         * Load the face model and start face monitoring (optional: ignored if it fails).
+         */
+        function loadFaceDetectModel() {
+            window.blazeface.load().then(function(model) {
+                faceDetectModel = model;
+                startFaceMonitor();
+                return;
+            }).catch(function() {
+                // Face monitoring is optional.
+            });
+        }
+
         var TFJS = (cfg && cfg.vendorBase)
             ? cfg.vendorBase + '/js/tf.min.js'
             : 'https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.11.0/dist/tf.min.js';
@@ -520,10 +640,7 @@ function(Ajax, I18n, Templates, Notification) {
                 if (e2 || !window.blazeface) {
                     return;
                 }
-                window.blazeface.load().then(function(model) {
-                    faceDetectModel = model;
-                    startFaceMonitor();
-                }).catch(function() {});
+                loadFaceDetectModel();
             });
         });
     }
@@ -534,11 +651,15 @@ function(Ajax, I18n, Templates, Notification) {
      * indicates the student is looking significantly to the side.
      */
     function startFaceMonitor() {
+        // Never start a check while the previous one is still running (slow computers).
+        var faceCheckBusy = false;
         setInterval(function() {
-            if (!faceDetectModel || !liveVideo || liveVideo.readyState < 2) {
+            if (faceCheckBusy || !faceDetectModel || !liveVideo || liveVideo.readyState < 2) {
                 return;
             }
+            faceCheckBusy = true;
             faceDetectModel.estimateFaces(liveVideo, false).then(function(faces) {
+                faceCheckBusy = false;
                 // No face in frame — student may have left the camera. Flag after "Face away
                 // seconds" of consecutive no-face polls to avoid false positives.
                 if (!faces || faces.length === 0) {
@@ -554,7 +675,7 @@ function(Ajax, I18n, Templates, Notification) {
                     return;
                 }
 
-                noFaceCount = 0; // reset when face is visible again
+                noFaceCount = 0; // Reset when face is visible again
 
                 if (faces.length > 1) {
                     // A second person in frame: flag after "Second person seconds", at most once
@@ -592,7 +713,10 @@ function(Ajax, I18n, Templates, Notification) {
                 } else {
                     faceTurnCount = 0;
                 }
-            }).catch(function() {});
+                return;
+            }).catch(function() {
+                faceCheckBusy = false;
+            });
         }, T.faceCheckInterval * 1000);
     }
 
@@ -662,10 +786,13 @@ function(Ajax, I18n, Templates, Notification) {
             var m = Math.floor((elapsed % 3600) / 60);
             var s = elapsed % 60;
             var display = (h > 0 ? pad(h) + ':' : '') + pad(m) + ':' + pad(s);
-            if (timerEl) { timerEl.textContent = display; }
+            if (timerEl) {
+                timerEl.textContent = display;
+            }
         }, 1000);
         updateStatusWebcam(!!webcamStream);
         updateStatusScreen(!!screenVideo);
+            return;
         }).catch(Notification.exception);
     }
 
@@ -681,10 +808,14 @@ function(Ajax, I18n, Templates, Notification) {
         var lbl = document.getElementById('tp-sb-lbl-cam');
         if (active) {
             statusBarWebcamDot.className = 'tp-sb-dot active';
-            if (lbl) { lbl.style.color = '#e2e8f0'; lbl.textContent = I18n.get('ui_webcam_active'); }
+            if (lbl) {
+                lbl.style.color = '#e2e8f0'; lbl.textContent = I18n.get('ui_webcam_active');
+            }
         } else {
             statusBarWebcamDot.className = 'tp-sb-dot';
-            if (lbl) { lbl.style.color = '#6b7280'; lbl.textContent = I18n.get('ui_webcam_inactive'); }
+            if (lbl) {
+                lbl.style.color = '#6b7280'; lbl.textContent = I18n.get('ui_webcam_inactive');
+            }
         }
     }
 
@@ -700,10 +831,14 @@ function(Ajax, I18n, Templates, Notification) {
         var lbl = document.getElementById('tp-sb-lbl-scr');
         if (active) {
             statusBarScreenDot.className = 'tp-sb-dot active';
-            if (lbl) { lbl.style.color = '#e2e8f0'; lbl.textContent = I18n.get('ui_screen_shared'); }
+            if (lbl) {
+                lbl.style.color = '#e2e8f0'; lbl.textContent = I18n.get('ui_screen_shared');
+            }
         } else {
             statusBarScreenDot.className = 'tp-sb-dot';
-            if (lbl) { lbl.style.color = '#6b7280'; lbl.textContent = I18n.get('ui_screen_share_stopped'); }
+            if (lbl) {
+                lbl.style.color = '#6b7280'; lbl.textContent = I18n.get('ui_screen_share_stopped');
+            }
         }
     }
 
@@ -722,6 +857,7 @@ function(Ajax, I18n, Templates, Notification) {
                 setInterval(cacheLatestFrame, T.frameCacheMs);
                 // Load face detection in the background — non-blocking.
                 loadFaceDetection();
+                return;
             })
             .catch(function() {
                 logEvent('nocamera', I18n.get('ui_webcam_unavailable_during_attempt'));
@@ -818,17 +954,102 @@ function(Ajax, I18n, Templates, Notification) {
         }
     }
 
+    // One departure from the exam = one violation. Switching to another tab in Chrome also takes the
+    // focus away from the window and leaves full screen, so the browser reports up to three signals
+    // within about a second. They are collected here and logged as ONE event of the most specific
+    // type: tabswitch (page hidden), else windowblur (other window/app), else fullscreenexit.
+    var pageUnloading = false;
+    var away = {open: false, type: '', timer: null, signals: {}, closedType: '', closedAt: 0};
+    var awayCounts = {tabswitch: 0, windowblur: 0, fullscreenexit: 0};
+
     /**
-     * Log tab-switch and window-blur events, and capture a screenshot each time.
+     * Note one away signal from the browser.
+     * @param {string} signal 'hidden', 'blur' or 'fsexit'
+     */
+    function noteAway(signal) {
+        if (pageUnloading || awaitingScreenShare) {
+            return;
+        }
+        // Already counted, unless only full screen was left before and the student now leaves the page too.
+        if (away.open && !(away.type === 'fullscreenexit' && signal !== 'fsexit')) {
+            return;
+        }
+        // Chrome often reports the full-screen exit of a tab switch only when the student comes back
+        // to the exam tab: that exit belongs to the departure just counted, not a new one.
+        if (signal === 'fsexit' && away.closedType && away.closedType !== 'fullscreenexit' &&
+                Date.now() - away.closedAt < 3000) {
+            return;
+        }
+        away.signals[signal] = true;
+        if (!away.timer) {
+            away.timer = setTimeout(logAway, 1200);
+        }
+    }
+
+    /**
+     * Decide what the student did by the page state now, or by the confirmed signals if the student is already back.
+     */
+    function logAway() {
+        var signals = away.signals;
+        away.timer = null;
+        away.signals = {};
+        if (pageUnloading || awaitingScreenShare) {
+            return;
+        }
+        var type;
+        if (document.hidden || signals.hidden) {
+            type = 'tabswitch';
+        } else if (!document.hasFocus() || signals.blur) {
+            type = 'windowblur';
+        } else if (signals.fsexit) {
+            type = 'fullscreenexit';
+        } else {
+            return; // No confirmed signal (a system dialog took the focus briefly): nothing to record.
+        }
+        away.open = true;
+        away.type = type;
+        awayCounts[type]++;
+        var detail;
+        if (type === 'tabswitch') {
+            detail = I18n.get('ui_exam_page_was_hidden_count') + awayCounts.tabswitch;
+        } else if (type === 'windowblur') {
+            detail = I18n.get('ui_student_switched_away_from_the_exam_window');
+        } else {
+            detail = I18n.get('ui_student_exited_fullscreen_count') + awayCounts.fullscreenexit;
+        }
+        if (type !== 'fullscreenexit' && signals.fsexit) {
+            detail += ' (' + I18n.get('ui_away_also_left_fullscreen') + ')';
+        }
+        logEventWithEvidence(type, detail);
+        backAtExam();
+    }
+
+    /** The student is back: the next departure is a new violation. */
+    function backAtExam() {
+        if (!away.open || document.hidden || !document.hasFocus()) {
+            return;
+        }
+        var fs = !!(document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement);
+        // A full-screen-only incident ends when full screen is back; the others when the page is back.
+        if (away.type !== 'fullscreenexit' || fs) {
+            away.open = false;
+            away.closedType = away.type;
+            away.closedAt = Date.now();
+        }
+    }
+
+    /**
+     * Watch for the student leaving the exam page or window (one event per departure, see noteAway).
      */
     function detectTabSwitch() {
-        var switchCount = 0;
-        var pageUnloading = false;
-
         // Set flag so blur during navigation (Finish attempt, etc.) is ignored.
         window.addEventListener('beforeunload', function() {
             pageUnloading = true;
         });
+        window.addEventListener('focus', backAtExam);
+        document.addEventListener('visibilitychange', backAtExam);
+        document.addEventListener('fullscreenchange', backAtExam);
+        document.addEventListener('webkitfullscreenchange', backAtExam);
 
         document.addEventListener("visibilitychange", function() {
             if (document.hidden) {
@@ -841,8 +1062,7 @@ function(Ajax, I18n, Templates, Notification) {
                     if (pageUnloading || awaitingScreenShare || !document.hidden) {
                         return;
                     }
-                    switchCount++;
-                    logEventWithEvidence('tabswitch', I18n.get('ui_exam_page_was_hidden_count') + switchCount);
+                    noteAway('hidden');
                 }, 1000);
             }
         });
@@ -857,7 +1077,7 @@ function(Ajax, I18n, Templates, Notification) {
                 if (pageUnloading || document.hasFocus()) {
                     return;
                 }
-                logEventWithEvidence('windowblur', I18n.get('ui_student_switched_away_from_the_exam_window'));
+                noteAway('blur');
             }, 500);
         });
     }
@@ -916,7 +1136,9 @@ function(Ajax, I18n, Templates, Notification) {
                         document.documentElement.webkitRequestFullscreen ||
                         document.documentElement.mozRequestFullScreen;
             if (fsReq) {
-                fsReq.call(document.documentElement).catch(function() {});
+                fsReq.call(document.documentElement).catch(function() {
+                    // Nothing to do.
+                });
             }
         }
 
@@ -925,6 +1147,20 @@ function(Ajax, I18n, Templates, Notification) {
          * Called on the same user gesture as enterFs() so the browser allows it.
          */
         function requestScreenShare() {
+            /**
+             * Try to enter fullscreen; a refusal is fine (the fullscreen overlay handles it).
+             */
+            function requestFullscreenQuietly() {
+                var fsReq = document.documentElement.requestFullscreen ||
+                            document.documentElement.webkitRequestFullscreen ||
+                            document.documentElement.mozRequestFullScreen;
+                if (fsReq) {
+                    fsReq.call(document.documentElement).catch(function() {
+                        // Fullscreen refused: nothing to do.
+                    });
+                }
+            }
+
             if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
                 return;
             }
@@ -937,17 +1173,11 @@ function(Ajax, I18n, Templates, Notification) {
                 ownScreenShareActive = false;
                 awaitingScreenShare = false;
                 createScreenVideo(stream);
-                // requestFullscreen inside a Promise .then() is not a direct user gesture,
+                // RequestFullscreen inside a Promise .then() is not a direct user gesture,
                 // so some browsers block it. A short setTimeout works in Chromium and
                 // harmlessly falls back to the fullscreen overlay elsewhere.
-                setTimeout(function() {
-                    var fsReq = document.documentElement.requestFullscreen ||
-                                document.documentElement.webkitRequestFullscreen ||
-                                document.documentElement.mozRequestFullScreen;
-                    if (fsReq) {
-                        fsReq.call(document.documentElement).catch(function() {});
-                    }
-                }, 100);
+                setTimeout(requestFullscreenQuietly, 100);
+                return;
             }).catch(function() {
                 ownScreenShareActive = false;
                 awaitingScreenShare = false;
@@ -958,37 +1188,37 @@ function(Ajax, I18n, Templates, Notification) {
         function renderOverlay() {
             var title, msg, sub, btnText, btnBg, borderCol, panelBg, countLine;
             if (exitCount === 0) {
-                title     = I18n.get('ui_full_screen_required');
-                msg       = I18n.get('ui_this_exam_must_be_taken_in_full_screen_with_screen_sharing_active');
-                sub       = I18n.get('monitor_select_screen');
-                btnText   = I18n.get('ui_enter_full_screen');
-                btnBg     = '#334155';
+                title = I18n.get('ui_full_screen_required');
+                msg = I18n.get('ui_this_exam_must_be_taken_in_full_screen_with_screen_sharing_active');
+                sub = I18n.get('monitor_select_screen');
+                btnText = I18n.get('ui_enter_full_screen');
+                btnBg = '#334155';
                 borderCol = 'rgba(51,65,85,.55)';
-                panelBg   = 'rgba(51,65,85,.18)';
+                panelBg = 'rgba(51,65,85,.18)';
             } else if (exitCount === 1) {
-                title     = I18n.get('ui_exam_monitoring_alert');
-                msg       = I18n.get('ui_you_exited_fullscreen_this_has_been_recorded_as_a_violation');
-                sub       = I18n.get('ui_please_return_to_fullscreen_immediately_to_continue_your_exam');
-                btnText   = I18n.get('ui_return_to_full_screen');
-                btnBg     = '#b45309';
+                title = I18n.get('ui_exam_monitoring_alert');
+                msg = I18n.get('ui_you_exited_fullscreen_this_has_been_recorded_as_a_violation');
+                sub = I18n.get('ui_please_return_to_fullscreen_immediately_to_continue_your_exam');
+                btnText = I18n.get('ui_return_to_full_screen');
+                btnBg = '#b45309';
                 borderCol = 'rgba(234,179,8,.60)';
-                panelBg   = 'rgba(234,179,8,.10)';
+                panelBg = 'rgba(234,179,8,.10)';
             } else if (exitCount === 2) {
-                title     = I18n.get('ui_repeated_violation_recorded');
-                msg       = I18n.get('monitor_repeated', exitCount);
-                sub       = I18n.get('ui_return_to_fullscreen_immediately_to_continue_your_exam');
-                btnText   = I18n.get('ui_return_to_full_screen_now');
-                btnBg     = '#c2410c';
+                title = I18n.get('ui_repeated_violation_recorded');
+                msg = I18n.get('monitor_repeated', exitCount);
+                sub = I18n.get('ui_return_to_fullscreen_immediately_to_continue_your_exam');
+                btnText = I18n.get('ui_return_to_full_screen_now');
+                btnBg = '#c2410c';
                 borderCol = 'rgba(249,115,22,.65)';
-                panelBg   = 'rgba(249,115,22,.12)';
+                panelBg = 'rgba(249,115,22,.12)';
             } else {
-                title     = I18n.get('ui_critical_multiple_violations');
-                msg       = I18n.get('monitor_critical', exitCount);
-                sub       = I18n.get('ui_further_violations_will_result_in_your_exam_being_flagged_for_review');
-                btnText   = I18n.get('ui_return_to_full_screen_now');
-                btnBg     = '#b91c1c';
+                title = I18n.get('ui_critical_multiple_violations');
+                msg = I18n.get('monitor_critical', exitCount);
+                sub = I18n.get('ui_further_violations_will_result_in_your_exam_being_flagged_for_review');
+                btnText = I18n.get('ui_return_to_full_screen_now');
+                btnBg = '#b91c1c';
                 borderCol = 'rgba(239,68,68,.70)';
-                panelBg   = 'rgba(239,68,68,.14)';
+                panelBg = 'rgba(239,68,68,.14)';
             }
             countLine = exitCount > 0 ? I18n.get('monitor_violation_count', exitCount) : I18n.get('monitor_begin');
             renderInto('monitor_fullscreen', {
@@ -1005,6 +1235,7 @@ function(Ajax, I18n, Templates, Notification) {
                     enterFs();
                 }
             });
+                return;
             }).catch(Notification.exception);
         }
 
@@ -1022,16 +1253,27 @@ function(Ajax, I18n, Templates, Notification) {
                 }
                 if (enteredFullscreen) {
                     exitCount++;
-                    logEventWithEvidence('fullscreenexit', I18n.get('ui_student_exited_fullscreen_count') + exitCount);
+                    noteAway('fsexit');
                 }
                 renderOverlay();
                 overlay.style.display = 'flex';
             }
         }
 
-        document.addEventListener('fullscreenchange', onFsChange);
-        document.addEventListener('webkitfullscreenchange', onFsChange);
-        document.addEventListener('mozfullscreenchange', onFsChange);
+        // Standard event plus the prefixed ones of older browsers.
+        ['fullscreenchange', 'webkitfullscreenchange', 'mozfullscreenchange'].forEach(function(fullscreenEventName) {
+            document.addEventListener(fullscreenEventName, onFsChange);
+        });
+
+        // After a stopped screen share is restarted the browser may have left full screen while the
+        // picker was open (ignored then): show the "return to full screen" panel again.
+        document.addEventListener('tagproctoring:fsrecheck', function() {
+            if (document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement) {
+                return;
+            }
+            renderOverlay();
+            overlay.style.display = 'flex';
+        });
 
         // Show the overlay immediately on load.
         onFsChange();
@@ -1096,7 +1338,7 @@ function(Ajax, I18n, Templates, Notification) {
      * @returns {boolean} True if environment is unsupported.
      */
     function checkEnvironment() {
-        var mobile  = isMobileDevice();
+        var mobile = isMobileDevice();
         var caps = getCapabilityStatus();
         if (!mobile && caps.supported) {
             return false;
@@ -1105,12 +1347,12 @@ function(Ajax, I18n, Templates, Notification) {
         var title, msg, sub;
         if (mobile) {
             title = I18n.get('ui_desktop_or_laptop_required');
-            msg   = I18n.get('ui_secure_exams_cannot_be_taken_on_a_mobile_phone_or_tablet');
-            sub   = I18n.get('ui_please_use_a_desktop_or_laptop_computer_with_a_current_browser');
+            msg = I18n.get('ui_secure_exams_cannot_be_taken_on_a_mobile_phone_or_tablet');
+            sub = I18n.get('ui_please_use_a_desktop_or_laptop_computer_with_a_current_browser');
         } else {
             title = I18n.get('ui_unsupported_browser');
-            msg   = I18n.get('ui_this_secure_exam_requires_camera_screen_sharing_fullscreen_and_https_support');
-            sub   = I18n.get('monitor_missing', caps.missing.join(', ')) + ' ' + I18n.get('ui_supported_browsers');
+            msg = I18n.get('ui_this_secure_exam_requires_camera_screen_sharing_fullscreen_and_https_support');
+            sub = I18n.get('monitor_missing', caps.missing.join(', ')) + ' ' + I18n.get('ui_supported_browsers');
         }
         logEvent('capabilitywarning', title + ': ' + detectBrowser() + (mobile ? '' : ' - ' + caps.missing.join(', ')));
 
@@ -1134,7 +1376,7 @@ function(Ajax, I18n, Templates, Notification) {
         var threshold = T.devtoolsSizeThreshold;
         var devToolsOpen = false;
         setInterval(function() {
-            var widthDiff  = window.outerWidth - window.innerWidth;
+            var widthDiff = window.outerWidth - window.innerWidth;
             var heightDiff = window.outerHeight - window.innerHeight;
             if (widthDiff > threshold || heightDiff > threshold) {
                 var devtoolsDetail = I18n.get('ui_possible_devtools_open_w') + widthDiff + " h=" + heightDiff;
@@ -1151,30 +1393,26 @@ function(Ajax, I18n, Templates, Notification) {
     }
 
     return {
-        /**
-         * Initialise the proctoring monitor for the current quiz attempt.
-         *
-         * Server configuration is supplied via Moodle page requirements.
-         */
+        /** Initialise using the server configuration. */
         init: function() {
             return I18n.load().then(function() {
             cfg = JSON.parse(document.getElementById('tagproctoring-monitor-config')?.textContent || '{}');
             if (!cfg.attemptid || !cfg.cmid) {
                 return;
             }
-            OS.sharestop_title = I18n.get('overlay_sharestop_title');
-            OS.sharestop_body1 = I18n.get('overlay_sharestop_body1');
-            OS.sharestop_body2 = I18n.get('overlay_sharestop_body2');
-            OS.sharestop_btn = I18n.get('overlay_sharestop_btn');
+            OS.sharestop_title = I18n.get('overlay_sharestop_title'); // eslint-disable-line camelcase -- template variable.
+            OS.sharestop_body1 = I18n.get('overlay_sharestop_body1'); // eslint-disable-line camelcase -- template variable.
+            OS.sharestop_body2 = I18n.get('overlay_sharestop_body2'); // eslint-disable-line camelcase -- template variable.
+            OS.sharestop_btn = I18n.get('overlay_sharestop_btn'); // eslint-disable-line camelcase -- template variable.
             if (checkEnvironment()) {
                 return;
             }
 
-            // Zero is meaningful for event screenshot grace.
+            // Admin "Timings and limits"; a missing or non-positive value falls back to the default.
             Object.keys(TIMING_DEFAULTS).forEach(function(k) {
                 var v = cfg.timings ? parseInt(cfg.timings[k], 10) : NaN;
-                T[k] = Number.isFinite(v) && (v > 0 || (v === 0 &&
-                    k === 'eventShotGraceMs')) ? v : TIMING_DEFAULTS[k];
+                T[k] = Number.isFinite(v) && (v > 0 || (v === 0 && k === 'eventShotGraceMs'))
+                    ? v : TIMING_DEFAULTS[k];
             });
 
             // Log browser and OS info once at session start so invigilators can
@@ -1213,10 +1451,10 @@ function(Ajax, I18n, Templates, Notification) {
                                 M.mod_quiz.timer.endtime += added * 1000;
                             }
                         },
-                        fail: function() { /* non-critical — quiz timer stays as-is */ }
+                        fail: function() { /* Non-critical — quiz timer stays as-is */ }
                     }]);
                 }
-            } catch (e) { /* sessionStorage blocked — skip timer reset */ }
+            } catch (e) { /* SessionStorage blocked — skip timer reset */ }
 
             createStatusBar();
             startWebcam();
@@ -1236,7 +1474,9 @@ function(Ajax, I18n, Templates, Notification) {
             // Stop streams and remove hidden video elements when quiz is submitted.
             window.addEventListener("beforeunload", function() {
                 if (webcamStream) {
-                    webcamStream.getTracks().forEach(function(t) { t.stop(); });
+                    webcamStream.getTracks().forEach(function(t) {
+                        t.stop();
+                    });
                 }
                 if (screenshotInterval) {
                     clearInterval(screenshotInterval);
@@ -1248,6 +1488,7 @@ function(Ajax, I18n, Templates, Notification) {
                     screenVideo.parentNode.removeChild(screenVideo);
                 }
             });
+                return;
             });
         }
     };

@@ -36,6 +36,22 @@
  * @return void|false
  */
 function quizaccess_tagproctoring_pluginfile($course, $cm, $context, $filearea, $args, $forcedownload, array $options = []) {
+    if ($filearea === 'demovideo') {
+        // Room scan demonstration film (site setting): shown to every signed-in student in the wizard.
+        if ($context->contextlevel !== CONTEXT_SYSTEM) {
+            return false;
+        }
+        require_login();
+        $filename = array_pop($args);
+        $itemid = (int) array_shift($args);
+        $filepath = $args ? '/' . implode('/', $args) . '/' : '/';
+        $file = get_file_storage()->get_file($context->id, 'quizaccess_tagproctoring', 'demovideo', $itemid, $filepath, $filename);
+        if (!$file || $file->is_directory()) {
+            return false;
+        }
+        send_stored_file($file, DAYSECS, 0, $forcedownload, $options);
+    }
+
     require_login($course, false, $cm);
 
     if (!has_capability('quizaccess/tagproctoring:viewreport', $context)) {
@@ -59,6 +75,35 @@ function quizaccess_tagproctoring_pluginfile($course, $cm, $context, $filearea, 
     }
 
     send_stored_file($file, 0, 0, $forcedownload, $options);
+}
+
+/**
+ * URL of the room scan demonstration film uploaded in the plugin settings, or '' when there is none.
+ *
+ * @return string
+ */
+function quizaccess_tagproctoring_demo_video_url(): string {
+    $context = context_system::instance();
+    $files = get_file_storage()->get_area_files(
+        $context->id,
+        'quizaccess_tagproctoring',
+        'demovideo',
+        0,
+        'sortorder DESC, id ASC',
+        false
+    );
+    $file = reset($files);
+    if (!$file) {
+        return '';
+    }
+    return moodle_url::make_pluginfile_url(
+        $context->id,
+        'quizaccess_tagproctoring',
+        'demovideo',
+        0,
+        $file->get_filepath(),
+        $file->get_filename()
+    )->out(false);
 }
 
 /**
@@ -443,4 +488,76 @@ function quizaccess_tagproctoring_min_detections(): int {
 function quizaccess_tagproctoring_json_config(string $name, array $config): string {
     return '<script type="application/json" id="tagproctoring-' . $name . '-config">' .
         json_encode($config, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES) . '</script>';
+}
+
+/**
+ * Return risk statuses for all attempts in a quiz.
+ *
+ * @param int $quizid Quiz ID.
+ * @return array Attempt statuses.
+ */
+function quizaccess_tagproctoring_attempt_statuses(int $quizid): array {
+    global $DB;
+
+    // Get all events for this quiz, grouped by attemptid and eventtype.
+    $events = $DB->get_records('quizaccess_tagproctoring_events', ['quizid' => $quizid]);
+
+    $eventcountsbyattempt = [];
+    foreach ($events as $e) {
+        if (!isset($eventcountsbyattempt[$e->attemptid])) {
+            $eventcountsbyattempt[$e->attemptid] = [];
+        }
+        $eventcountsbyattempt[$e->attemptid][$e->eventtype] =
+            ($eventcountsbyattempt[$e->attemptid][$e->eventtype] ?? 0) + 1;
+    }
+
+    // Get scan suspicious flag per userid for this quiz.
+    $scans = $DB->get_records(
+        'quizaccess_tagproctoring_scan',
+        ['quizid' => $quizid],
+        '',
+        'userid, scan_suspicious, face_match_verified'
+    );
+    $suspiciousbyuser = [];
+    $facematchbyuser = [];
+    foreach ($scans as $s) {
+        $suspiciousbyuser[(int) $s->userid] = !empty($s->scan_suspicious);
+        $facematchbyuser[(int) $s->userid] = isset($s->face_match_verified) ? (int) $s->face_match_verified : null;
+    }
+
+    // Get all attempts (all states) for this quiz to cover what the grades report shows.
+    $attempts = $DB->get_records('quiz_attempts', ['quiz' => $quizid], '', 'id, userid');
+
+    // Teacher decisions ("Mark as Valid" in the Proctoring Report) win over the automatic risk,
+    // so the Grades page shows the same verdict as the report.
+    $overrides = [];
+    if ($attempts) {
+        [$insql, $inparams] = $DB->get_in_or_equal(array_keys($attempts));
+        $ovrows = $DB->get_records_select(
+            'quizaccess_tagproctoring_overrides',
+            "attemptid $insql",
+            $inparams,
+            '',
+            'id, attemptid, valid_override'
+        );
+        foreach ($ovrows as $ov) {
+            $overrides[(int) $ov->attemptid] = !empty($ov->valid_override);
+        }
+    }
+
+    $result = [];
+    foreach ($attempts as $attempt) {
+        $eventcounts = $eventcountsbyattempt[$attempt->id] ?? [];
+        $scansuspicious = $suspiciousbyuser[(int) $attempt->userid] ?? false;
+        $result[(string) $attempt->id] = quizaccess_tagproctoring_calculate_attempt_risk(
+            $eventcounts,
+            $scansuspicious,
+            $facematchbyuser[(int) $attempt->userid] ?? null
+        );
+        if (!empty($overrides[(int) $attempt->id])) {
+            $result[(string) $attempt->id]['risk'] = 'low';
+        }
+    }
+
+    return $result;
 }

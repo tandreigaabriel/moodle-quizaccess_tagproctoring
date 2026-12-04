@@ -35,20 +35,20 @@ function(Str, Templates, Notification, I18n) {
     var VIOLATIONS = {
         tabswitch:        {label: '', icon: '🔄', sev: 'medium'},
         windowblur:       {label: '', icon: '🔄', sev: 'medium'},
-        visibilityhidden: {label: '', icon: '👁',  sev: 'medium'},
-        fullscreenexit:   {label: '', icon: '⛶',        sev: 'medium'},
-        screenshare:      {label: '', icon: '📺',  sev: 'critical'},
-        screensharestop:  {label: '', icon: '🖥',  sev: 'high'},
-        multiplescreen:   {label: '', icon: '🖥',  sev: 'critical'},
-        copypaste:        {label: '', icon: '📋',  sev: 'medium'},
-        contextmenu:      {label: '', icon: '🖱',  sev: 'low'},
-        devtools:         {label: '', icon: '🔧',  sev: 'high'},
-        capabilitywarning:{label: '', icon: '⚠',        sev: 'medium'},
-        nocamera:         {label: '', icon: '📷',  sev: 'high'},
-        noface:           {label: '', icon: '🚫',  sev: 'high'},
-        faceaway:         {label: '', icon: '👤',  sev: 'low'},
-        faceturn:         {label: '', icon: '👤',  sev: 'low'},
-        multiplefaces:    {label: '', icon: '👥',  sev: 'critical'},
+        visibilityhidden: {label: '', icon: '👁', sev: 'medium'},
+        fullscreenexit:   {label: '', icon: '⛶', sev: 'medium'},
+        screenshare:      {label: '', icon: '📺', sev: 'critical'},
+        screensharestop:  {label: '', icon: '🖥', sev: 'high'},
+        multiplescreen:   {label: '', icon: '🖥', sev: 'critical'},
+        copypaste:        {label: '', icon: '📋', sev: 'medium'},
+        contextmenu:      {label: '', icon: '🖱', sev: 'low'},
+        devtools:         {label: '', icon: '🔧', sev: 'high'},
+        capabilitywarning: {label: '', icon: '⚠', sev: 'medium'},
+        nocamera:         {label: '', icon: '📷', sev: 'high'},
+        noface:           {label: '', icon: '🚫', sev: 'high'},
+        faceaway:         {label: '', icon: '👤', sev: 'low'},
+        faceturn:         {label: '', icon: '👤', sev: 'low'},
+        multiplefaces:    {label: '', icon: '👥', sev: 'critical'},
     };
 
     var SCAN_VIOLATIONS = {
@@ -59,13 +59,13 @@ function(Str, Templates, Notification, I18n) {
         'extra_person':  {label: '', icon: '👥', sev: 'critical'},
         'face_turned':   {label: '', icon: '👤', sev: 'high'},
         'no_face':       {label: '', icon: '🚫', sev: 'high'},
-        'multiple_faces':{label: '', icon: '👥', sev: 'critical'},
+        'multiple_faces': {label: '', icon: '👥', sev: 'critical'},
     };
 
-    var SEV_COLOR  = {critical: '#dc2626', high: '#d97706', medium: '#2563eb', low: '#6b7280'};
-    var RISK_COLOR = {invalid: '#dc2626', review: '#d97706', valid: '#16a34a'};
+    var SEV_COLOR = {critical: '#dc2626', high: '#d97706', medium: '#2563eb', low: '#6b7280'};
+    var RISK_COLOR = {invalid: '#dc2626', review: '#b45309', valid: '#15803d'};
     var RISK_LABEL = {invalid: '', review: '', valid: ''};
-    var SEV_ORDER  = {critical: 0, high: 1, medium: 2, low: 3};
+    var SEV_ORDER = {critical: 0, high: 1, medium: 2, low: 3};
 
     /**
      * Render a context, discarding responses superseded for the same target.
@@ -89,7 +89,7 @@ function(Str, Templates, Notification, I18n) {
     // State.
     var currentStudent = null;
     var currentAttempt = null;
-    var currentCats    = [];
+    var currentCats = [];
 
     /**
      * Return the element with the given ID.
@@ -106,32 +106,37 @@ function(Str, Templates, Notification, I18n) {
      *
      * @param {string}  source   Stored screenshot source token.
      * @param {boolean} longform Whether to return a lightbox-style label.
+     * @param {boolean} camera   True when a screen event was captured from the webcam (no screen share).
      * @returns {string} Human-readable label.
      */
-    function evidenceSourceLabel(source, longform) {
+    function evidenceSourceLabel(source, longform, camera) {
+        var webcamSources = ['webcam', 'faceaway', 'faceturn', 'periodic', 'multiplefaces', 'screensharestop'];
+        if (camera && webcamSources.indexOf(source) === -1) {
+            return S.evidenceWebcamNoscreen;
+        }
         if (longform && source === 'screen') {
-            return S.evidence_screencapture;
+            return S.evidenceScreencapture;
         }
         if (longform && source === 'webcam') {
-            return S.evidence_webcamcapture;
+            return S.evidenceWebcamcapture;
         }
         var labels = {
-            screen:      S.evidence_screen,
-            tabswitch:   S.evidence_screen_tabswitch,
-            windowblur:  S.evidence_screen_windowblur,
-            contextmenu: S.evidence_screen_contextmenu,
-            webcam:      S.evidence_webcam,
-            faceaway:    S.evidence_webcam_faceaway,
-            faceturn:    S.evidence_webcam_faceturn,
-            periodic:    S.evidence_webcam_periodic,
-            multiplefaces: S.evidence_webcam_multiplefaces,
-            multiplescreen: S.evidence_screen_multiplescreen,
-            copypaste:   S.evidence_screen_copypaste,
-            devtools:    S.evidence_screen_devtools,
-            fullscreenexit: S.evidence_screen_fullscreenexit,
-            screensharestop: S.evidence_webcam_screensharestop,
+            screen:      S.evidenceScreen,
+            tabswitch:   S.evidenceScreenTabswitch,
+            windowblur:  S.evidenceScreenWindowblur,
+            contextmenu: S.evidenceScreenContextmenu,
+            webcam:      S.evidenceWebcam,
+            faceaway:    S.evidenceWebcamFaceaway,
+            faceturn:    S.evidenceWebcamFaceturn,
+            periodic:    S.evidenceWebcamPeriodic,
+            multiplefaces: S.evidenceWebcamMultiplefaces,
+            multiplescreen: S.evidenceScreenMultiplescreen,
+            copypaste:   S.evidenceScreenCopypaste,
+            devtools:    S.evidenceScreenDevtools,
+            fullscreenexit: S.evidenceScreenFullscreenexit,
+            screensharestop: S.evidenceWebcamScreensharestop,
         };
-        return labels[source] || (source ? source.replace(/_/g, ' ') : (S.evidence_default));
+        return labels[source] || (source ? source.replace(/_/g, ' ') : (S.evidenceDefault));
     }
 
     /**
@@ -225,21 +230,21 @@ function(Str, Templates, Notification, I18n) {
 
         var parts = [];
         var LABELS = {
-            tabswitch:         S.summary_label_tabswitch,
-            visibilityhidden:  S.summary_label_visibilityhidden,
-            windowblur:        S.summary_label_windowblur,
-            fullscreenexit:    S.summary_label_fullscreenexit,
-            screenshare:       S.summary_label_screenshare,
-            screensharestop:   S.summary_label_screensharestop,
-            multiplescreen:    S.summary_label_multiplescreen,
-            copypaste:         S.summary_label_copypaste,
-            devtools:          S.summary_label_devtools,
-            faceaway:          S.summary_label_faceaway,
-            faceturn:          S.summary_label_faceturn,
-            noface:            S.summary_label_noface,
-            multiplefaces:     S.summary_label_multiplefaces,
-            contextmenu:       S.summary_label_contextmenu,
-            capabilitywarning: S.summary_label_capabilitywarning,
+            tabswitch:         S.summaryLabelTabswitch,
+            visibilityhidden:  S.summaryLabelVisibilityhidden,
+            windowblur:        S.summaryLabelWindowblur,
+            fullscreenexit:    S.summaryLabelFullscreenexit,
+            screenshare:       S.summaryLabelScreenshare,
+            screensharestop:   S.summaryLabelScreensharestop,
+            multiplescreen:    S.summaryLabelMultiplescreen,
+            copypaste:         S.summaryLabelCopypaste,
+            devtools:          S.summaryLabelDevtools,
+            faceaway:          S.summaryLabelFaceaway,
+            faceturn:          S.summaryLabelFaceturn,
+            noface:            S.summaryLabelNoface,
+            multiplefaces:     S.summaryLabelMultiplefaces,
+            contextmenu:       S.summaryLabelContextmenu,
+            capabilitywarning: S.summaryLabelCapabilitywarning,
         };
 
         // High-risk first, then medium/low.
@@ -265,15 +270,15 @@ function(Str, Templates, Notification, I18n) {
 
         var dispRisk = effectiveRisk(attempt);
         var riskColor = RISK_COLOR[dispRisk];
-        var riskIcon  = dispRisk === 'invalid' ? '❌' : (dispRisk === 'review' ? '⚠️' : '✅');
-        var riskTxt   = riskIcon + ' ' + RISK_LABEL[dispRisk];
+        var riskIcon = {invalid: '❌', review: '⚠️'}[dispRisk] || '✅';
+        var riskTxt = riskIcon + ' ' + RISK_LABEL[dispRisk];
         if (attempt.risk_score) {
             riskTxt += ' (' + attempt.risk_score + '/100)';
         }
 
         var body = parts.length
-            ? (S.summary_violations_prefix) + ' ' + parts.join(', ') + '.'
-            : (S.summary_noviolations);
+            ? (S.summaryViolationsPrefix) + ' ' + parts.join(', ') + '.'
+            : (S.summaryNoviolations);
 
         return {body: body, chips: suspChips, color: riskColor, risk: riskTxt};
     }
@@ -297,27 +302,27 @@ function(Str, Templates, Notification, I18n) {
     function tagRepNav(panel) {
         el('tagrep-panel-students').style.display = panel === 'students' ? '' : 'none';
         el('tagrep-panel-sessions').style.display = panel === 'sessions' ? '' : 'none';
-        el('tagrep-panel-flags').style.display    = panel === 'flags'    ? '' : 'none';
+        el('tagrep-panel-flags').style.display = panel === 'flags' ? '' : 'none';
 
         el('tagrep-bc-students').className = 'tagrep-nav-item' +
             (panel === 'students' ? ' tagrep-nav-item--active' : '');
 
         var showS = panel !== 'students' && currentStudent;
-        el('tagrep-bc-sep1').style.display     = showS ? '' : 'none';
+        el('tagrep-bc-sep1').style.display = showS ? '' : 'none';
         el('tagrep-bc-sessions').style.display = showS ? '' : 'none';
-        el('tagrep-bc-sessions').className     = 'tagrep-nav-item' +
+        el('tagrep-bc-sessions').className = 'tagrep-nav-item' +
             (panel === 'sessions' ? ' tagrep-nav-item--active' : '');
         if (currentStudent) {
             el('tagrep-bc-sessions').textContent = currentStudent.name;
         }
 
         var showF = panel === 'flags';
-        el('tagrep-bc-sep2').style.display  = showF ? '' : 'none';
+        el('tagrep-bc-sep2').style.display = showF ? '' : 'none';
         el('tagrep-bc-flags').style.display = showF ? '' : 'none';
         if (showF) {
             el('tagrep-bc-flags').textContent =
-                (S.report_potential_violations) +
-                ' — ' + (S.report_label_attempt_num || 'Attempt #') +
+                (S.reportPotentialViolations) +
+                ' — ' + (S.reportLabelAttemptNum || 'Attempt #') +
                 (currentAttempt ? currentAttempt.attempt_num : '');
         }
     }
@@ -376,19 +381,26 @@ function(Str, Templates, Notification, I18n) {
         var attempts = student.attempts.map(function(a) {
             var scan = a.scan;
             var fmv = scan ? scan.face_match_verified : null;
+            var idColor = '#6b7280';
+            var idLabel = S.reportFacematchUnverified;
+            if (fmv === 1) {
+                idColor = '#15803d';
+                idLabel = S.reportFacematchVerified;
+            } else if (fmv === 0) {
+                idColor = '#dc2626';
+                idLabel = S.reportFacematchFailed;
+            }
             return {
                 userid: student.userid, id: a.id, number: a.attempt_num,
                 badge: riskBadge(effectiveRisk(a), a.override_valid ? I18n.get('mmr_overridden') : ''),
                 summary: buildSummary(a), scan: scan,
-                identity: scan ? {color: fmv === 1 ? '#16a34a' : (fmv === 0 ? '#dc2626' : '#6b7280'),
-                    label: fmv === 1 ? S.report_facematch_verified :
-                        (fmv === 0 ? S.report_facematch_failed : S.report_facematch_unverified),
+                identity: scan ? {color: idColor, label: idLabel,
                     verify: fmv !== 1, fail: fmv !== 0, clear: fmv === 1 || fmv === 0} : null,
-                info: [infoRow(S.report_inforow_start, fmtDateTime(a.timestart)),
-                    infoRow(S.report_inforow_end, fmtDateTime(a.timefinish)),
-                    infoRow(S.report_inforow_duration, fmtDuration(a.timestart, a.timefinish)),
-                    infoRow(S.report_inforow_events, a.events.length),
-                    infoRow(S.report_inforow_evidence, a.screenshots.length)],
+                info: [infoRow(S.reportInforowStart, fmtDateTime(a.timestart)),
+                    infoRow(S.reportInforowEnd, fmtDateTime(a.timefinish)),
+                    infoRow(S.reportInforowDuration, fmtDuration(a.timestart, a.timefinish)),
+                    infoRow(S.reportInforowEvents, a.events.length),
+                    infoRow(S.reportInforowEvidence, a.screenshots.length)],
                 objects: scan && scan.objects ? Object.keys(scan.objects).map(function(cls) {
                     var def = SCAN_VIOLATIONS[cls] || {label: cls, sev: 'medium'};
                     return {label: def.label, color: SEV_COLOR[def.sev], count: scan.objects[cls]};
@@ -425,7 +437,7 @@ function(Str, Templates, Notification, I18n) {
 
         el('tagrep-flags-title').textContent =
             currentStudent.name + ' — ' +
-            (S.report_potential_violations);
+            (S.reportPotentialViolations);
 
         // Show session-start browser/OS info in the subtitle if available.
         var sessionStartEvent = currentAttempt.events.find(function(e) {
@@ -443,7 +455,7 @@ function(Str, Templates, Notification, I18n) {
         var eCounts = {};
         currentAttempt.events.forEach(function(e) {
             if (e.type === 'sessionstart' || e.type === 'faceturn') {
-                return; // informational only — exclude from violation categories
+                return; // Informational only — exclude from violation categories
             }
             eCounts[e.type] = (eCounts[e.type] || 0) + 1;
         });
@@ -456,6 +468,7 @@ function(Str, Templates, Notification, I18n) {
                 sev: def.sev,
                 count: eCounts[type],
                 source: 'event',
+                // eslint-disable-next-line camelcase -- name used by the PHP side.
                 event_type: type,
             });
         });
@@ -471,6 +484,7 @@ function(Str, Templates, Notification, I18n) {
                     sev: def.sev,
                     count: scan.objects[cls],
                     source: 'scan',
+                    // eslint-disable-next-line camelcase -- name used by the PHP side.
                     scan_class: cls,
                 });
             });
@@ -482,21 +496,137 @@ function(Str, Templates, Notification, I18n) {
 
         renderInto('report_categories', {categories: currentCats.map(function(cat, i) {
             return {index: i, icon: cat.icon, label: cat.label, color: SEV_COLOR[cat.sev],
-                count: cat.count, source: cat.source === 'scan' ? S.report_flags_source_scan : S.report_flags_source_event};
+                count: cat.count, source: cat.source === 'scan' ? S.reportFlagsSourceScan : S.reportFlagsSourceEvent};
         })}, el('tagrep-cat-list'));
 
         var scanSec = el('tagrep-scan-section');
         var scanVid = el('tagrep-scan-video');
+        var earlier = scan && scan.earlier ? scan.earlier : [];
         if (scan && scan.video_url) {
             scanVid.src = scan.video_url;
+            scanVid.style.display = '';
+            scanSec.style.display = '';
+        } else if (earlier.length) {
+            scanVid.src = '';
+            scanVid.style.display = 'none';
             scanSec.style.display = '';
         } else {
             scanSec.style.display = 'none';
             scanVid.src = '';
         }
+        renderEarlierScans(earlier);
+        renderScanParts(scan && scan.video_url ? scan.parts : null, scanVid);
 
         resetViewer();
         tagRepNav('flags');
+    }
+
+    /**
+     * Under the room scan video: where each part (room, desk, under the desk) starts, as buttons that jump there.
+     *
+     * @param {Object|null} parts {room: 0, desk: s, under: s}
+     * @param {HTMLVideoElement} video The room scan video.
+     */
+    function renderScanParts(parts, video) {
+        var box = el('tagrep-scan-parts');
+        if (!box) {
+            return;
+        }
+        box.textContent = '';
+        var keys = ['room', 'desk', 'under'].filter(function(k) {
+            return parts && typeof parts[k] === 'number';
+        });
+        if (keys.length < 2) {
+            box.style.display = 'none';
+            return;
+        }
+        var hd = document.createElement('span');
+        hd.className = 'tagrep-scan-parts-hd';
+        hd.textContent = S.reportScanParts;
+        box.appendChild(hd);
+        keys.forEach(function(k) {
+            var t = parts[k];
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'btn btn-sm btn-outline-secondary tagrep-scan-part';
+            var mm = Math.floor(t / 60);
+            var ss = Math.floor(t % 60);
+            var names = {room: S.reportScanPartRoom, desk: S.reportScanPartDesk, under: S.reportScanPartUnder};
+            b.textContent = names[k] + ' ' + mm + ':' + (ss < 10 ? '0' : '') + ss;
+            b.addEventListener('click', function() {
+                var jump = function() {
+                    try {
+                        video.currentTime = t;
+                    } catch (e) {
+                        // Not seekable yet: the time on the button still tells the reviewer where to look.
+                    }
+                    var p = video.play();
+                    if (p && p.catch) {
+                        p.catch(function() {
+                            // Autoplay blocked: the video stays at that point.
+                        });
+                    }
+                };
+                if (video.readyState >= 1) {
+                    jump();
+                } else {
+                    video.preload = 'metadata';
+                    video.addEventListener('loadedmetadata', jump, {once: true});
+                    video.load();
+                }
+            });
+            box.appendChild(b);
+        });
+        box.style.display = '';
+    }
+
+    /**
+     * List the student's earlier room scans (replaced by a newer scan) under the current room scan video.
+     *
+     * @param {Array} earlier Earlier scans: {video_url, time, used_attempt, flagged: [labels]}.
+     */
+    function renderEarlierScans(earlier) {
+        var box = el('tagrep-scan-earlier');
+        if (!box) {
+            return;
+        }
+        box.textContent = '';
+        if (!earlier.length) {
+            box.style.display = 'none';
+            return;
+        }
+        box.style.display = '';
+        var hd = document.createElement('div');
+        hd.className = 'tagrep-earlier-hd';
+        hd.textContent = S.reportEarlierScans + ' (' + earlier.length + ')';
+        box.appendChild(hd);
+        earlier.forEach(function(e) {
+            var item = document.createElement('div');
+            item.className = 'tagrep-earlier-item';
+            var meta = document.createElement('div');
+            meta.className = 'tagrep-earlier-meta';
+            meta.textContent = fmtDateTime(e.time) + ' · ' +
+                (e.used_attempt ? S.reportEarlierScanUsed + ' ' + e.used_attempt : S.reportEarlierScanNotused);
+            item.appendChild(meta);
+            if (e.flagged && e.flagged.length) {
+                var flag = document.createElement('div');
+                flag.className = 'tagrep-earlier-flag';
+                flag.textContent = '⚠ ' + S.reportEarlierScanFlagged + ': ' + e.flagged.map(function(cls) {
+                    return SCAN_VIOLATIONS[cls] && SCAN_VIOLATIONS[cls].label ? SCAN_VIOLATIONS[cls].label : cls;
+                }).join(', ');
+                item.appendChild(flag);
+            }
+            if (e.video_url) {
+                var v = document.createElement('video');
+                v.controls = true;
+                v.muted = true;
+                v.preload = 'none';
+                v.className = 'tagrep-scan-video';
+                v.src = e.video_url;
+                item.appendChild(v);
+            }
+            box.appendChild(item);
+        });
     }
 
     /**
@@ -505,7 +635,7 @@ function(Str, Templates, Notification, I18n) {
      */
     function resetViewer() {
         el('tagrep-carousel-title').textContent =
-            S.report_carousel_evidence_title;
+            S.reportCarouselEvidenceTitle;
         el('tagrep-carousel-count').textContent = '';
         if (currentAttempt) {
             renderCarousel(null, '');
@@ -536,7 +666,7 @@ function(Str, Templates, Notification, I18n) {
             el('tagrep-carousel').style.display = 'none';
             el('tagrep-carousel-empty').style.display = '';
             el('tagrep-carousel-empty').textContent =
-                note || (S.report_carousel_empty_attempt);
+                note || (S.reportCarouselEmptyAttempt);
             el('tagrep-carousel-count').textContent = typeof note === 'string' ? note : '';
             return;
         }
@@ -545,10 +675,12 @@ function(Str, Templates, Notification, I18n) {
             .filter(function(e) {
                 return e.type === 'tabswitch' || e.type === 'windowblur' || e.type === 'contextmenu';
             })
-            .map(function(e) {return e.time;});
+            .map(function(e) {
+                return e.time;
+            });
 
         var firstHighlightIdx = -1;
-        var highlightedCount  = 0;
+        var highlightedCount = 0;
         var thumbnails = [];
         // When the category's event takes its own screenshots (source = event type), show
         // exactly those; the ±90 s window is only for events without a capture of their own.
@@ -559,7 +691,7 @@ function(Str, Templates, Notification, I18n) {
         shots.forEach(function(shot, idx) {
             var d = new Date(shot.time * 1000);
             var timeStr = d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', second: '2-digit'});
-            var srcLabel = evidenceSourceLabel(shot.source, false);
+            var srcLabel = evidenceSourceLabel(shot.source, false, shot.camera);
 
             var isHighlighted = hasSourceShots
                 ? shot.source === highlightSource
@@ -579,7 +711,7 @@ function(Str, Templates, Notification, I18n) {
 
             var cls = 'tagrep-carousel-thumb' + (isHighlighted ? ' tagrep-carousel-thumb--highlight' : '');
 
-            thumbnails.push({class: cls, index: idx, suspicious: isSuspicious,
+            thumbnails.push({"class": cls, index: idx, suspicious: isSuspicious,
                 url: shot.url, time: timeStr, source: srcLabel, name: studentName});
         });
 
@@ -609,7 +741,8 @@ function(Str, Templates, Notification, I18n) {
                 firstEl.scrollIntoView({behavior: 'smooth', block: 'nearest'});
             }
         }
-        });
+            return;
+        }).catch(Notification.exception);
     }
 
     /**
@@ -625,7 +758,7 @@ function(Str, Templates, Notification, I18n) {
         }
         var d = new Date(shot.time * 1000);
         var timeStr = d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', second: '2-digit'});
-        var srcLabel = evidenceSourceLabel(shot.source, true);
+        var srcLabel = evidenceSourceLabel(shot.source, true, shot.camera);
 
         el('tagrep-lightbox-img').src = shot.url;
         el('tagrep-lightbox-caption').textContent =
@@ -668,16 +801,20 @@ function(Str, Templates, Notification, I18n) {
         if (cat.source === 'event') {
             highlightSource = cat.event_type;
             highlightTimes = currentAttempt.events
-                .filter(function(e) {return e.type === cat.event_type;})
-                .map(function(e) {return e.time;});
+                .filter(function(e) {
+                    return e.type === cat.event_type;
+                })
+                .map(function(e) {
+                    return e.time;
+                });
             if (cat.event_type === 'contextmenu') {
-                note = S.report_contextmenu_note || '';
+                note = S.reportContextmenuNote || '';
             }
         } else if (cat.source === 'scan') {
             var hasVid = currentAttempt.scan && currentAttempt.scan.video_url;
             note = hasVid
-                ? (S.report_scan_evidence_in_video)
-                : (S.report_scan_no_video);
+                ? (S.reportScanEvidenceInVideo)
+                : (S.reportScanNoVideo);
         }
 
         renderCarousel(highlightTimes, note, highlightSource);
@@ -692,25 +829,40 @@ function(Str, Templates, Notification, I18n) {
      */
     function tagRepSetOverride(uid, attemptId, override) {
         var msg = override
-            ? S.report_confirm_mark_valid
-            : S.report_confirm_clear_override;
-        if (!confirm(msg)) {
+            ? S.reportConfirmMarkValid
+            : S.reportConfirmClearOverride;
+        confirmAction(msg).then(function() {
+            tagRepSetOverrideConfirmed(uid, attemptId, override);
             return;
-        }
+        }).catch(function() {
+            // Cancelled: nothing to do.
+        });
+    }
 
+    /**
+     * Save the validity override after the teacher confirmed.
+     *
+     * @param {number} uid       User ID.
+     * @param {number} attemptId Attempt ID.
+     * @param {number} override  1 to mark valid, 0 to clear override.
+     */
+    function tagRepSetOverrideConfirmed(uid, attemptId, override) {
         var fd = new FormData();
         fd.append('attemptid', attemptId);
         fd.append('override', override ? 1 : 0);
         fd.append('sesskey', CFG2.sesskey);
 
         fetch(CFG2.setOverrideUrl, {method: 'POST', body: fd, credentials: 'same-origin'})
-            .then(function(r) {return r.json();})
+            .then(function(r) {
+                return r.json();
+            })
             .then(function(data) {
                 if (data.status === 'ok') {
                     DATA.forEach(function(s) {
                         if (s.userid === uid) {
                             s.attempts.forEach(function(a) {
                                 if (a.id === attemptId) {
+                                    // eslint-disable-next-line camelcase -- name used by the PHP side.
                                     a.override_valid = !!override;
                                 }
                             });
@@ -721,10 +873,13 @@ function(Str, Templates, Notification, I18n) {
                         renderSessions(currentStudent);
                     }
                 } else {
-                    alert(I18n.get('report_error', data.message || I18n.get('report_unknown_error')));
+                    showError(I18n.get('report_error', data.message || I18n.get('report_unknown_error')));
                 }
+                return;
             })
-            .catch(function() {alert(I18n.get('ui_network_error_saving_override'));});
+            .catch(function() {
+                showError(I18n.get('ui_network_error_saving_override'));
+            });
     }
 
     /**
@@ -734,16 +889,29 @@ function(Str, Templates, Notification, I18n) {
      * @param {number} attemptId Attempt ID.
      */
     function tagRepDeleteScreenshots(uid, attemptId) {
-        if (!confirm(S.report_confirm_delete_evidence)) {
+        confirmAction(S.reportConfirmDeleteEvidence).then(function() {
+            tagRepDeleteScreenshotsConfirmed(uid, attemptId);
             return;
-        }
+        }).catch(function() {
+            // Cancelled: nothing to do.
+        });
+    }
 
+    /**
+     * Delete the screenshots after the teacher confirmed.
+     *
+     * @param {number} uid       User ID.
+     * @param {number} attemptId Attempt ID.
+     */
+    function tagRepDeleteScreenshotsConfirmed(uid, attemptId) {
         var fd = new FormData();
         fd.append('attemptid', attemptId);
         fd.append('sesskey', CFG2.sesskey);
 
         fetch(CFG2.deleteShotsUrl, {method: 'POST', body: fd, credentials: 'same-origin'})
-            .then(function(r) {return r.json();})
+            .then(function(r) {
+                return r.json();
+            })
             .then(function(data) {
                 if (data.status === 'ok') {
                     DATA.forEach(function(s) {
@@ -759,10 +927,13 @@ function(Str, Templates, Notification, I18n) {
                         renderSessions(currentStudent);
                     }
                 } else {
-                    alert(I18n.get('report_error', data.message || I18n.get('report_unknown_error')));
+                    showError(I18n.get('report_error', data.message || I18n.get('report_unknown_error')));
                 }
+                return;
             })
-            .catch(function() {alert(I18n.get('ui_network_error_deleting_screenshots'));});
+            .catch(function() {
+                showError(I18n.get('ui_network_error_deleting_screenshots'));
+            });
     }
 
     /**
@@ -772,16 +943,29 @@ function(Str, Templates, Notification, I18n) {
      * @param {number} attemptId Attempt ID.
      */
     function tagRepDeleteEvents(uid, attemptId) {
-        if (!confirm(S.report_confirm_delete_events)) {
+        confirmAction(S.reportConfirmDeleteEvents).then(function() {
+            tagRepDeleteEventsConfirmed(uid, attemptId);
             return;
-        }
+        }).catch(function() {
+            // Cancelled: nothing to do.
+        });
+    }
 
+    /**
+     * Delete the events after the teacher confirmed.
+     *
+     * @param {number} uid       User ID.
+     * @param {number} attemptId Attempt ID.
+     */
+    function tagRepDeleteEventsConfirmed(uid, attemptId) {
         var fd = new FormData();
         fd.append('attemptid', attemptId);
         fd.append('sesskey', CFG2.sesskey);
 
         fetch(CFG2.deleteEventsUrl, {method: 'POST', body: fd, credentials: 'same-origin'})
-            .then(function(r) {return r.json();})
+            .then(function(r) {
+                return r.json();
+            })
             .then(function(data) {
                 if (data.status === 'ok') {
                     DATA.forEach(function(s) {
@@ -789,7 +973,9 @@ function(Str, Templates, Notification, I18n) {
                             s.attempts.forEach(function(a) {
                                 if (a.id === attemptId) {
                                     a.events = [];
+                                    // eslint-disable-next-line camelcase -- name used by the PHP side.
                                     a.risk_score = 0;
+                                    // eslint-disable-next-line camelcase -- name used by the PHP side.
                                     a.risk_level = 'valid';
                                 }
                             });
@@ -800,10 +986,13 @@ function(Str, Templates, Notification, I18n) {
                         renderSessions(currentStudent);
                     }
                 } else {
-                    alert(I18n.get('report_error', data.message || I18n.get('report_unknown_error')));
+                    showError(I18n.get('report_error', data.message || I18n.get('report_unknown_error')));
                 }
+                return;
             })
-            .catch(function() {alert(I18n.get('ui_network_error_deleting_events'));});
+            .catch(function() {
+                showError(I18n.get('ui_network_error_deleting_events'));
+            });
     }
 
     /**
@@ -820,7 +1009,9 @@ function(Str, Templates, Notification, I18n) {
         fd.append('sesskey', CFG2.sesskey);
 
         fetch(CFG2.setReviewedUrl, {method: 'POST', body: fd, credentials: 'same-origin'})
-            .then(function(r) {return r.json();})
+            .then(function(r) {
+                return r.json();
+            })
             .then(function(data) {
                 if (data.status === 'ok') {
                     DATA.forEach(function(s) {
@@ -836,10 +1027,13 @@ function(Str, Templates, Notification, I18n) {
                         renderSessions(currentStudent);
                     }
                 } else {
-                    alert(I18n.get('report_error', data.message || I18n.get('report_unknown_error')));
+                    showError(I18n.get('report_error', data.message || I18n.get('report_unknown_error')));
                 }
+                return;
             })
-            .catch(function() {alert(I18n.get('ui_network_error_saving_reviewed_status'));});
+            .catch(function() {
+                showError(I18n.get('ui_network_error_saving_reviewed_status'));
+            });
     }
 
     /**
@@ -856,7 +1050,9 @@ function(Str, Templates, Notification, I18n) {
         fd.append('sesskey', CFG2.sesskey);
 
         fetch(CFG2.setIdentityUrl, {method: 'POST', body: fd, credentials: 'same-origin'})
-            .then(function(r) {return r.json();})
+            .then(function(r) {
+                return r.json();
+            })
             .then(function(data) {
                 if (data.status === 'ok') {
                     var newVal = (value === -1) ? null : value;
@@ -864,6 +1060,7 @@ function(Str, Templates, Notification, I18n) {
                         if (s.userid === uid) {
                             s.attempts.forEach(function(a) {
                                 if (a.scan) {
+                                    // eslint-disable-next-line camelcase -- name used by the PHP side.
                                     a.scan.face_match_verified = newVal;
                                 }
                             });
@@ -873,17 +1070,43 @@ function(Str, Templates, Notification, I18n) {
                         renderSessions(currentStudent);
                     }
                 } else {
-                    alert(I18n.get('report_error', data.message || I18n.get('report_unknown_error')));
+                    showError(I18n.get('report_error', data.message || I18n.get('report_unknown_error')));
                 }
+                return;
             })
-            .catch(function() {alert(I18n.get('ui_network_error_saving_identity_status'));});
+            .catch(function() {
+                showError(I18n.get('ui_network_error_saving_identity_status'));
+            });
+    }
+
+    /**
+     * Show an error in a Moodle dialogue (instead of the browser's alert box).
+     *
+     * @param {string} message Message text.
+     */
+    function showError(message) {
+        Str.get_string('error', 'core').then(function(title) {
+            return Notification.alert(title, message);
+        }).catch(Notification.exception);
+    }
+
+    /**
+     * Ask for confirmation in a Moodle dialogue (instead of the browser's confirm box).
+     *
+     * @param {string} message Question to show.
+     * @returns {Promise} Resolved on "Yes", rejected on cancel.
+     */
+    function confirmAction(message) {
+        return Str.get_strings([
+            {key: 'confirm', component: 'core'},
+            {key: 'yes', component: 'core'},
+        ]).then(function(strs) {
+            return Notification.saveCancelPromise(strs[0], message, strs[1]);
+        });
     }
 
     return {
-        /**
-         * Initialise the report UI with server-provided student data and action URLs.
-         *
-         */
+        /** Initialise using the server configuration. */
         init: function() {
             var data = null;
             return I18n.load().then(function() {
@@ -898,250 +1121,271 @@ function(Str, Templates, Notification, I18n) {
             CFG2 = cfg;
 
             // Expose functions needed by inline onclick handlers in the HTML.
-            window.tagRepNav              = tagRepNav;
-            window.tagRepSearch           = tagRepSearch;
-            window.tagRepOpenStudent      = tagRepOpenStudent;
-            window.tagRepOpenFlags        = tagRepOpenFlags;
-            window.tagRepSelectCat        = tagRepSelectCat;
-            window.tagRepOpenLightbox     = tagRepOpenLightbox;
-            window.tagRepCloseLightbox    = tagRepCloseLightbox;
-            window.tagRepSetOverride      = tagRepSetOverride;
-            window.tagRepDeleteScreenshots= tagRepDeleteScreenshots;
-            window.tagRepDeleteEvents     = tagRepDeleteEvents;
-            window.tagRepSetReviewed      = tagRepSetReviewed;
-            window.tagRepSetIdentity      = tagRepSetIdentity;
+            window.tagRepNav = tagRepNav;
+            window.tagRepSearch = tagRepSearch;
+            window.tagRepOpenStudent = tagRepOpenStudent;
+            window.tagRepOpenFlags = tagRepOpenFlags;
+            window.tagRepSelectCat = tagRepSelectCat;
+            window.tagRepOpenLightbox = tagRepOpenLightbox;
+            window.tagRepCloseLightbox = tagRepCloseLightbox;
+            window.tagRepSetOverride = tagRepSetOverride;
+            window.tagRepDeleteScreenshots = tagRepDeleteScreenshots;
+            window.tagRepDeleteEvents = tagRepDeleteEvents;
+            window.tagRepSetReviewed = tagRepSetReviewed;
+            window.tagRepSetIdentity = tagRepSetIdentity;
 
             var comp = 'quizaccess_tagproctoring';
             return Str.get_strings([
                 // VIOLATIONS labels (indices 0–15)
-                {key: 'violation_tabswitch',         component: comp},
-                {key: 'violation_windowblur',        component: comp},
-                {key: 'violation_visibilityhidden',  component: comp},
-                {key: 'violation_fullscreenexit',    component: comp},
-                {key: 'violation_screenshare',       component: comp},
-                {key: 'violation_screensharestop',   component: comp},
-                {key: 'violation_multiplescreen',    component: comp},
-                {key: 'violation_copypaste',         component: comp},
-                {key: 'violation_contextmenu',       component: comp},
-                {key: 'violation_devtools',          component: comp},
+                {key: 'violation_tabswitch', component: comp},
+                {key: 'violation_windowblur', component: comp},
+                {key: 'violation_visibilityhidden', component: comp},
+                {key: 'violation_fullscreenexit', component: comp},
+                {key: 'violation_screenshare', component: comp},
+                {key: 'violation_screensharestop', component: comp},
+                {key: 'violation_multiplescreen', component: comp},
+                {key: 'violation_copypaste', component: comp},
+                {key: 'violation_contextmenu', component: comp},
+                {key: 'violation_devtools', component: comp},
                 {key: 'violation_capabilitywarning', component: comp},
-                {key: 'violation_nocamera',          component: comp},
-                {key: 'violation_noface',            component: comp},
-                {key: 'violation_faceaway',          component: comp},
-                {key: 'violation_faceturn',          component: comp},
-                {key: 'violation_multiplefaces',     component: comp},
+                {key: 'violation_nocamera', component: comp},
+                {key: 'violation_noface', component: comp},
+                {key: 'violation_faceaway', component: comp},
+                {key: 'violation_faceturn', component: comp},
+                {key: 'violation_multiplefaces', component: comp},
                 // SCAN_VIOLATIONS labels (indices 16–23)
-                {key: 'scan_violation_cellphone',    component: comp},
-                {key: 'scan_violation_book',         component: comp},
-                {key: 'scan_violation_tablet',       component: comp},
-                {key: 'scan_violation_remote',       component: comp},
-                {key: 'scan_violation_extraperson',  component: comp},
-                {key: 'scan_violation_faceturned',   component: comp},
-                {key: 'scan_violation_noface',       component: comp},
-                {key: 'scan_violation_multiplefaces',component: comp},
+                {key: 'scan_violation_cellphone', component: comp},
+                {key: 'scan_violation_book', component: comp},
+                {key: 'scan_violation_tablet', component: comp},
+                {key: 'scan_violation_remote', component: comp},
+                {key: 'scan_violation_extraperson', component: comp},
+                {key: 'scan_violation_faceturned', component: comp},
+                {key: 'scan_violation_noface', component: comp},
+                {key: 'scan_violation_multiplefaces', component: comp},
                 // Risk labels (indices 24–26)
-                {key: 'risklabel_invalid',           component: comp},
-                {key: 'risklabel_review',            component: comp},
-                {key: 'risklabel_valid',             component: comp},
+                {key: 'risklabel_invalid', component: comp},
+                {key: 'risklabel_review', component: comp},
+                {key: 'risklabel_valid', component: comp},
                 // Evidence source labels (indices 27–36)
-                {key: 'evidence_screen',             component: comp},
-                {key: 'evidence_screen_tabswitch',   component: comp},
-                {key: 'evidence_screen_windowblur',  component: comp},
+                {key: 'evidence_screen', component: comp},
+                {key: 'evidence_screen_tabswitch', component: comp},
+                {key: 'evidence_screen_windowblur', component: comp},
                 {key: 'evidence_screen_contextmenu', component: comp},
-                {key: 'evidence_webcam',             component: comp},
-                {key: 'evidence_webcam_faceaway',    component: comp},
-                {key: 'evidence_webcam_faceturn',    component: comp},
-                {key: 'evidence_screencapture',      component: comp},
-                {key: 'evidence_webcamcapture',      component: comp},
-                {key: 'evidence_default',            component: comp},
+                {key: 'evidence_webcam', component: comp},
+                {key: 'evidence_webcam_faceaway', component: comp},
+                {key: 'evidence_webcam_faceturn', component: comp},
+                {key: 'evidence_screencapture', component: comp},
+                {key: 'evidence_webcamcapture', component: comp},
+                {key: 'evidence_default', component: comp},
                 // Session summary (indices 37–53)
-                {key: 'summary_session',             component: comp},
-                {key: 'summary_noviolations',        component: comp},
-                {key: 'summary_violations_prefix',   component: comp},
-                {key: 'summary_label_tabswitch',     component: comp},
+                {key: 'summary_session', component: comp},
+                {key: 'summary_noviolations', component: comp},
+                {key: 'summary_violations_prefix', component: comp},
+                {key: 'summary_label_tabswitch', component: comp},
                 {key: 'summary_label_visibilityhidden', component: comp},
-                {key: 'summary_label_windowblur',    component: comp},
-                {key: 'summary_label_fullscreenexit',component: comp},
-                {key: 'summary_label_screenshare',   component: comp},
+                {key: 'summary_label_windowblur', component: comp},
+                {key: 'summary_label_fullscreenexit', component: comp},
+                {key: 'summary_label_screenshare', component: comp},
                 {key: 'summary_label_screensharestop', component: comp},
-                {key: 'summary_label_multiplescreen',component: comp},
-                {key: 'summary_label_copypaste',     component: comp},
-                {key: 'summary_label_devtools',      component: comp},
-                {key: 'summary_label_faceaway',      component: comp},
-                {key: 'summary_label_noface',        component: comp},
+                {key: 'summary_label_multiplescreen', component: comp},
+                {key: 'summary_label_copypaste', component: comp},
+                {key: 'summary_label_devtools', component: comp},
+                {key: 'summary_label_faceaway', component: comp},
+                {key: 'summary_label_noface', component: comp},
                 {key: 'summary_label_multiplefaces', component: comp},
-                {key: 'summary_label_contextmenu',   component: comp},
+                {key: 'summary_label_contextmenu', component: comp},
                 {key: 'summary_label_capabilitywarning', component: comp},
                 // Report info rows (indices 54–58)
-                {key: 'report_inforow_start',        component: comp},
-                {key: 'report_inforow_end',          component: comp},
-                {key: 'report_inforow_duration',     component: comp},
-                {key: 'report_inforow_events',       component: comp},
-                {key: 'report_inforow_evidence',     component: comp},
+                {key: 'report_inforow_start', component: comp},
+                {key: 'report_inforow_end', component: comp},
+                {key: 'report_inforow_duration', component: comp},
+                {key: 'report_inforow_events', component: comp},
+                {key: 'report_inforow_evidence', component: comp},
                 // Labels (indices 59–65)
                 {key: 'report_action_view_sessions', component: comp},
-                {key: 'report_label_selfie',         component: comp},
-                {key: 'report_label_idphoto',        component: comp},
-                {key: 'report_label_attempt_num',    component: comp},
-                {key: 'report_facematch_verified',   component: comp},
-                {key: 'report_facematch_failed',     component: comp},
+                {key: 'report_label_selfie', component: comp},
+                {key: 'report_label_idphoto', component: comp},
+                {key: 'report_label_attempt_num', component: comp},
+                {key: 'report_facematch_verified', component: comp},
+                {key: 'report_facematch_failed', component: comp},
                 {key: 'report_facematch_unverified', component: comp},
                 // Action buttons (indices 66–74)
-                {key: 'report_action_view_flags',    component: comp},
-                {key: 'report_action_mark_valid',    component: comp},
-                {key: 'report_action_clear_override',component: comp},
+                {key: 'report_action_view_flags', component: comp},
+                {key: 'report_action_mark_valid', component: comp},
+                {key: 'report_action_clear_override', component: comp},
                 {key: 'report_action_mark_reviewed', component: comp},
                 {key: 'report_action_reviewed_undo', component: comp},
-                {key: 'report_action_quiz_results',  component: comp},
+                {key: 'report_action_quiz_results', component: comp},
                 {key: 'report_action_delete_events', component: comp},
                 {key: 'report_action_delete_evidence', component: comp},
-                {key: 'report_action_delete_scan',   component: comp},
+                {key: 'report_action_delete_scan', component: comp},
                 // Flags panel (indices 75–78)
-                {key: 'report_flags_no_violations',  component: comp},
-                {key: 'report_flags_source_scan',    component: comp},
-                {key: 'report_flags_source_event',   component: comp},
+                {key: 'report_flags_no_violations', component: comp},
+                {key: 'report_flags_source_scan', component: comp},
+                {key: 'report_flags_source_event', component: comp},
                 {key: 'report_potential_violations', component: comp},
                 // Carousel (indices 79–80)
                 {key: 'report_carousel_evidence_title', component: comp},
-                {key: 'report_carousel_empty_attempt',  component: comp},
+                {key: 'report_carousel_empty_attempt', component: comp},
                 // Scan/contextmenu notes (indices 81–83)
                 {key: 'report_scan_evidence_in_video', component: comp},
-                {key: 'report_scan_no_video',        component: comp},
-                {key: 'report_contextmenu_note',     component: comp},
+                {key: 'report_scan_no_video', component: comp},
+                {key: 'report_contextmenu_note', component: comp},
                 // Confirm dialogs (indices 84–87)
-                {key: 'report_confirm_mark_valid',   component: comp},
+                {key: 'report_confirm_mark_valid', component: comp},
                 {key: 'report_confirm_clear_override', component: comp},
                 {key: 'report_confirm_delete_evidence', component: comp},
                 {key: 'report_confirm_delete_events', component: comp},
                 // Identity verification buttons (indices 88–89)
                 {key: 'report_identity_mark_verified', component: comp},
-                {key: 'report_identity_mark_failed',   component: comp},
-                {key: 'report_seconds',                component: comp},
-                {key: 'summary_label_faceturn',        component: comp},
-                {key: 'evidence_webcam_periodic',      component: comp},
+                {key: 'report_identity_mark_failed', component: comp},
+                {key: 'report_seconds', component: comp},
+                {key: 'summary_label_faceturn', component: comp},
+                {key: 'evidence_webcam_periodic', component: comp},
                 {key: 'evidence_webcam_multiplefaces', component: comp},
                 {key: 'evidence_screen_multiplescreen', component: comp},
-                {key: 'evidence_screen_copypaste',     component: comp},
-                {key: 'evidence_screen_devtools',      component: comp},
+                {key: 'evidence_screen_copypaste', component: comp},
+                {key: 'evidence_screen_devtools', component: comp},
                 {key: 'evidence_screen_fullscreenexit', component: comp},
                 {key: 'evidence_webcam_screensharestop', component: comp},
-            ]).then(function(strs) {
+                {key: 'evidence_webcam_noscreen', component: comp},
+                // Earlier room scans.
+                {key: 'report_earlier_scans', component: comp},
+                {key: 'report_earlier_scan_used', component: comp},
+                {key: 'report_earlier_scan_notused', component: comp},
+                {key: 'report_earlier_scan_flagged', component: comp},
+                // Room scan parts.
+                {key: 'report_scan_parts', component: comp},
+                {key: 'report_scan_part_room', component: comp},
+                {key: 'report_scan_part_desk', component: comp},
+                {key: 'report_scan_part_under', component: comp},
+            ]);
+            }).then(function(strs) {
                 var i = 0;
                 // VIOLATIONS labels.
-                VIOLATIONS.tabswitch.label         = strs[i++];
-                VIOLATIONS.windowblur.label        = strs[i++];
-                VIOLATIONS.visibilityhidden.label  = strs[i++];
-                VIOLATIONS.fullscreenexit.label    = strs[i++];
-                VIOLATIONS.screenshare.label       = strs[i++];
-                VIOLATIONS.screensharestop.label   = strs[i++];
-                VIOLATIONS.multiplescreen.label    = strs[i++];
-                VIOLATIONS.copypaste.label         = strs[i++];
-                VIOLATIONS.contextmenu.label       = strs[i++];
-                VIOLATIONS.devtools.label          = strs[i++];
+                VIOLATIONS.tabswitch.label = strs[i++];
+                VIOLATIONS.windowblur.label = strs[i++];
+                VIOLATIONS.visibilityhidden.label = strs[i++];
+                VIOLATIONS.fullscreenexit.label = strs[i++];
+                VIOLATIONS.screenshare.label = strs[i++];
+                VIOLATIONS.screensharestop.label = strs[i++];
+                VIOLATIONS.multiplescreen.label = strs[i++];
+                VIOLATIONS.copypaste.label = strs[i++];
+                VIOLATIONS.contextmenu.label = strs[i++];
+                VIOLATIONS.devtools.label = strs[i++];
                 VIOLATIONS.capabilitywarning.label = strs[i++];
-                VIOLATIONS.nocamera.label          = strs[i++];
-                VIOLATIONS.noface.label            = strs[i++];
-                VIOLATIONS.faceaway.label          = strs[i++];
-                VIOLATIONS.faceturn.label          = strs[i++];
-                VIOLATIONS.multiplefaces.label     = strs[i++];
+                VIOLATIONS.nocamera.label = strs[i++];
+                VIOLATIONS.noface.label = strs[i++];
+                VIOLATIONS.faceaway.label = strs[i++];
+                VIOLATIONS.faceturn.label = strs[i++];
+                VIOLATIONS.multiplefaces.label = strs[i++];
                 // SCAN_VIOLATIONS labels.
-                SCAN_VIOLATIONS['cell phone'].label    = strs[i++];
-                SCAN_VIOLATIONS['book'].label          = strs[i++];
-                SCAN_VIOLATIONS['tablet'].label        = strs[i++];
-                SCAN_VIOLATIONS['remote'].label        = strs[i++];
-                SCAN_VIOLATIONS['extra_person'].label  = strs[i++];
-                SCAN_VIOLATIONS['face_turned'].label   = strs[i++];
-                SCAN_VIOLATIONS['no_face'].label       = strs[i++];
-                SCAN_VIOLATIONS['multiple_faces'].label= strs[i++];
+                SCAN_VIOLATIONS['cell phone'].label = strs[i++];
+                SCAN_VIOLATIONS.book.label = strs[i++];
+                SCAN_VIOLATIONS.tablet.label = strs[i++];
+                SCAN_VIOLATIONS.remote.label = strs[i++];
+                SCAN_VIOLATIONS.extra_person.label = strs[i++];
+                SCAN_VIOLATIONS.face_turned.label = strs[i++];
+                SCAN_VIOLATIONS.no_face.label = strs[i++];
+                SCAN_VIOLATIONS.multiple_faces.label = strs[i++];
                 // Risk labels.
-                RISK_LABEL.invalid                 = strs[i++];
-                RISK_LABEL.review                  = strs[i++];
-                RISK_LABEL.valid                   = strs[i++];
+                RISK_LABEL.invalid = strs[i++];
+                RISK_LABEL.review = strs[i++];
+                RISK_LABEL.valid = strs[i++];
                 // Evidence source labels.
-                S.evidence_screen                  = strs[i++];
-                S.evidence_screen_tabswitch        = strs[i++];
-                S.evidence_screen_windowblur       = strs[i++];
-                S.evidence_screen_contextmenu      = strs[i++];
-                S.evidence_webcam                  = strs[i++];
-                S.evidence_webcam_faceaway         = strs[i++];
-                S.evidence_webcam_faceturn         = strs[i++];
-                S.evidence_screencapture           = strs[i++];
-                S.evidence_webcamcapture           = strs[i++];
-                S.evidence_default                 = strs[i++];
+                S.evidenceScreen = strs[i++];
+                S.evidenceScreenTabswitch = strs[i++];
+                S.evidenceScreenWindowblur = strs[i++];
+                S.evidenceScreenContextmenu = strs[i++];
+                S.evidenceWebcam = strs[i++];
+                S.evidenceWebcamFaceaway = strs[i++];
+                S.evidenceWebcamFaceturn = strs[i++];
+                S.evidenceScreencapture = strs[i++];
+                S.evidenceWebcamcapture = strs[i++];
+                S.evidenceDefault = strs[i++];
                 // Session summary.
-                S.summary_session                  = strs[i++];
-                S.summary_noviolations             = strs[i++];
-                S.summary_violations_prefix        = strs[i++];
-                S.summary_label_tabswitch          = strs[i++];
-                S.summary_label_visibilityhidden   = strs[i++];
-                S.summary_label_windowblur         = strs[i++];
-                S.summary_label_fullscreenexit     = strs[i++];
-                S.summary_label_screenshare        = strs[i++];
-                S.summary_label_screensharestop    = strs[i++];
-                S.summary_label_multiplescreen     = strs[i++];
-                S.summary_label_copypaste          = strs[i++];
-                S.summary_label_devtools           = strs[i++];
-                S.summary_label_faceaway           = strs[i++];
-                S.summary_label_noface             = strs[i++];
-                S.summary_label_multiplefaces      = strs[i++];
-                S.summary_label_contextmenu        = strs[i++];
-                S.summary_label_capabilitywarning  = strs[i++];
+                S.summarySession = strs[i++];
+                S.summaryNoviolations = strs[i++];
+                S.summaryViolationsPrefix = strs[i++];
+                S.summaryLabelTabswitch = strs[i++];
+                S.summaryLabelVisibilityhidden = strs[i++];
+                S.summaryLabelWindowblur = strs[i++];
+                S.summaryLabelFullscreenexit = strs[i++];
+                S.summaryLabelScreenshare = strs[i++];
+                S.summaryLabelScreensharestop = strs[i++];
+                S.summaryLabelMultiplescreen = strs[i++];
+                S.summaryLabelCopypaste = strs[i++];
+                S.summaryLabelDevtools = strs[i++];
+                S.summaryLabelFaceaway = strs[i++];
+                S.summaryLabelNoface = strs[i++];
+                S.summaryLabelMultiplefaces = strs[i++];
+                S.summaryLabelContextmenu = strs[i++];
+                S.summaryLabelCapabilitywarning = strs[i++];
                 // Report info rows.
-                S.report_inforow_start             = strs[i++];
-                S.report_inforow_end               = strs[i++];
-                S.report_inforow_duration          = strs[i++];
-                S.report_inforow_events            = strs[i++];
-                S.report_inforow_evidence          = strs[i++];
+                S.reportInforowStart = strs[i++];
+                S.reportInforowEnd = strs[i++];
+                S.reportInforowDuration = strs[i++];
+                S.reportInforowEvents = strs[i++];
+                S.reportInforowEvidence = strs[i++];
                 // Labels.
-                S.report_action_view_sessions      = strs[i++];
-                S.report_label_selfie              = strs[i++];
-                S.report_label_idphoto             = strs[i++];
-                S.report_label_attempt_num         = strs[i++];
-                S.report_facematch_verified        = strs[i++];
-                S.report_facematch_failed          = strs[i++];
-                S.report_facematch_unverified      = strs[i++];
+                S.reportActionViewSessions = strs[i++];
+                S.reportLabelSelfie = strs[i++];
+                S.reportLabelIdphoto = strs[i++];
+                S.reportLabelAttemptNum = strs[i++];
+                S.reportFacematchVerified = strs[i++];
+                S.reportFacematchFailed = strs[i++];
+                S.reportFacematchUnverified = strs[i++];
                 // Action buttons.
-                S.report_action_view_flags         = strs[i++];
-                S.report_action_mark_valid         = strs[i++];
-                S.report_action_clear_override     = strs[i++];
-                S.report_action_mark_reviewed      = strs[i++];
-                S.report_action_reviewed_undo      = strs[i++];
-                S.report_action_quiz_results       = strs[i++];
-                S.report_action_delete_events      = strs[i++];
-                S.report_action_delete_evidence    = strs[i++];
-                S.report_action_delete_scan        = strs[i++];
+                S.reportActionViewFlags = strs[i++];
+                S.reportActionMarkValid = strs[i++];
+                S.reportActionClearOverride = strs[i++];
+                S.reportActionMarkReviewed = strs[i++];
+                S.reportActionReviewedUndo = strs[i++];
+                S.reportActionQuizResults = strs[i++];
+                S.reportActionDeleteEvents = strs[i++];
+                S.reportActionDeleteEvidence = strs[i++];
+                S.reportActionDeleteScan = strs[i++];
                 // Flags panel.
-                S.report_flags_no_violations       = strs[i++];
-                S.report_flags_source_scan         = strs[i++];
-                S.report_flags_source_event        = strs[i++];
-                S.report_potential_violations      = strs[i++];
+                S.reportFlagsNoViolations = strs[i++];
+                S.reportFlagsSourceScan = strs[i++];
+                S.reportFlagsSourceEvent = strs[i++];
+                S.reportPotentialViolations = strs[i++];
                 // Carousel.
-                S.report_carousel_evidence_title   = strs[i++];
-                S.report_carousel_empty_attempt    = strs[i++];
+                S.reportCarouselEvidenceTitle = strs[i++];
+                S.reportCarouselEmptyAttempt = strs[i++];
                 // Scan/contextmenu notes.
-                S.report_scan_evidence_in_video    = strs[i++];
-                S.report_scan_no_video             = strs[i++];
-                S.report_contextmenu_note          = strs[i++];
+                S.reportScanEvidenceInVideo = strs[i++];
+                S.reportScanNoVideo = strs[i++];
+                S.reportContextmenuNote = strs[i++];
                 // Confirm dialogs.
-                S.report_confirm_mark_valid        = strs[i++];
-                S.report_confirm_clear_override    = strs[i++];
-                S.report_confirm_delete_evidence   = strs[i++];
-                S.report_confirm_delete_events     = strs[i++];
+                S.reportConfirmMarkValid = strs[i++];
+                S.reportConfirmClearOverride = strs[i++];
+                S.reportConfirmDeleteEvidence = strs[i++];
+                S.reportConfirmDeleteEvents = strs[i++];
                 // Identity verification buttons.
-                S.report_identity_mark_verified    = strs[i++];
-                S.report_identity_mark_failed      = strs[i++];
-                S.report_seconds                   = strs[i++];
-                S.summary_label_faceturn           = strs[i++];
-                S.evidence_webcam_periodic         = strs[i++];
-                S.evidence_webcam_multiplefaces    = strs[i++];
-                S.evidence_screen_multiplescreen   = strs[i++];
-                S.evidence_screen_copypaste        = strs[i++];
-                S.evidence_screen_devtools         = strs[i++];
-                S.evidence_screen_fullscreenexit   = strs[i++];
-                S.evidence_webcam_screensharestop  = strs[i++];
+                S.reportIdentityMarkVerified = strs[i++];
+                S.reportIdentityMarkFailed = strs[i++];
+                S.reportSeconds = strs[i++];
+                S.summaryLabelFaceturn = strs[i++];
+                S.evidenceWebcamPeriodic = strs[i++];
+                S.evidenceWebcamMultiplefaces = strs[i++];
+                S.evidenceScreenMultiplescreen = strs[i++];
+                S.evidenceScreenCopypaste = strs[i++];
+                S.evidenceScreenDevtools = strs[i++];
+                S.evidenceScreenFullscreenexit = strs[i++];
+                S.evidenceWebcamScreensharestop = strs[i++];
+                S.evidenceWebcamNoscreen = strs[i++];
+                S.reportEarlierScans = strs[i++];
+                S.reportEarlierScanUsed = strs[i++];
+                S.reportEarlierScanNotused = strs[i++];
+                S.reportEarlierScanFlagged = strs[i++];
+                S.reportScanParts = strs[i++];
+                S.reportScanPartRoom = strs[i++];
+                S.reportScanPartDesk = strs[i++];
+                S.reportScanPartUnder = strs[i++];
 
                 renderStudentList(DATA);
-            });
+                return;
             });
         }
     };

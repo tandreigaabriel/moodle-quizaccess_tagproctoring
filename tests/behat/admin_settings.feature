@@ -3,6 +3,10 @@ Feature: Configure proctoring limits
   As an administrator
   I need to inspect and change proctoring settings
 
+  Background:
+    Given the following config values are set as admin:
+      | license_token | {"expires_at":4102444800} | quizaccess_tagproctoring |
+
   Scenario: Defaults, validation and persistence of settings
     Given I log in as "admin"
     And I navigate to "Plugins > Activity modules > Quiz > TAG Proctoring" in site administration

@@ -77,6 +77,7 @@ Feature: Room scan duration
     And I am on the "Quiz 1" "quiz activity" page logged in as "student1"
     When I press "Attempt quiz"
     And I accept the proctoring exam rules
+    And I go straight to the proctoring room scan step
     Then I should see "Room and Desk Scan"
     And I click on "Start room scan" "button"
     And the room scan timer should show a total of "30" seconds
@@ -92,5 +93,6 @@ Feature: Room scan duration
     And I am on the "Quiz 1" "quiz activity" page logged in as "student1"
     When I press "Attempt quiz"
     And I accept the proctoring exam rules
+    And I go straight to the proctoring room scan step
     And I click on "Start room scan" "button"
     Then the room scan timer should show a total of "60" seconds

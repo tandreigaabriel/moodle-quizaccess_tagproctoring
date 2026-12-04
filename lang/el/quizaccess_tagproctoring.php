@@ -44,6 +44,7 @@ $string['deletescan_description'] = 'Αυτό θα διαγράψει οριστ
 $string['deletescan_heading'] = 'Διαγραφή δεδομένων σάρωσης για {$a->user} (Κουίζ: {$a->quiz});';
 $string['deletescan_success'] = 'Τα δεδομένα σάρωσης διαγράφηκαν.';
 $string['deletescan_title'] = 'Διαγραφή δεδομένων σάρωσης';
+$string['duration'] = 'Διάρκεια σάρωσης δωματίου (δευτερόλεπτα)';
 $string['email_attempt_body'] = 'Ένας φοιτητής υπέβαλε μια επιτηρούμενη προσπάθεια κουίζ με καταγεγραμμένες επισημάνσεις επιτήρησης.
 
 Φοιτητής:       {$a->student}
@@ -366,6 +367,7 @@ $string['settings_emailrecipients_desc'] = 'Εισαγάγετε τις διευ
 $string['settings_enableevents'] = 'Ενεργοποίηση παρακολούθησης ύποπτων συμβάντων';
 $string['settings_enableevents_desc'] = 'Καταγραφή εναλλαγών καρτελών, αντιγραφής/επικόλλησης, DevTools και άλλων ύποπτων συμβάντων.';
 $string['settings_enableroomscan'] = 'Ενεργοποίηση βήματος σάρωσης δωματίου';
+$string['settings_enableroomscan_desc'] = 'Όταν είναι ενεργοποιημένο, οι φοιτητές πρέπει να καταγράψουν ένα σύντομο βίντεο σάρωσης δωματίου πριν ξεκινήσουν την εξέταση.';
 $string['settings_enablescreenshots'] = 'Ενεργοποίηση στιγμιότυπων webcam';
 $string['settings_enablescreenshots_desc'] = 'Λήψη περιοδικών στιγμιότυπων webcam κατά τη διάρκεια απόπειρων κουίζ.';
 $string['settings_event_dedupe_seconds'] = 'Παράθυρο επανάληψης ίδιου συμβάντος (δευτερόλεπτα)';

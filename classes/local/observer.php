@@ -50,6 +50,10 @@ class observer {
             return;
         }
 
+        if (scan_record::is_practice($quizid)) {
+            return;
+        }
+
         $task = new \quizaccess_tagproctoring\task\send_attempt_alert();
         $task->set_custom_data([
             'attemptid' => (int) $event->objectid,

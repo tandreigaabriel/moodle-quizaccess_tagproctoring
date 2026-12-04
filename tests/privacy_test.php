@@ -85,6 +85,11 @@ final class privacy_test extends \core_privacy\tests\provider_testcase {
                     'timecreated' => time(), 'filename' => 'roomscan.jpg',
                     'selfie_filename' => 'selfie.jpg', 'idphoto_filename' => 'idphoto.jpg',
                 ]);
+                $DB->insert_record('quizaccess_tagproctoring_scanhist', (object) [
+                    'quizid' => $quiz->id, 'userid' => $user->id, 'attemptid' => $attemptid,
+                    'timecreated' => time(), 'timereplaced' => time(), 'filename' => 'older.webm',
+                    'scan_parts' => '{"room":0,"desk":15,"under":23}',
+                ]);
                 $DB->insert_record('quizaccess_tagproctoring_screenshots', (object) [
                     'quizid' => $quiz->id, 'userid' => $user->id, 'attemptid' => $attemptid,
                     'timecreated' => time(), 'filename' => 'screenshots.jpg',
@@ -128,6 +133,10 @@ final class privacy_test extends \core_privacy\tests\provider_testcase {
         $this->assert_media($quiz, $other->id, true);
         $this->assert_media($second, $user->id, true);
         $this->assertFalse($DB->record_exists('quizaccess_tagproctoring_time', ['quizid' => $quiz->id, 'userid' => $user->id]));
+        $history = 'quizaccess_tagproctoring_scanhist';
+        $this->assertFalse($DB->record_exists($history, ['quizid' => $quiz->id, 'userid' => $user->id]));
+        $this->assertTrue($DB->record_exists($history, ['quizid' => $quiz->id, 'userid' => $other->id]));
+        $this->assertTrue($DB->record_exists($history, ['quizid' => $second->id, 'userid' => $user->id]));
         $attemptid = $DB->get_field('quiz_attempts', 'id', ['quiz' => $quiz->id, 'userid' => $user->id]);
         $this->assertFalse($DB->record_exists('quizaccess_tagproctoring_overrides', ['attemptid' => $attemptid]));
     }
@@ -172,6 +181,10 @@ final class privacy_test extends \core_privacy\tests\provider_testcase {
         $data = $writer->get_data([get_string('privacy:path:reviews', 'quizaccess_tagproctoring')]);
         $this->assertCount(1, $data->reviews);
         $this->assertCount(1, $data->timer_compensations);
+        $scans = $writer->get_data([get_string('privacy:path:scans', 'quizaccess_tagproctoring')]);
+        $this->assertCount(1, $scans->earlier_scans);
+        $this->assertSame('older.webm', $scans->earlier_scans[0]->filename);
+        $this->assertSame('{"room":0,"desk":15,"under":23}', $scans->earlier_scans[0]->scan_parts);
     }
 
     /**

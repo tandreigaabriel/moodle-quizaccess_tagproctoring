@@ -143,8 +143,14 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
         $mform->disabledIf('tagproctoring_rescanperattempt', 'tagproctoring_enabled', 'notchecked');
         $mform->disabledIf('tagproctoring_rescanperattempt', 'tagproctoring_enableroomscan', 'notchecked');
 
+        $mform->addElement('advcheckbox', 'tagproctoring_practicemode', get_string('practicemode', 'quizaccess_tagproctoring'));
+        $mform->addHelpButton('tagproctoring_practicemode', 'practicemode', 'quizaccess_tagproctoring');
+        $mform->setDefault('tagproctoring_practicemode', $existing ? (int) $existing->practicemode : 0);
+        $mform->disabledIf('tagproctoring_practicemode', 'tagproctoring_enabled', 'notchecked');
+
         if (!$licensed) {
             $mform->freeze([
+                'tagproctoring_practicemode',
                 'tagproctoring_enabled',
                 'tagproctoring_enableroomscan',
                 'tagproctoring_durationsec',
@@ -176,9 +182,14 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
         'enableroomscan'    => !empty($quiz->tagproctoring_enableroomscan) ? 1 : 0,
         'durationsec'       => $durationsec,
         'rescanperattempt'  => !empty($quiz->tagproctoring_rescanperattempt) ? 1 : 0,
+        'practicemode'      => isset($quiz->tagproctoring_practicemode) ? (int) !empty($quiz->tagproctoring_practicemode)
+            : ($record ? (int) $record->practicemode : 0),
         ];
 
         if ($record) {
+            if (!empty($record->practicemode) && !$data->practicemode) {
+                \quizaccess_tagproctoring\local\scan_record::require_new_check_after_practice((int) $quiz->id);
+            }
             $data->id = $record->id;
             $DB->update_record('quizaccess_tagproctoring_settings', $data);
         } else {
@@ -310,7 +321,7 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
      * @param int $attemptid The attempt ID (0 for a new attempt).
      */
     public function add_preflight_check_form_fields($quizform, $mform, $attemptid) {
-        global $DB, $PAGE, $OUTPUT;
+        global $DB, $PAGE, $OUTPUT, $USER;
 
         // Hidden fields set by JS before form submission.
         // advcheckbox generates both a hidden (value=0) and a visible checkbox (value=1).
@@ -324,7 +335,12 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
         $quiz = $this->quizobj->get_quiz();
 
         // Render the wizard from the Mustache template.
-        $wizardhtml = $OUTPUT->render_from_template('quizaccess_tagproctoring/wizard', []);
+        $practice = \quizaccess_tagproctoring\local\scan_record::is_practice((int) $quiz->id);
+        $wizardhtml = $OUTPUT->render_from_template('quizaccess_tagproctoring/wizard', [
+            'practice' => $practice,
+            'demovideo' => quizaccess_tagproctoring_demo_video_url(),
+            'practicehello' => $practice ? get_string('wizard_practice_hello', 'quizaccess_tagproctoring', $USER->firstname) : '',
+        ]);
 
         $mform->addElement('html', $wizardhtml);
 
@@ -365,6 +381,7 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
                 'aiConfidence'    => $aiconfidence,
                 'flaggedObjects'  => $flaggedobjects,
                 'timings'         => quizaccess_tagproctoring_monitor_timings(),
+                'behat'           => defined('BEHAT_SITE_RUNNING') ? 1 : 0,
         ];
         $mform->addElement('html', quizaccess_tagproctoring_json_config('recorder', $config));
         $PAGE->requires->js_call_amd('quizaccess_tagproctoring/recorder', 'init');
@@ -477,6 +494,11 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
         $rawss = get_config('quizaccess_tagproctoring', 'enablescreenshots');
         $enablescreenshots = ($rawss !== false) ? (int) $rawss : 1;
 
+        if (\quizaccess_tagproctoring\local\scan_record::is_practice((int) $this->quizobj->get_quiz()->id)) {
+            $enablescreenshots = 0;
+            $interval = 0;
+        }
+
         $rawev = get_config('quizaccess_tagproctoring', 'enableevents');
         $enableevents = ($rawev !== false) ? (int) $rawev : 1;
 
@@ -516,12 +538,16 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
         global $OUTPUT;
 
         $context = $this->quizobj->get_context();
+        $quiz = $this->quizobj->get_quiz();
+        $messages = [];
 
-        if (!has_capability('quizaccess/tagproctoring:viewreport', $context)) {
-            return [];
+        if (\quizaccess_tagproctoring\local\scan_record::is_practice((int) $quiz->id)) {
+            $messages[] = html_writer::div(get_string('practicemode_note', 'quizaccess_tagproctoring'), 'alert alert-info mt-2');
         }
 
-        $quiz = $this->quizobj->get_quiz();
+        if (!has_capability('quizaccess/tagproctoring:viewreport', $context)) {
+            return $messages;
+        }
 
         $reporturl = quizaccess_tagproctoring_get_report_url(
             $quiz->course,
@@ -538,6 +564,7 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
             ['class' => 'btn btn-outline-primary btn-sm']
         );
 
-        return [html_writer::div($link, 'mt-2')];
+        $messages[] = html_writer::div($link, 'mt-2');
+        return $messages;
     }
 }

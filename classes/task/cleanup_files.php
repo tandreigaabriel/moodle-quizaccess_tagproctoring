@@ -77,8 +77,11 @@ class cleanup_files extends \core\task\scheduled_task
         $store = \quizaccess_tagproctoring\local\s3_store::from_config();
 
         foreach ($scans as $scan) {
+            if ($store && \quizaccess_tagproctoring\local\scan_record::is_stored_file($scan->filename)) {
+                $store->delete($store->object_key((int) $scan->quizid, (int) $scan->userid, 'roomscan', $scan->filename));
+            }
             if ($store) {
-                foreach (['roomscan', 'selfie', 'idphoto'] as $area) {
+                foreach (['selfie', 'idphoto'] as $area) {
                     $store->delete_prefix($store->object_key((int) $scan->quizid, (int) $scan->userid, $area));
                 }
             }
@@ -87,7 +90,10 @@ class cleanup_files extends \core\task\scheduled_task
             if ($cm) {
                 $context = \context_module::instance($cm->id);
 
-                $fs->delete_area_files($context->id, 'quizaccess_tagproctoring', 'roomscan', $scan->userid);
+                $file = $fs->get_file($context->id, 'quizaccess_tagproctoring', 'roomscan', $scan->userid, '/', $scan->filename);
+                if ($file) {
+                    $file->delete();
+                }
                 $fs->delete_area_files($context->id, 'quizaccess_tagproctoring', 'selfie', $scan->userid);
                 $fs->delete_area_files($context->id, 'quizaccess_tagproctoring', 'idphoto', $scan->userid);
             }
@@ -95,6 +101,45 @@ class cleanup_files extends \core\task\scheduled_task
             $DB->delete_records('quizaccess_tagproctoring_scan', ['id' => $scan->id]);
             $scancount++;
         }
+
+        // Earlier room scans past the retention period (the student's current scan may be newer).
+        $earlier = $DB->get_records_select(
+            'quizaccess_tagproctoring_scanhist',
+            'timecreated < :cutoff',
+            ['cutoff' => $cutoff]
+        );
+        foreach ($earlier as $old) {
+            if ($store) {
+                $store->delete($store->object_key((int) $old->quizid, (int) $old->userid, 'roomscan', $old->filename));
+            }
+            $cm = get_coursemodule_from_instance('quiz', $old->quizid, 0, false, IGNORE_MISSING);
+            if ($cm) {
+                $context = \context_module::instance($cm->id);
+                $file = $fs->get_file($context->id, 'quizaccess_tagproctoring', 'roomscan', $old->userid, '/', $old->filename);
+                if ($file) {
+                    $file->delete();
+                }
+            }
+            $DB->delete_records('quizaccess_tagproctoring_scanhist', ['id' => $old->id]);
+        }
+        // Remove old local uploads that never acquired a current or historical reference.
+        $orphanfiles = $DB->get_recordset_sql(
+            "SELECT f.* FROM {files} f
+              WHERE f.component = :component AND f.filearea = :area AND f.filename <> :directory
+                AND f.timecreated < :cutoff
+                AND NOT EXISTS (SELECT 1 FROM {quizaccess_tagproctoring_scan} s WHERE s.filename = f.filename)
+                AND NOT EXISTS (SELECT 1 FROM {quizaccess_tagproctoring_scanhist} h WHERE h.filename = f.filename)",
+            ['component' => 'quizaccess_tagproctoring', 'area' => 'roomscan', 'directory' => '.', 'cutoff' => $cutoff]
+        );
+        foreach ($orphanfiles as $orphanfile) {
+            $file = $fs->get_file_by_id($orphanfile->id);
+            if ($file) {
+                $file->delete();
+            }
+        }
+        $orphanfiles->close();
+
+        mtrace('TAG Proctoring cleanup: deleted ' . count($earlier) . " earlier room scan(s) older than $retentiondays days.");
 
         mtrace("TAG Proctoring cleanup: deleted $scancount scan record(s) older than $retentiondays days.");
 

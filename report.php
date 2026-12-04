@@ -82,6 +82,10 @@ $attempts = $DB->get_records_sql(
 
 echo $OUTPUT->header();
 
+if (\quizaccess_tagproctoring\local\scan_record::is_practice((int) $quiz->id)) {
+    echo $OUTPUT->notification(get_string('practicemode_report', 'quizaccess_tagproctoring'), 'info', false);
+}
+
 if (!$attempts) {
     echo html_writer::div(
         html_writer::tag(
@@ -131,6 +135,12 @@ $scansbyuser = [];
 foreach ($DB->get_records('quizaccess_tagproctoring_scan', ['quizid' => $quiz->id]) as $scan) {
     $scansbyuser[$scan->userid] = $scan;
 }
+// Earlier room scans (replaced by a newer scan), oldest first, with the attempt number each was used for.
+$attemptnumbers = $DB->get_records_menu('quiz_attempts', ['quiz' => $quiz->id], '', 'id, attempt');
+$earlierbyuser = [];
+foreach ($DB->get_records('quizaccess_tagproctoring_scanhist', ['quizid' => $quiz->id], 'timecreated ASC, id ASC') as $old) {
+    $earlierbyuser[$old->userid][] = $old;
+}
 
 $overridesbyattempt = [];
 $reviewedbyattempt  = [];
@@ -169,7 +179,8 @@ $riskmap = ['high' => 'invalid', 'medium' => 'review', 'low' => 'valid'];
  * @return string Absolute URL string, or empty string when filename is empty.
  */
 function quizaccess_tagproctoring_pluginfile_url(context $ctx, string $area, int $itemid, string $filename): string {
-    if (!$filename) {
+    // Empty, or a practice exam placeholder: there is no file to link to.
+    if (!\quizaccess_tagproctoring\local\scan_record::is_stored_file($filename)) {
         return '';
     }
 
@@ -216,6 +227,7 @@ foreach ($attempts as $attempt) {
         'url' => quizaccess_tagproctoring_pluginfile_url($context, 'screenshots', $s->userid, $s->filename),
         'time' => (int) $s->timecreated,
         'source' => $src,
+        'camera' => strpos($s->filename, $src . '_cam_') === 0,
         ];
     }
 
@@ -231,7 +243,23 @@ foreach ($attempts as $attempt) {
 
     $scanjs = null;
 
-    if ($scan) {
+    $earlierjs = [];
+    foreach ($earlierbyuser[$uid] ?? [] as $old) {
+        $oldobjects = $old->scan_objects ? array_filter(
+            json_decode($old->scan_objects, true) ?: [],
+            static fn($count): bool => (int) $count >= $mindetections
+        ) : [];
+        $earlierjs[] = [
+            'video_url' => quizaccess_tagproctoring_pluginfile_url($context, 'roomscan', $uid, $old->filename),
+            'time' => (int) $old->timecreated,
+            'used_attempt' => (int) $old->attemptid > 0 ? ($attemptnumbers[(int) $old->attemptid] ?? 0) : 0,
+            'flagged' => !empty($old->scan_suspicious) ? array_keys($oldobjects) : [],
+        ];
+    }
+
+    if ($scan || $earlierjs) {
+        $scan = $scan ?: (object) ['userid' => $uid, 'filename' => '', 'selfie_filename' => '', 'idphoto_filename' => '',
+            'scan_objects' => '', 'scan_suspicious' => 0, 'needs_rescan' => 0];
         $scanjs = [
         'video_url'   => quizaccess_tagproctoring_pluginfile_url(
             $context,
@@ -261,6 +289,8 @@ foreach ($attempts as $attempt) {
         'face_match_verified' => isset($scan->face_match_verified) ? (int) $scan->face_match_verified : null,
         'face_match_distance' => isset($scan->face_match_distance) ? (float) $scan->face_match_distance : null,
         'needs_rescan'        => !empty($scan->needs_rescan),
+        'parts'               => \quizaccess_tagproctoring\local\scan_record::scan_parts($scan->scan_parts ?? null),
+        'earlier'             => $earlierjs,
         ];
     }
 

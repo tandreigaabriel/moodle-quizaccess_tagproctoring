@@ -110,6 +110,9 @@ class s3_store {
         $this->transport = $transport;
     }
 
+    /** @var string Pattern for a full HTTP(S) endpoint URL. */
+    public const ENDPOINT_PATTERN = '/^[hH][tT][tT][pP][sS]?:\/\/[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?(:[0-9]+)?(\/\S*)?$/';
+
     /** @var string[] Settings that must be filled in for the store to work. */
     public const REQUIRED_SETTINGS = ['s3_endpoint', 's3_region', 's3_bucket', 's3_key', 's3_secret'];
 
@@ -161,6 +164,16 @@ class s3_store {
     }
 
     /**
+     * Check whether an endpoint is a full HTTP(S) URL.
+     *
+     * @param string $endpoint Endpoint setting.
+     * @return bool
+     */
+    public static function valid_endpoint(string $endpoint): bool {
+        return (bool) preg_match(self::ENDPOINT_PATTERN, trim($endpoint));
+    }
+
+    /**
      * Connection test: upload, list, download through a presigned link and delete a small test object.
      *
      * These are the four operations the plugin uses for real evidence, so a pass means uploads,
@@ -172,6 +185,15 @@ class s3_store {
      *         'notlisted' or 'mismatch'), message (S3 or cURL message).
      */
     public function check(): array {
+        if (!self::valid_endpoint($this->endpoint)) {
+            $skipped = ['ok' => null, 'status' => 0, 'code' => '', 'message' => ''];
+            return [
+                ['name' => 'upload', 'ok' => false, 'status' => 0, 'code' => 'endpointnoturl', 'message' => $this->endpoint],
+                ['name' => 'list'] + $skipped,
+                ['name' => 'download'] + $skipped,
+                ['name' => 'delete'] + $skipped,
+            ];
+        }
         $testprefix = ($this->prefix !== '' ? $this->prefix . '/' : '') . '_connectiontest/';
         try {
             $this->delete_prefix($testprefix);

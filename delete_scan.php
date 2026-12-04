@@ -51,7 +51,7 @@ $scan = $DB->get_record('quizaccess_tagproctoring_scan', [
     'userid' => $userid,
 ]);
 
-if ($scan) {
+if ($scan || $DB->record_exists('quizaccess_tagproctoring_scanhist', ['quizid' => $qid, 'userid' => $userid])) {
     $fs = get_file_storage();
 
     foreach (['roomscan', 'selfie', 'idphoto'] as $filearea) {
@@ -69,11 +69,14 @@ if ($scan) {
             $store->delete_prefix($store->object_key($qid, $userid, $filearea));
         }
     }
-
+}
+if ($scan) {
     $DB->delete_records('quizaccess_tagproctoring_scan', [
         'id' => $scan->id,
     ]);
 }
+// Earlier room scans: their videos were removed with the room scan area above.
+$DB->delete_records('quizaccess_tagproctoring_scanhist', ['quizid' => $qid, 'userid' => $userid]);
 
 redirect(
     $reporturl,

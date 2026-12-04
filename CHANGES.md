@@ -1,6 +1,44 @@
 # Changes
 
-Upgrades preserve the previous site-wide room-scan behaviour (45 seconds, enabled); administrators can re-save settings afterwards.
+## 1.0.9 — Unreleased
+
+### Added
+
+- Practice exams show a separate welcome; they send no alert emails and store readiness markers without media.
+- Record a guided room scan in three parts, with WAV chimes unlocked by a user click.
+- Add the optional Room scan demonstration video setting, with an animated fallback.
+- Keep earlier scans in `scanhist` and show them in the report; retention, privacy export/deletion and Delete scan cover the history.
+- Store `scan_parts` and provide Room, Desk and Under the desk playback shortcuts.
+- Group identity and attempt decisions in a Teacher review box.
+- Show Grades badges that follow the teacher's valid override.
+- Validate complete HTTP or HTTPS S3 endpoint URLs.
+- Use Moodle dialogues for report messages and confirmations.
+
+### Improved
+
+- Order the wizard as rules, selfie, photo ID, room scan and screen share.
+- Improve contrast and use 16px wizard body text.
+- Run detection sequentially with pauses on slow computers and use elapsed time for the scan timer.
+- Clarify event labels and distinguish screenshots from webcam photos.
+- Fit the room scan at 1536×864 and keep actions visible on short screens.
+
+### Fixed
+
+- Group signals from one departure into one event, including short departures.
+- Start the wizard on Moodle's separate Start attempt page.
+- Preserve the AMD loader while loading camera and AI libraries, avoiding “define is not a function”.
+- Capture a full webcam photo for screen events when screen sharing is off.
+- Restore the return-to-full-screen panel after screen sharing resumes.
+- Remove the “CAM” text over the camera button.
+- Request camera without microphone access for room scans.
+
+### Upgrade notes
+
+- Upgrade step `2026120401` creates the scan history table; `2026120402` adds `scan_parts` to current and historical scans; `2026120403` adds the practice-mode setting. Run the Moodle upgrade and purge caches.
+
+### Testing
+
+- PHPUnit and Behat cover plugin behaviour; see the release review for results.
 
 ## 1.0.8
 
@@ -32,6 +70,8 @@ Upgrades preserve the previous site-wide room-scan behaviour (45 seconds, enable
 - Make remaining risk weights and the DevTools size threshold configurable; preserve zero for risk settings.
 
 ## 1.0.6
+
+Upgrades preserve the previous site-wide room-scan behaviour (45 seconds, enabled); administrators can re-save settings afterwards.
 
 - Fix quiz and site scan-duration validation, preserve database write errors, and clean up S3 connection-test objects.
 
