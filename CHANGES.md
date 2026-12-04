@@ -1,6 +1,6 @@
 # Changes
 
-## 1.0.9 — Unreleased
+## 1.0.9 — 2026-12-04
 
 ### Added
 
