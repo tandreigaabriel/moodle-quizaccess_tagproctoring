@@ -144,14 +144,14 @@ final class dropbox_store implements media_store {
         $store = new self($key, $secret, '', '', $transport);
         $result = $store->send_body(
             'https://api.dropboxapi.com/oauth2/token',
-            ['Content-Type: application/x-www-form-urlencoded'],
+            $store->token_headers(),
             http_build_query([
-                'grant_type' => 'authorization_code', 'code' => $code, 'client_id' => $key,
-                'client_secret' => $secret, 'redirect_uri' => $redirecturi,
+                'grant_type' => 'authorization_code', 'code' => $code, 'redirect_uri' => $redirecturi,
             ], '', '&')
         );
         $data = json_decode($result[1], true);
         if (!$store->successful($result) || !is_array($data) || empty($data['refresh_token'])) {
+            $store->log_failure('oauth2/token', $result);
             return false;
         }
         set_config('dropbox_refresh_token', $data['refresh_token'], $plugin);
@@ -470,13 +470,8 @@ final class dropbox_store implements media_store {
         if (!$force && $token !== '' && (int) get_config($plugin, 'dropbox_access_expires') > time() + 300) {
             return $token;
         }
-        $body = http_build_query(['grant_type' => 'refresh_token', 'refresh_token' => $this->refreshtoken,
-            'client_id' => $this->appkey, 'client_secret' => $this->appsecret], '', '&');
-        $result = $this->send_body(
-            'https://api.dropboxapi.com/oauth2/token',
-            ['Content-Type: application/x-www-form-urlencoded'],
-            $body
-        );
+        $body = http_build_query(['grant_type' => 'refresh_token', 'refresh_token' => $this->refreshtoken], '', '&');
+        $result = $this->send_body('https://api.dropboxapi.com/oauth2/token', $this->token_headers(), $body);
         if (!$this->successful($result)) {
             $this->log_failure('oauth2/token', $result);
             return '';
@@ -489,6 +484,21 @@ final class dropbox_store implements media_store {
         set_config('dropbox_access_token', $data['access_token'], $plugin);
         set_config('dropbox_access_expires', time() + (int) $data['expires_in'], $plugin);
         return $data['access_token'];
+    }
+
+    /**
+     * Build the token endpoint headers.
+     *
+     * The app credentials travel as HTTP Basic auth. An explicit Authorization header also replaces the
+     * anonymous credentials that Moodle's curl::put() adds, which Dropbox rejects next to client_secret.
+     *
+     * @return string[] Headers.
+     */
+    private function token_headers(): array {
+        return [
+            'Authorization: Basic ' . base64_encode($this->appkey . ':' . $this->appsecret),
+            'Content-Type: application/x-www-form-urlencoded',
+        ];
     }
 
     /**
@@ -561,7 +571,7 @@ final class dropbox_store implements media_store {
      */
     private function log_failure(string $endpoint, array $result): void {
         $data = json_decode($result[1], true);
-        $summary = $data['error_summary'] ?? '';
+        $summary = $data['error_summary'] ?? $data['error'] ?? '';
         // Dropbox error summaries are machine-readable tags, not arbitrary response text.
         if (!is_string($summary) || !preg_match('~^[a-zA-Z0-9_./-]+$~', $summary)) {
             $summary = 'HTTP ' . $result[0];

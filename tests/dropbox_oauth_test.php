@@ -45,6 +45,10 @@ final class dropbox_oauth_test extends \advanced_testcase {
             parse_str(file_get_contents($path), $params);
             $this->assertSame('authorization_code', $params['grant_type']);
             $this->assertSame('examplecode', $params['code']);
+            // Moodle's curl::put() adds anonymous Basic auth unless an Authorization header is set, and Dropbox
+            // rejects a request that also carries client_secret, so credentials must travel only in the header.
+            $this->assertArrayNotHasKey('client_secret', $params);
+            $this->assertContains('Authorization: Basic ' . base64_encode('examplekey:examplesecret'), $headers);
             return [200, json_encode(['refresh_token' => 'exampletoken'])];
         };
         $this->assertTrue(dropbox_store::exchange_code('examplecode', 'http://localhost/callback', $transport));

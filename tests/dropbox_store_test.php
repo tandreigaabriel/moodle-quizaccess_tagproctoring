@@ -54,6 +54,8 @@ final class dropbox_store_test extends \advanced_testcase {
             $this->assertCount(3, $calls);
             $this->assertStringContainsString('grant_type=refresh_token', $calls[0][3]);
             $this->assertStringNotContainsString('secret', $calls[0][1]);
+            $this->assertStringNotContainsString('client_secret', $calls[0][3]);
+            $this->assertContains('Authorization: Basic ' . base64_encode('key:secret'), $calls[0][2]);
             $this->assertStringContainsString('content.dropboxapi.com/2/files/upload', $calls[1][1]);
             $this->assertStringContainsString('"path":"/proctoring/42/7/roomscan/a.webm"', implode(' ', $calls[1][2]));
             $this->assertStringContainsString('"mode":"overwrite"', implode(' ', $calls[1][2]));
