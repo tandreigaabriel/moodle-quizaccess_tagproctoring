@@ -693,3 +693,9 @@ $string['wizard_step_rules'] = 'Règles';
 $string['wizard_step_screen'] = 'Écran';
 $string['wizard_step_selfie'] = 'Selfie';
 $string['wizard_upload_failed'] = 'Échec du téléversement : {$a}. Veuillez réessayer.';
+
+$string['settings_storage_backend'] = 'Stockage';
+$string['settings_storage_backend_desc'] = 'Choisissez où stocker les nouveaux médias. Dropbox sera bientôt disponible.';
+$string['storage_backend_moodle'] = 'Fichiers Moodle';
+$string['storage_backend_s3'] = 'Stockage compatible S3';
+$string['storage_backend_dropbox'] = 'Dropbox';

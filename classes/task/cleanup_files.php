@@ -74,7 +74,7 @@ class cleanup_files extends \core\task\scheduled_task
 
         $scancount = 0;
 
-        $store = \quizaccess_tagproctoring\local\s3_store::from_config();
+        $store = \quizaccess_tagproctoring\local\media_stores::from_config();
 
         foreach ($scans as $scan) {
             if ($store && \quizaccess_tagproctoring\local\scan_record::is_stored_file($scan->filename)) {

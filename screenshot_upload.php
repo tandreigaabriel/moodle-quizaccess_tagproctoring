@@ -148,7 +148,7 @@ try {
         'filename' => $filename,
     ];
 
-    $store = \quizaccess_tagproctoring\local\s3_store::from_config();
+    $store = \quizaccess_tagproctoring\local\media_stores::from_config();
     $stored = false;
     if ($store) {
         $key = $store->object_key($quizid, (int) $USER->id, 'screenshots', $filename);

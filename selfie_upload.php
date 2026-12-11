@@ -90,7 +90,7 @@ try {
                 $f->delete();
             }
 
-            $store = \quizaccess_tagproctoring\local\s3_store::from_config();
+            $store = \quizaccess_tagproctoring\local\media_stores::from_config();
             $stored = false;
             if ($store) {
                 $store->delete_prefix($store->object_key($quizid, (int) $USER->id, 'selfie'));

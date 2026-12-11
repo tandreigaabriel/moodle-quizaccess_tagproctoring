@@ -57,7 +57,8 @@ $summary = [
     get_string('settings_s3_key', $plg) => $maskedkey,
     get_string('settings_s3_pathstyle', $plg) => get_config($plg, 's3_pathstyle') ? get_string('yes') : get_string('no'),
     get_string('settings_s3_prefix', $plg) => (string) get_config($plg, 's3_prefix'),
-    get_string('settings_s3_enabled', $plg) => get_config($plg, 's3_enabled') ? get_string('yes') : get_string('no'),
+    get_string('settings_s3_enabled', $plg) =>
+        \quizaccess_tagproctoring\local\media_stores::backend() === 's3' ? get_string('yes') : get_string('no'),
 ];
 $table = new html_table();
 $table->attributes['class'] = 'generaltable table-sm w-auto';
@@ -75,7 +76,7 @@ if ($missing) {
     $steps = s3_store::from_config(false)->check();
     $allok = !in_array(false, array_column($steps, 'ok'), true) && !in_array(null, array_column($steps, 'ok'), true);
 
-    if ($allok && get_config($plg, 's3_enabled')) {
+    if ($allok && \quizaccess_tagproctoring\local\media_stores::backend() === 's3') {
         echo $OUTPUT->notification(get_string('s3test_ok', $plg), 'success');
     } else if ($allok) {
         echo $OUTPUT->notification(get_string('s3test_ok_disabled', $plg), 'warning');

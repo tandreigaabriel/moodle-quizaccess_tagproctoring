@@ -693,3 +693,9 @@ $string['wizard_step_rules'] = 'Regeln';
 $string['wizard_step_screen'] = 'Bildschirm';
 $string['wizard_step_selfie'] = 'Selfie';
 $string['wizard_upload_failed'] = 'Upload fehlgeschlagen: {$a}. Bitte erneut versuchen.';
+
+$string['settings_storage_backend'] = 'Speicher-Backend';
+$string['settings_storage_backend_desc'] = 'Wählen Sie den Speicherort für neue Medien. Dropbox folgt in Kürze.';
+$string['storage_backend_moodle'] = 'Moodle-Dateien';
+$string['storage_backend_s3'] = 'S3-kompatibler Speicher';
+$string['storage_backend_dropbox'] = 'Dropbox';

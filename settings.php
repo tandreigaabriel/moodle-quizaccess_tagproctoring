@@ -593,17 +593,23 @@ if ($ADMIN->fulltree) {
         100
     ));
 
+    $settings->add(new admin_setting_configselect(
+        'quizaccess_tagproctoring/storage_backend',
+        get_string('settings_storage_backend', 'quizaccess_tagproctoring'),
+        get_string('settings_storage_backend_desc', 'quizaccess_tagproctoring'),
+        'moodle',
+        [
+            'moodle' => get_string('storage_backend_moodle', 'quizaccess_tagproctoring'),
+            's3' => get_string('storage_backend_s3', 'quizaccess_tagproctoring'),
+            'dropbox' => get_string('storage_backend_dropbox', 'quizaccess_tagproctoring'),
+        ]
+    ));
+
     // Object store (S3-compatible) for room-scan videos, selfies, ID photos and screenshots.
     $settings->add(new admin_setting_heading(
         'quizaccess_tagproctoring/s3heading',
         get_string('settings_s3_heading', 'quizaccess_tagproctoring'),
         get_string('settings_s3_heading_desc', 'quizaccess_tagproctoring')
-    ));
-    $settings->add(new admin_setting_configcheckbox(
-        'quizaccess_tagproctoring/s3_enabled',
-        get_string('settings_s3_enabled', 'quizaccess_tagproctoring'),
-        get_string('settings_s3_enabled_desc', 'quizaccess_tagproctoring'),
-        0
     ));
     $settings->add(new admin_setting_configtext(
         'quizaccess_tagproctoring/s3_endpoint',

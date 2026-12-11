@@ -693,3 +693,9 @@ $string['wizard_step_rules'] = 'Правила';
 $string['wizard_step_screen'] = 'Екран';
 $string['wizard_step_selfie'] = 'Селфі';
 $string['wizard_upload_failed'] = 'Завантаження не вдалося: {$a}. Спробуйте ще раз.';
+
+$string['settings_storage_backend'] = 'Сховище';
+$string['settings_storage_backend_desc'] = 'Виберіть місце зберігання нових медіафайлів. Підтримка Dropbox з’явиться незабаром.';
+$string['storage_backend_moodle'] = 'Файли Moodle';
+$string['storage_backend_s3'] = 'S3-сумісне сховище';
+$string['storage_backend_dropbox'] = 'Dropbox';

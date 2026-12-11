@@ -693,3 +693,9 @@ $string['wizard_step_rules'] = 'Normas';
 $string['wizard_step_screen'] = 'Pantalla';
 $string['wizard_step_selfie'] = 'Selfi';
 $string['wizard_upload_failed'] = 'Error al subir: {$a}. Inténtelo de nuevo.';
+
+$string['settings_storage_backend'] = 'Almacenamiento';
+$string['settings_storage_backend_desc'] = 'Elija dónde guardar los nuevos archivos multimedia. Dropbox estará disponible próximamente.';
+$string['storage_backend_moodle'] = 'Archivos de Moodle';
+$string['storage_backend_s3'] = 'Almacenamiento compatible con S3';
+$string['storage_backend_dropbox'] = 'Dropbox';

@@ -693,3 +693,9 @@ $string['wizard_step_rules'] = 'Szabályok';
 $string['wizard_step_screen'] = 'Képernyő';
 $string['wizard_step_selfie'] = 'Szelfi';
 $string['wizard_upload_failed'] = 'A feltöltés sikertelen: {$a}. Kérjük, próbálja újra.';
+
+$string['settings_storage_backend'] = 'Tároló';
+$string['settings_storage_backend_desc'] = 'Válassza ki az új média tárolási helyét. A Dropbox támogatása hamarosan érkezik.';
+$string['storage_backend_moodle'] = 'Moodle-fájlok';
+$string['storage_backend_s3'] = 'S3-kompatibilis tároló';
+$string['storage_backend_dropbox'] = 'Dropbox';

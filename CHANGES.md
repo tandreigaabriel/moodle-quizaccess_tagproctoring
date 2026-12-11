@@ -2,6 +2,10 @@
 
 ## Next release
 
+### Added
+
+- Storage backend setting (Moodle files / S3 / Dropbox — Dropbox arrives in the next slices); existing S3 sites are migrated automatically.
+
 ### Fixed
 
 - Privacy: deleting all users' data for a quiz now removes the quiz's S3 folder (the prefix wrongly included user id 0, so nothing was deleted from S3).

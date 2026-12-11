@@ -693,3 +693,9 @@ $string['wizard_step_rules'] = 'Κανόνες';
 $string['wizard_step_screen'] = 'Οθόνη';
 $string['wizard_step_selfie'] = 'Selfie';
 $string['wizard_upload_failed'] = 'Η μεταφόρτωση απέτυχε: {$a}. Παρακαλώ δοκιμάστε ξανά.';
+
+$string['settings_storage_backend'] = 'Χώρος αποθήκευσης';
+$string['settings_storage_backend_desc'] = 'Επιλέξτε πού αποθηκεύονται τα νέα πολυμέσα. Το Dropbox θα προστεθεί σύντομα.';
+$string['storage_backend_moodle'] = 'Αρχεία Moodle';
+$string['storage_backend_s3'] = 'Αποθήκευση συμβατή με S3';
+$string['storage_backend_dropbox'] = 'Dropbox';

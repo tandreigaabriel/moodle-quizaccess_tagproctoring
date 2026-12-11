@@ -44,9 +44,9 @@ require_once(__DIR__ . '/../../lib.php');
  * @author     Andrei Toma
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-class s3_store {
+class s3_store implements media_store {
     /** @var string[] File areas that can live in the object store. */
-    public const AREAS = ['roomscan', 'selfie', 'idphoto', 'screenshots'];
+    public const AREAS = media_store::AREAS;
 
     /** @var string SHA-256 of an empty payload. */
     public const EMPTY_HASH = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
@@ -128,7 +128,7 @@ class s3_store {
      */
     public static function from_config(bool $requireenabled = true): ?self {
         $plg = 'quizaccess_tagproctoring';
-        if ($requireenabled && !get_config($plg, 's3_enabled')) {
+        if ($requireenabled && media_stores::backend() !== 's3') {
             return null;
         }
         if (self::missing_settings()) {

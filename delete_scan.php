@@ -63,7 +63,7 @@ if ($scan || $DB->record_exists('quizaccess_tagproctoring_scanhist', ['quizid' =
         );
     }
 
-    $store = \quizaccess_tagproctoring\local\s3_store::from_config();
+    $store = \quizaccess_tagproctoring\local\media_stores::from_config();
     if ($store) {
         foreach (['roomscan', 'selfie', 'idphoto'] as $filearea) {
             $store->delete_prefix($store->object_key($qid, $userid, $filearea));

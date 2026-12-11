@@ -160,7 +160,7 @@ final class privacy_test extends \core_privacy\tests\provider_testcase {
     public function test_delete_data_for_all_users_s3_prefix(): void {
         [, , $quiz] = $this->fixture();
         $settings = [
-            's3_enabled' => 1, 's3_endpoint' => 'https://s3.example.com', 's3_region' => 'eu-west-2',
+            'storage_backend' => 's3', 's3_endpoint' => 'https://s3.example.com', 's3_region' => 'eu-west-2',
             's3_bucket' => 'b', 's3_key' => 'k', 's3_secret' => 's', 's3_pathstyle' => 1,
             's3_prefix' => 'proctoring',
         ];

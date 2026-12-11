@@ -455,7 +455,7 @@ class provider implements
             ['quizid' => $quizid]
         );
         get_file_storage()->delete_area_files($context->id, 'quizaccess_tagproctoring');
-        $store = \quizaccess_tagproctoring\local\s3_store::from_config();
+        $store = \quizaccess_tagproctoring\local\media_stores::from_config();
         if ($store) {
             $store->delete_prefix($store->quiz_prefix($quizid));
         }
@@ -528,7 +528,7 @@ class provider implements
      */
     private static function delete_user_in_context(\context_module $context, int $quizid, int $userid): void {
         global $DB;
-        $store = \quizaccess_tagproctoring\local\s3_store::from_config();
+        $store = \quizaccess_tagproctoring\local\media_stores::from_config();
         foreach (['roomscan', 'selfie', 'idphoto', 'screenshots'] as $area) {
             get_file_storage()->delete_area_files($context->id, 'quizaccess_tagproctoring', $area, $userid);
             if ($store) {

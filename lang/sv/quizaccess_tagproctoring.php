@@ -693,3 +693,9 @@ $string['wizard_step_rules'] = 'Regler';
 $string['wizard_step_screen'] = 'Skärm';
 $string['wizard_step_selfie'] = 'Selfie';
 $string['wizard_upload_failed'] = 'Uppladdningen misslyckades: {$a}. Försök igen.';
+
+$string['settings_storage_backend'] = 'Lagring';
+$string['settings_storage_backend_desc'] = 'Välj var nya mediefiler lagras. Dropbox-stöd kommer snart.';
+$string['storage_backend_moodle'] = 'Moodle-filer';
+$string['storage_backend_s3'] = 'S3-kompatibel lagring';
+$string['storage_backend_dropbox'] = 'Dropbox';

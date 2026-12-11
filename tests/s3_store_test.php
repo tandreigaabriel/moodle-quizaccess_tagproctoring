@@ -145,7 +145,7 @@ final class s3_store_test extends \advanced_testcase {
     public function test_from_config_requires_complete_settings(): void {
         $this->resetAfterTest();
         $this->assertNull(s3_store::from_config());
-        set_config('s3_enabled', 1, 'quizaccess_tagproctoring');
+        set_config('storage_backend', 's3', 'quizaccess_tagproctoring');
         set_config('s3_endpoint', 'https://s3.example.com', 'quizaccess_tagproctoring');
         set_config('s3_region', 'eu-west-2', 'quizaccess_tagproctoring');
         set_config('s3_bucket', 'b', 'quizaccess_tagproctoring');

@@ -693,3 +693,9 @@ $string['wizard_step_rules'] = 'Säännöt';
 $string['wizard_step_screen'] = 'Näyttö';
 $string['wizard_step_selfie'] = 'Selfie';
 $string['wizard_upload_failed'] = 'Lataus epäonnistui: {$a}. Yritä uudelleen.';
+
+$string['settings_storage_backend'] = 'Tallennuspaikka';
+$string['settings_storage_backend_desc'] = 'Valitse uuden median tallennuspaikka. Dropbox-tuki on tulossa.';
+$string['storage_backend_moodle'] = 'Moodle-tiedostot';
+$string['storage_backend_s3'] = 'S3-yhteensopiva tallennus';
+$string['storage_backend_dropbox'] = 'Dropbox';
