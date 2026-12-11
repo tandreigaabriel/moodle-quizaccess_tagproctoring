@@ -1,5 +1,11 @@
 # Changes
 
+## Next release
+
+### Fixed
+
+- Privacy: deleting all users' data for a quiz now removes the quiz's S3 folder (the prefix wrongly included user id 0, so nothing was deleted from S3).
+
 ## 1.0.9 — 2026-12-04
 
 ### Added

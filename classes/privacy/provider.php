@@ -457,7 +457,7 @@ class provider implements
         get_file_storage()->delete_area_files($context->id, 'quizaccess_tagproctoring');
         $store = \quizaccess_tagproctoring\local\s3_store::from_config();
         if ($store) {
-            $store->delete_prefix(dirname($store->object_key($quizid, 0, 'x')) . '/');
+            $store->delete_prefix($store->quiz_prefix($quizid));
         }
     }
 

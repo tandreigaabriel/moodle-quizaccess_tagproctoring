@@ -107,6 +107,17 @@ final class s3_store_test extends \advanced_testcase {
     }
 
     /**
+     * Quiz prefixes cover every user, with and without a configured prefix.
+     */
+    public function test_quiz_prefix_covers_all_users(): void {
+        $transport = fn(): array => [200, ''];
+        $store = new s3_store('https://s3.example.com', 'eu-west-2', 'b', 'k', 's', true, 'proctoring', $transport);
+        $this->assertSame('proctoring/42/', $store->quiz_prefix(42));
+        $store = new s3_store('https://s3.example.com', 'eu-west-2', 'b', 'k', 's', true, '', $transport);
+        $this->assertSame('42/', $store->quiz_prefix(42));
+    }
+
+    /**
      * delete_prefix lists the folder (ListObjectsV2) and deletes each key.
      */
     public function test_delete_prefix_lists_then_deletes(): void {
