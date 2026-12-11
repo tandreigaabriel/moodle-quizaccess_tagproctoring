@@ -30,6 +30,7 @@ use core_privacy\local\request\approved_userlist;
 use core_privacy\local\request\userlist;
 use core_privacy\local\request\writer;
 use quizaccess_tagproctoring\privacy\provider;
+use quizaccess_tagproctoring\local\s3_store;
 
 /**
  * Run only in Moodle's dedicated PHPUnit database and dataroot.
@@ -151,6 +152,44 @@ final class privacy_test extends \core_privacy\tests\provider_testcase {
         $this->assert_media($quiz, $user->id, false);
         $this->assert_media($quiz, $other->id, true);
         $this->assert_media($second, $user->id, true);
+    }
+
+    /**
+     * Context erasure requests the complete quiz folder from S3.
+     */
+    public function test_delete_data_for_all_users_s3_prefix(): void {
+        [, , $quiz] = $this->fixture();
+        $settings = [
+            's3_enabled' => 1, 's3_endpoint' => 'https://s3.example.com', 's3_region' => 'eu-west-2',
+            's3_bucket' => 'b', 's3_key' => 'k', 's3_secret' => 's', 's3_pathstyle' => 1,
+            's3_prefix' => 'proctoring',
+        ];
+        foreach ($settings as $name => $value) {
+            set_config($name, $value, 'quizaccess_tagproctoring');
+        }
+        $calls = [];
+        $q = $quiz->id;
+        s3_store::set_test_transport(function (string $method, string $url) use (&$calls, $q): array {
+            $calls[] = [$method, $url];
+            if ($method === 'GET') {
+                // Two students' files under this quiz; the bucket also holds another quiz, which must not be listed.
+                return [200, '<ListBucketResult><IsTruncated>false</IsTruncated>'
+                    . "<Contents><Key>proctoring/$q/7/roomscan/a.webm</Key></Contents>"
+                    . "<Contents><Key>proctoring/$q/8/selfie/b.jpg</Key></Contents></ListBucketResult>"];
+            }
+            return [204, ''];
+        });
+        try {
+            provider::delete_data_for_all_users_in_context(\context_module::instance($quiz->cmid));
+        } finally {
+            s3_store::set_test_transport(null);
+        }
+        $this->assertCount(3, $calls);
+        $this->assertSame('GET', $calls[0][0]);
+        $this->assertStringEndsWith('prefix=proctoring%2F' . $q . '%2F', $calls[0][1]);
+        $this->assertStringNotContainsString('%2F0%2F', $calls[0][1]);
+        $this->assertSame(['DELETE', "https://s3.example.com/b/proctoring/$q/7/roomscan/a.webm"], $calls[1]);
+        $this->assertSame(['DELETE', "https://s3.example.com/b/proctoring/$q/8/selfie/b.jpg"], $calls[2]);
     }
 
     /**

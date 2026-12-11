@@ -78,6 +78,9 @@ class s3_store {
     /** @var int|null Fixed timestamp for tests. */
     private ?int $fixedtime = null;
 
+    /** @var callable|null Replacement transport for from_config(), PHPUnit only (reset it in the test's finally). */
+    private static $testtransport = null;
+
     /**
      * Constructor.
      *
@@ -144,8 +147,21 @@ class s3_store {
             $key,
             $secret,
             (bool) get_config($plg, 's3_pathstyle'),
-            $prefix !== '' ? $prefix : 'proctoring'
+            $prefix !== '' ? $prefix : 'proctoring',
+            defined('PHPUNIT_TEST') && PHPUNIT_TEST ? self::$testtransport : null
         );
+    }
+
+    /**
+     * Set or clear the HTTP transport used by stores created with from_config(); PHPUnit only.
+     *
+     * @param callable|null $transport Replacement transport, or null to reset it.
+     */
+    public static function set_test_transport(?callable $transport): void {
+        if (!defined('PHPUNIT_TEST') || !PHPUNIT_TEST) {
+            throw new \coding_exception('Test transport is only available in PHPUnit');
+        }
+        self::$testtransport = $transport;
     }
 
     /**
@@ -283,6 +299,16 @@ class s3_store {
     }
 
     /**
+     * Return the folder prefix containing all users' media for a quiz.
+     *
+     * @param int $quizid Quiz instance id.
+     * @return string Quiz folder prefix with a trailing slash.
+     */
+    public function quiz_prefix(int $quizid): string {
+        return implode('/', array_filter([$this->prefix, (string) $quizid], 'strlen')) . '/';
+    }
+
+    /**
      * Object key for a media file; an empty filename gives the folder prefix (trailing slash).
      *
      * @param int $quizid Quiz instance id.
@@ -369,7 +395,7 @@ class s3_store {
     /**
      * Delete every object under a prefix.
      *
-     * @param string $prefix Key prefix (normally from object_key() with an empty filename).
+     * @param string $prefix Key prefix: quiz_prefix() for a whole quiz, object_key() with an empty filename for one area.
      * @return int Number of objects deleted.
      */
     public function delete_prefix(string $prefix): int {
