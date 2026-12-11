@@ -85,7 +85,7 @@ using it on a site requires a licence key for that site.
 
 - **Purchase:** one licence per Moodle site (domain), billed yearly, bought on the plugin's Moodle
   Marketplace listing. The licence key is issued after the purchase and is bound to the site's domain.
-- **Trial:** a 60-day trial key can be requested from the Marketplace listing before purchasing.
+- **Trial:** a free 60-day evaluation key is available by email from plugins@tandreig.com.
 - **Without a valid key** proctoring cannot be enabled on quizzes. Quizzes themselves keep working,
   without proctoring. After a licence expires there is a seven-day grace period.
 - **What is sent to the licence service:** the site domain, the licence key and the Moodle version, to
@@ -110,7 +110,7 @@ using it on a site requires a licence key for that site.
    mod/quiz/accessrule/tagproctoring/
    ```
 2. Log in as a Moodle administrator and go to **Site administration → Notifications** to run the database upgrade. This creates the required tables.
-3. Enter the licence key received with your Moodle Marketplace purchase (or the trial key requested from the listing — see *Commercial licence*): go to **Site administration → Plugins → Activity modules → Quiz → TAG Proctoring** and paste it. The plugin contacts the activation service and stores the licence status.
+3. Enter the licence key received with your Moodle Marketplace purchase (or the evaluation key received by email — see *Commercial licence*): go to **Site administration → Plugins → Activity modules → Quiz → TAG Proctoring** and paste it. The plugin contacts the activation service and stores the licence status.
 4. Enable the access rule on a quiz via **Quiz settings → Extra restrictions on attempts → Enable TAG Proctoring**.
 
 ## Configuration
@@ -197,8 +197,8 @@ For GDPR purposes, media is stored on Dropbox servers in the account's region. P
 
 **Author:** Andrei Toma — TAG Digital Solutions Ltd (trading as TAG Web Design & Development), [tandreig.com](https://tandreig.com)  
 **Copyright:** © 2026 TAG Digital Solutions Ltd  
-**Support:** [tandreig.com/plugins/support](https://tandreig.com/plugins/support)  
-**Licence key:** issued through Moodle Marketplace (purchase or trial request on the listing)
+**Support:** plugins@tandreig.com (included in the yearly subscription)  
+**Licence key:** issued with the Moodle Marketplace purchase; 60-day evaluation keys by email from plugins@tandreig.com
 
 ### v1.0.0 — 2026-07-12
 
