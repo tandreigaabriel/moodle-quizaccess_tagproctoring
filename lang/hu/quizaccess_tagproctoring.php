@@ -419,8 +419,6 @@ $string['settings_risk_threshold_high_desc'] = 'A legkisebb pontszám, amelynél
 $string['settings_risk_threshold_medium'] = 'Közepes kockázat küszöbe';
 $string['settings_risk_threshold_medium_desc'] = 'A legkisebb pontszám, amelynél a kísérlet közepes kockázatúnak minősül. Alapértelmezés: 20.';
 $string['settings_s3_bucket'] = 'Bucket';
-$string['settings_s3_enabled'] = 'Média tárolása S3-kompatibilis bucketben';
-$string['settings_s3_enabled_desc'] = 'Ha engedélyezve és teljesen be van állítva, az új szobaellenőrzési videók, szelfik, igazolványképek és képernyőképek a Moodle fájltároló helyett a bucketbe kerülnek, és a felügyelők rövid élettartamú aláírt hivatkozásokon keresztül nyitják meg őket. A már Moodle-ban tárolt fájlok továbbra is működnek. Ha a bucketbe való feltöltés sikertelen, a fájl a Moodle-ban marad.';
 $string['settings_s3_endpoint'] = 'Végpont URL';
 $string['settings_s3_endpoint_desc'] = 'AWS esetén: https://s3.&lt;region&gt;.amazonaws.com. S3-kompatibilis szolgáltatásoknál használja azok S3 végpontját, pl. Supabase https://&lt;project&gt;.storage.supabase.co/storage/v1/s3 vagy MinIO https://minio.example.com.';
 $string['settings_s3_heading'] = 'Objektumtároló (S3)';
@@ -699,3 +697,5 @@ $string['settings_storage_backend_desc'] = 'Válassza ki az új média tárolás
 $string['storage_backend_moodle'] = 'Moodle-fájlok';
 $string['storage_backend_s3'] = 'S3-kompatibilis tároló';
 $string['storage_backend_dropbox'] = 'Dropbox';
+
+$string['s3test_ok_disabled'] = 'A kapcsolat sikeres, de az S3-kompatibilis tároló nincs kiválasztva. Válassza ki tárolási rendszerként, majd mentse.';

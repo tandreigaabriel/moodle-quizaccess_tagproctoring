@@ -419,8 +419,6 @@ $string['settings_risk_threshold_high_desc'] = 'Ελάχιστη βαθμολο�
 $string['settings_risk_threshold_medium'] = 'Κατώφλι μέτριου κινδύνου';
 $string['settings_risk_threshold_medium_desc'] = 'Ελάχιστη βαθμολογία για την ταξινόμηση μιας προσπάθειας ως μέτριου κινδύνου. Προεπιλογή: 20.';
 $string['settings_s3_bucket'] = 'Bucket';
-$string['settings_s3_enabled'] = 'Αποθήκευση πολυμέσων σε bucket συμβατό με S3';
-$string['settings_s3_enabled_desc'] = 'Όταν είναι ενεργοποιημένο και πλήρως ρυθμισμένο, τα νέα βίντεο σάρωσης, οι selfie, οι φωτογραφίες ταυτότητας και τα στιγμιότυπα ανεβαίνουν στο bucket αντί για τον χώρο αρχείων του Moodle, και οι επιτηρητές τα ανοίγουν μέσω βραχύβιων υπογεγραμμένων συνδέσμων. Τα αρχεία που είναι ήδη αποθηκευμένα στο Moodle συνεχίζουν να λειτουργούν. Αν μια μεταφόρτωση στο bucket αποτύχει, το αρχείο διατηρείται στο Moodle.';
 $string['settings_s3_endpoint'] = 'URL τελικού σημείου';
 $string['settings_s3_endpoint_desc'] = 'Για AWS: https://s3.&lt;region&gt;.amazonaws.com. Για υπηρεσίες συμβατές με S3 χρησιμοποιήστε το τελικό σημείο S3 τους, π.χ. Supabase https://&lt;project&gt;.storage.supabase.co/storage/v1/s3 ή MinIO https://minio.example.com.';
 $string['settings_s3_heading'] = 'Αποθήκευση αντικειμένων (S3)';
@@ -699,3 +697,5 @@ $string['settings_storage_backend_desc'] = 'Επιλέξτε πού αποθηκ
 $string['storage_backend_moodle'] = 'Αρχεία Moodle';
 $string['storage_backend_s3'] = 'Αποθήκευση συμβατή με S3';
 $string['storage_backend_dropbox'] = 'Dropbox';
+
+$string['s3test_ok_disabled'] = 'Η σύνδεση είναι επιτυχής, αλλά δεν έχει επιλεγεί αποθήκευση συμβατή με S3. Επιλέξτε την ως σύστημα αποθήκευσης και αποθηκεύστε.';

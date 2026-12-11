@@ -419,8 +419,6 @@ $string['settings_risk_threshold_high_desc'] = 'Мінімальна оцінк�
 $string['settings_risk_threshold_medium'] = 'Поріг середнього ризику';
 $string['settings_risk_threshold_medium_desc'] = 'Мінімальна оцінка для класифікації спроби як середнього ризику. Типово: 20.';
 $string['settings_s3_bucket'] = 'Bucket';
-$string['settings_s3_enabled'] = 'Зберігати медіа в S3-сумісному bucket';
-$string['settings_s3_enabled_desc'] = 'Якщо ввімкнено та повністю налаштовано, нові відео сканування, селфі, фото документів і знімки екрана завантажуються в bucket замість файлового сховища Moodle, а наглядачі відкривають їх через короткострокові підписані посилання. Файли, що вже зберігаються в Moodle, продовжують працювати. Якщо завантаження в bucket не вдається, файл зберігається в Moodle.';
 $string['settings_s3_endpoint'] = 'URL кінцевої точки';
 $string['settings_s3_endpoint_desc'] = 'Для AWS: https://s3.&lt;region&gt;.amazonaws.com. Для S3-сумісних сервісів використовуйте їхню кінцеву точку S3, напр. Supabase https://&lt;project&gt;.storage.supabase.co/storage/v1/s3 або MinIO https://minio.example.com.';
 $string['settings_s3_heading'] = 'Об\'єктне сховище (S3)';
@@ -699,3 +697,5 @@ $string['settings_storage_backend_desc'] = 'Виберіть місце збер
 $string['storage_backend_moodle'] = 'Файли Moodle';
 $string['storage_backend_s3'] = 'S3-сумісне сховище';
 $string['storage_backend_dropbox'] = 'Dropbox';
+
+$string['s3test_ok_disabled'] = 'З’єднання успішне, але S3-сумісне сховище не вибрано. Виберіть його як систему зберігання та збережіть.';

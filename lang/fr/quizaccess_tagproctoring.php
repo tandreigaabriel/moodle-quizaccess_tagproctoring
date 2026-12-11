@@ -419,8 +419,6 @@ $string['settings_risk_threshold_high_desc'] = 'Score minimal pour classer une t
 $string['settings_risk_threshold_medium'] = 'Seuil de risque moyen';
 $string['settings_risk_threshold_medium_desc'] = 'Score minimal pour classer une tentative en risque moyen. Par défaut : 20.';
 $string['settings_s3_bucket'] = 'Bucket';
-$string['settings_s3_enabled'] = 'Stocker les médias dans un bucket compatible S3';
-$string['settings_s3_enabled_desc'] = 'Si activé et entièrement configuré, les nouvelles vidéos de scan, selfies, photos d\'identité et captures sont envoyés dans le bucket au lieu du stockage de fichiers Moodle, et les surveillants les ouvrent via des liens signés de courte durée. Les fichiers déjà stockés dans Moodle continuent de fonctionner. Si un envoi vers le bucket échoue, le fichier est conservé dans Moodle.';
 $string['settings_s3_endpoint'] = 'URL du point de terminaison';
 $string['settings_s3_endpoint_desc'] = 'Pour AWS : https://s3.&lt;region&gt;.amazonaws.com. Pour les services compatibles S3, utilisez leur point de terminaison S3, p. ex. Supabase https://&lt;project&gt;.storage.supabase.co/storage/v1/s3 ou MinIO https://minio.example.com.';
 $string['settings_s3_heading'] = 'Stockage d\'objets (S3)';
@@ -699,3 +697,5 @@ $string['settings_storage_backend_desc'] = 'Choisissez où stocker les nouveaux 
 $string['storage_backend_moodle'] = 'Fichiers Moodle';
 $string['storage_backend_s3'] = 'Stockage compatible S3';
 $string['storage_backend_dropbox'] = 'Dropbox';
+
+$string['s3test_ok_disabled'] = 'Connexion réussie, mais le stockage compatible S3 n’est pas sélectionné. Sélectionnez-le comme système de stockage et enregistrez.';

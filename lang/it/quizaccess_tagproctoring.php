@@ -419,8 +419,6 @@ $string['settings_risk_threshold_high_desc'] = 'Punteggio minimo per classificar
 $string['settings_risk_threshold_medium'] = 'Soglia di rischio medio';
 $string['settings_risk_threshold_medium_desc'] = 'Punteggio minimo per classificare un tentativo come rischio medio. Predefinito: 20.';
 $string['settings_s3_bucket'] = 'Bucket';
-$string['settings_s3_enabled'] = 'Archivia i media in un bucket compatibile S3';
-$string['settings_s3_enabled_desc'] = 'Se abilitato e completamente configurato, i nuovi video di scansione, selfie, foto dei documenti e screenshot vengono caricati nel bucket anziché nell\'archivio file di Moodle, e i supervisori li aprono tramite link firmati di breve durata. I file già archiviati in Moodle continuano a funzionare. Se un caricamento nel bucket fallisce, il file viene mantenuto in Moodle.';
 $string['settings_s3_endpoint'] = 'URL dell\'endpoint';
 $string['settings_s3_endpoint_desc'] = 'Per AWS: https://s3.&lt;region&gt;.amazonaws.com. Per i servizi compatibili S3 usa il loro endpoint S3, ad es. Supabase https://&lt;project&gt;.storage.supabase.co/storage/v1/s3 o MinIO https://minio.example.com.';
 $string['settings_s3_heading'] = 'Archiviazione oggetti (S3)';
@@ -699,3 +697,5 @@ $string['settings_storage_backend_desc'] = 'Scegli dove salvare i nuovi media. I
 $string['storage_backend_moodle'] = 'File Moodle';
 $string['storage_backend_s3'] = 'Archiviazione compatibile con S3';
 $string['storage_backend_dropbox'] = 'Dropbox';
+
+$string['s3test_ok_disabled'] = 'Connessione riuscita, ma lo spazio compatibile con S3 non è selezionato. Selezionalo come sistema di archiviazione e salva.';

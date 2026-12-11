@@ -419,8 +419,6 @@ $string['settings_risk_threshold_high_desc'] = 'Pienin pistemäärä, jolla suor
 $string['settings_risk_threshold_medium'] = 'Keskitason riskin kynnys';
 $string['settings_risk_threshold_medium_desc'] = 'Pienin pistemäärä, jolla suoritus luokitellaan keskitason riskiksi. Oletus: 20.';
 $string['settings_s3_bucket'] = 'Bucket';
-$string['settings_s3_enabled'] = 'Tallenna media S3-yhteensopivaan buckettiin';
-$string['settings_s3_enabled_desc'] = 'Kun käytössä ja täysin määritetty, uudet huoneskannausvideot, selfiet, henkilökorttikuvat ja kuvakaappaukset ladataan buckettiin Moodlen tiedostovaraston sijaan, ja valvojat avaavat ne lyhytikäisten allekirjoitettujen linkkien kautta. Jo Moodleen tallennetut tiedostot toimivat edelleen. Jos lataus buckettiin epäonnistuu, tiedosto säilytetään Moodlessa.';
 $string['settings_s3_endpoint'] = 'Päätepisteen URL';
 $string['settings_s3_endpoint_desc'] = 'AWS: https://s3.&lt;region&gt;.amazonaws.com. S3-yhteensopivissa palveluissa käytä niiden S3-päätepistettä, esim. Supabase https://&lt;project&gt;.storage.supabase.co/storage/v1/s3 tai MinIO https://minio.example.com.';
 $string['settings_s3_heading'] = 'Objektitallennus (S3)';
@@ -699,3 +697,5 @@ $string['settings_storage_backend_desc'] = 'Valitse uuden median tallennuspaikka
 $string['storage_backend_moodle'] = 'Moodle-tiedostot';
 $string['storage_backend_s3'] = 'S3-yhteensopiva tallennus';
 $string['storage_backend_dropbox'] = 'Dropbox';
+
+$string['s3test_ok_disabled'] = 'Yhteys toimii, mutta S3-yhteensopivaa tallennustilaa ei ole valittu. Valitse se tallennusjärjestelmäksi ja tallenna.';

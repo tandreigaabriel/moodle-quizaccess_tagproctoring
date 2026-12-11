@@ -419,8 +419,6 @@ $string['settings_risk_threshold_high_desc'] = 'Lägsta poäng för att klassa e
 $string['settings_risk_threshold_medium'] = 'Tröskel för medelrisk';
 $string['settings_risk_threshold_medium_desc'] = 'Lägsta poäng för att klassa ett försök som medelrisk. Standard: 20.';
 $string['settings_s3_bucket'] = 'Bucket';
-$string['settings_s3_enabled'] = 'Lagra media i en S3-kompatibel bucket';
-$string['settings_s3_enabled_desc'] = 'När detta är aktiverat och fullständigt konfigurerat laddas nya rumsskanningsvideor, selfies, ID-foton och skärmbilder upp till bucketen i stället för Moodles fillagring, och övervakare öppnar dem via kortlivade signerade länkar. Filer som redan lagras i Moodle fortsätter att fungera. Om en uppladdning till bucketen misslyckas behålls filen i Moodle.';
 $string['settings_s3_endpoint'] = 'Slutpunkts-URL';
 $string['settings_s3_endpoint_desc'] = 'För AWS: https://s3.&lt;region&gt;.amazonaws.com. För S3-kompatibla tjänster, använd deras S3-slutpunkt, t.ex. Supabase https://&lt;project&gt;.storage.supabase.co/storage/v1/s3 eller MinIO https://minio.example.com.';
 $string['settings_s3_heading'] = 'Objektlagring (S3)';
@@ -699,3 +697,5 @@ $string['settings_storage_backend_desc'] = 'Välj var nya mediefiler lagras. Dro
 $string['storage_backend_moodle'] = 'Moodle-filer';
 $string['storage_backend_s3'] = 'S3-kompatibel lagring';
 $string['storage_backend_dropbox'] = 'Dropbox';
+
+$string['s3test_ok_disabled'] = 'Anslutningen fungerar, men S3-kompatibel lagring är inte vald. Välj den som lagringssystem och spara.';

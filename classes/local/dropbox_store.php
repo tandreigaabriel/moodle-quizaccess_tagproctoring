@@ -244,7 +244,7 @@ final class dropbox_store implements media_store {
      * Delete an object.
      *
      * @param string $key Key.
-     * @return bool Whether deletion succeeded. Whether deletion succeeded.
+     * @return bool Whether deletion succeeded.
      */
     public function delete(string $key): bool {
         $result = $this->api('files/delete_v2', ['path' => '/' . trim($key, '/')]);
@@ -255,9 +255,19 @@ final class dropbox_store implements media_store {
      * List objects under a prefix.
      *
      * @param string $prefix Folder prefix.
-     * @return string[] Matching keys. Matching keys.
+     * @return string[] Matching keys.
      */
     public function list_keys(string $prefix): array {
+        return $this->list_keys_or_null($prefix) ?? [];
+    }
+
+    /**
+     * List keys, distinguishing a failed listing from an empty folder.
+     *
+     * @param string $prefix Folder prefix.
+     * @return array|null Matching keys, or null on failure.
+     */
+    private function list_keys_or_null(string $prefix): ?array {
         $keys = [];
         $result = $this->api('files/list_folder', ['path' => '/' . trim($prefix, '/'), 'recursive' => true]);
         do {
@@ -265,12 +275,12 @@ final class dropbox_store implements media_store {
                 return [];
             }
             if (!$this->successful($result)) {
-                return [];
+                return null;
             }
             $data = json_decode($result[1], true);
             if (!is_array($data) || !isset($data['entries'], $data['has_more']) || !is_array($data['entries'])) {
                 debugging('Dropbox: files/list_folder failed: invalid JSON', DEBUG_DEVELOPER);
-                return [];
+                return null;
             }
             foreach ($data['entries'] as $entry) {
                 if (($entry['.tag'] ?? '') === 'file' && isset($entry['path_display'])) {
@@ -282,7 +292,7 @@ final class dropbox_store implements media_store {
             }
             if (empty($data['cursor'])) {
                 debugging('Dropbox: files/list_folder failed: invalid JSON', DEBUG_DEVELOPER);
-                return [];
+                return null;
             }
             $result = $this->api('files/list_folder/continue', ['cursor' => $data['cursor']]);
         } while (true);
@@ -293,15 +303,15 @@ final class dropbox_store implements media_store {
      * Delete a folder and count its objects.
      *
      * @param string $prefix Folder prefix.
-     * @return int Number deleted. Number deleted.
+     * @return int Number deleted; -1 = folder deleted, count unknown.
      */
     public function delete_prefix(string $prefix): int {
-        $count = count($this->list_keys($prefix));
+        $keys = $this->list_keys_or_null($prefix);
         $result = $this->api('files/delete_v2', ['path' => '/' . trim($prefix, '/')]);
         if ($this->not_found($result)) {
             return 0;
         }
-        return $this->successful($result) ? $count : 0;
+        return $this->successful($result) ? ($keys === null ? -1 : count($keys)) : 0;
     }
 
     /**
@@ -380,7 +390,7 @@ final class dropbox_store implements media_store {
      * Determine whether a response succeeded.
      *
      * @param array $result Response.
-     * @return bool Whether the response matches. Whether deletion succeeded.
+     * @return bool Whether the response matches.
      */
     private function successful(array $result): bool {
         return $result[0] >= 200 && $result[0] < 300;
@@ -390,7 +400,7 @@ final class dropbox_store implements media_store {
      * Determine whether an object is missing.
      *
      * @param array $result Response.
-     * @return bool Whether the response matches. Whether deletion succeeded.
+     * @return bool Whether the response matches.
      */
     private function not_found(array $result): bool {
         $data = json_decode($result[1], true);
@@ -520,26 +530,23 @@ final class dropbox_store implements media_store {
         if ($this->transport !== null) {
             return call_user_func($this->transport, 'POST', $url, $headers, $path);
         }
-        $handle = curl_init($url);
-        $file = $path === null ? null : fopen($path, 'rb');
-        if ($path !== null && !$file) {
+        global $CFG;
+        require_once($CFG->libdir . '/filelib.php');
+        $curl = new \curl(['ignoresecurity' => true]);
+        $curl->setHeader($headers);
+        $options = [
+            'CURLOPT_CONNECTTIMEOUT' => quizaccess_tagproctoring_limit('s3_connect_timeout_seconds'),
+            'CURLOPT_TIMEOUT' => quizaccess_tagproctoring_limit('s3_timeout_seconds'),
+            'CURLOPT_RETURNTRANSFER' => true,
+            'CURLOPT_CUSTOMREQUEST' => 'POST',
+        ];
+        // Moodle's put() streams a file via CURLOPT_INFILE; the custom method keeps Dropbox's POST.
+        $body = (string) $curl->put($url, ['file' => $path], $options);
+        $info = $curl->get_info();
+        if ($curl->get_errno()) {
+            debugging('Dropbox: POST request failed: ' . $curl->error, DEBUG_DEVELOPER);
             return [0, ''];
         }
-        try {
-            curl_setopt_array($handle, [CURLOPT_POST => true, CURLOPT_HTTPHEADER => $headers, CURLOPT_RETURNTRANSFER => true,
-                CURLOPT_CONNECTTIMEOUT => quizaccess_tagproctoring_limit('s3_connect_timeout_seconds'),
-                CURLOPT_TIMEOUT => quizaccess_tagproctoring_limit('s3_timeout_seconds'),
-                CURLOPT_POSTFIELDSIZE => $path === null ? 0 : filesize($path), CURLOPT_READFUNCTION =>
-                    static function ($curl, $stream, $length) use ($file) {
-                        return $file ? fread($file, $length) : '';
-                    }]);
-            $body = curl_exec($handle);
-            return [(int) curl_getinfo($handle, CURLINFO_HTTP_CODE), $body === false ? '' : $body];
-        } finally {
-            if ($file) {
-                fclose($file);
-            }
-            curl_close($handle);
-        }
+        return [(int) ($info['http_code'] ?? 0), $body];
     }
 }

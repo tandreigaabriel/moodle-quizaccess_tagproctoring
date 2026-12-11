@@ -57,8 +57,8 @@ $summary = [
     get_string('settings_s3_key', $plg) => $maskedkey,
     get_string('settings_s3_pathstyle', $plg) => get_config($plg, 's3_pathstyle') ? get_string('yes') : get_string('no'),
     get_string('settings_s3_prefix', $plg) => (string) get_config($plg, 's3_prefix'),
-    get_string('settings_s3_enabled', $plg) =>
-        \quizaccess_tagproctoring\local\media_stores::backend() === 's3' ? get_string('yes') : get_string('no'),
+    get_string('settings_storage_backend', $plg) =>
+        get_string('storage_backend_' . \quizaccess_tagproctoring\local\media_stores::backend(), $plg),
 ];
 $table = new html_table();
 $table->attributes['class'] = 'generaltable table-sm w-auto';

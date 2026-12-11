@@ -203,6 +203,20 @@ final class dropbox_store_test extends \advanced_testcase {
     }
 
     /**
+     * A successful folder deletion has an unknown count when listing fails.
+     */
+    public function test_delete_prefix_unknown_count(): void {
+        $this->resetAfterTest();
+        set_config('dropbox_access_token', 'cached', 'quizaccess_tagproctoring');
+        set_config('dropbox_access_expires', time() + 3600, 'quizaccess_tagproctoring');
+        $store = new dropbox_store('key', 'secret', 'refresh', '', static function ($method, $url) {
+            return str_ends_with($url, 'list_folder') ? [500, '{}'] : [200, '{}'];
+        });
+        $this->assertSame(-1, $store->delete_prefix('folder'));
+        $this->assertDebuggingCalled();
+    }
+
+    /**
      * Test a session with exactly two chunks.
      */
     public function test_two_chunk_upload(): void {
