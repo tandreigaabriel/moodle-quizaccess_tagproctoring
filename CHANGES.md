@@ -2,6 +2,14 @@
 
 ## Next release
 
+### Added
+
+- Dropbox storage backend (App folder, OAuth refresh token, large uploads via upload sessions).
+
+### Changed
+
+- Storage backend setting selects Moodle files, S3 or Dropbox; existing S3 sites are migrated automatically.
+
 ### Fixed
 
 - Privacy: deleting all users' data for a quiz now removes the quiz's S3 folder (the prefix wrongly included user id 0, so nothing was deleted from S3).

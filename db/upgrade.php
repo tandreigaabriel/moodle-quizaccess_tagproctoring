@@ -335,5 +335,18 @@ function xmldb_quizaccess_tagproctoring_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026120403, 'quizaccess', 'tagproctoring');
     }
 
+    if ($oldversion < 2026121100) {
+        $plg = 'quizaccess_tagproctoring';
+        $s3enabled = get_config($plg, 's3_enabled');
+        $backend = get_config($plg, 'storage_backend');
+        if (empty($backend)) {
+            $backend = $s3enabled ? 's3' : 'moodle';
+            set_config('storage_backend', $backend, $plg);
+        }
+        unset_config('s3_enabled', $plg);
+        mtrace('quizaccess_tagproctoring: storage_backend set to ' . $backend);
+        upgrade_plugin_savepoint(true, 2026121100, 'quizaccess', 'tagproctoring');
+    }
+
     return true;
 }

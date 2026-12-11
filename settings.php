@@ -593,17 +593,23 @@ if ($ADMIN->fulltree) {
         100
     ));
 
+    $settings->add(new admin_setting_configselect(
+        'quizaccess_tagproctoring/storage_backend',
+        get_string('settings_storage_backend', 'quizaccess_tagproctoring'),
+        get_string('settings_storage_backend_desc', 'quizaccess_tagproctoring'),
+        'moodle',
+        [
+            'moodle' => get_string('storage_backend_moodle', 'quizaccess_tagproctoring'),
+            's3' => get_string('storage_backend_s3', 'quizaccess_tagproctoring'),
+            'dropbox' => get_string('storage_backend_dropbox', 'quizaccess_tagproctoring'),
+        ]
+    ));
+
     // Object store (S3-compatible) for room-scan videos, selfies, ID photos and screenshots.
     $settings->add(new admin_setting_heading(
         'quizaccess_tagproctoring/s3heading',
         get_string('settings_s3_heading', 'quizaccess_tagproctoring'),
         get_string('settings_s3_heading_desc', 'quizaccess_tagproctoring')
-    ));
-    $settings->add(new admin_setting_configcheckbox(
-        'quizaccess_tagproctoring/s3_enabled',
-        get_string('settings_s3_enabled', 'quizaccess_tagproctoring'),
-        get_string('settings_s3_enabled_desc', 'quizaccess_tagproctoring'),
-        0
     ));
     $settings->add(new admin_setting_configtext(
         'quizaccess_tagproctoring/s3_endpoint',
@@ -662,4 +668,47 @@ if ($ADMIN->fulltree) {
             ['class' => 'btn btn-secondary mb-2']
         ) . html_writer::div(get_string('settings_s3_test_desc', 'quizaccess_tagproctoring'), 'form-text text-muted')
     ));
+    $settings->add(new admin_setting_heading(
+        'quizaccess_tagproctoring/dropboxheading',
+        get_string('settings_dropbox_heading', 'quizaccess_tagproctoring'),
+        get_string('settings_dropbox_heading_desc', 'quizaccess_tagproctoring')
+    ));
+    foreach (['dropbox_appkey', 'dropbox_folder'] as $name) {
+        $settings->add(new admin_setting_configtext(
+            'quizaccess_tagproctoring/' . $name,
+            get_string('settings_' . $name, 'quizaccess_tagproctoring'),
+            '',
+            $name === 'dropbox_folder' ? 'proctoring' : '',
+            PARAM_TEXT
+        ));
+    }
+    $settings->add(new admin_setting_configpasswordunmask(
+        'quizaccess_tagproctoring/dropbox_appsecret',
+        get_string('settings_dropbox_appsecret', 'quizaccess_tagproctoring'),
+        '',
+        ''
+    ));
+    $plugin = 'quizaccess_tagproctoring';
+    $account = (string) get_config($plugin, 'dropbox_account');
+    $callback = $CFG->wwwroot . '/mod/quiz/accessrule/tagproctoring/dropbox_callback.php';
+    $status = $account !== ''
+        ? get_string('dropbox_connected', $plugin, s($account)) : get_string('dropbox_not_connected', $plugin);
+    if ($account !== '') {
+        $action = html_writer::link(new moodle_url(
+            '/mod/quiz/accessrule/tagproctoring/dropbox_disconnect.php',
+            ['sesskey' => sesskey()]
+        ), get_string('dropbox_disconnect', $plugin), ['class' => 'btn btn-secondary']);
+    } else {
+        $action = html_writer::link(new moodle_url(
+            '/mod/quiz/accessrule/tagproctoring/dropbox_connect.php',
+            ['sesskey' => sesskey()]
+        ), get_string('dropbox_connect', $plugin), ['class' => 'btn btn-secondary']);
+    }
+    $info = html_writer::div(get_string('dropbox_redirect_uri', $plugin) . ': ' . html_writer::tag('code', s($callback)));
+    $info .= html_writer::div($status) . $action . ' ';
+    $info .= html_writer::link(new moodle_url(
+        '/mod/quiz/accessrule/tagproctoring/dropbox_test.php',
+        ['sesskey' => sesskey()]
+    ), get_string('dropboxtest_title', $plugin), ['class' => 'btn btn-secondary']);
+    $settings->add(new admin_setting_description('quizaccess_tagproctoring/dropbox_status', '', $info));
 }

@@ -30,6 +30,7 @@ use core_privacy\local\request\approved_userlist;
 use core_privacy\local\request\userlist;
 use core_privacy\local\request\writer;
 use quizaccess_tagproctoring\privacy\provider;
+use quizaccess_tagproctoring\local\dropbox_store;
 use quizaccess_tagproctoring\local\s3_store;
 
 /**
@@ -39,6 +40,26 @@ use quizaccess_tagproctoring\local\s3_store;
  * @covers \quizaccess_tagproctoring\task\cleanup_files
  */
 final class privacy_test extends \core_privacy\tests\provider_testcase {
+    /**
+     * The privacy registry declares both external media stores and their fields.
+     */
+    public function test_external_media_metadata(): void {
+        $collection = new \core_privacy\local\metadata\collection('quizaccess_tagproctoring');
+        $locations = [];
+        foreach (provider::get_metadata($collection)->get_collection() as $item) {
+            if ($item instanceof \core_privacy\local\metadata\types\external_location) {
+                $locations[$item->get_name()] = $item->get_privacy_fields();
+            }
+        }
+        foreach (['dropbox', 's3'] as $name) {
+            $this->assertArrayHasKey($name, $locations);
+            $this->assertSame(['roomscan', 'selfie', 'idphoto', 'screenshots'], array_keys($locations[$name]));
+        }
+        // The licence server and model CDN receive no personal data, so they are declared without fields;
+        // core reports one debugging notice for each.
+        $this->assertDebuggingCalledCount(2);
+    }
+
     /**
      * Seed two synthetic users, two quizzes, all four file areas and review rows.
      *
@@ -160,7 +181,7 @@ final class privacy_test extends \core_privacy\tests\provider_testcase {
     public function test_delete_data_for_all_users_s3_prefix(): void {
         [, , $quiz] = $this->fixture();
         $settings = [
-            's3_enabled' => 1, 's3_endpoint' => 'https://s3.example.com', 's3_region' => 'eu-west-2',
+            'storage_backend' => 's3', 's3_endpoint' => 'https://s3.example.com', 's3_region' => 'eu-west-2',
             's3_bucket' => 'b', 's3_key' => 'k', 's3_secret' => 's', 's3_pathstyle' => 1,
             's3_prefix' => 'proctoring',
         ];
@@ -190,6 +211,40 @@ final class privacy_test extends \core_privacy\tests\provider_testcase {
         $this->assertStringNotContainsString('%2F0%2F', $calls[0][1]);
         $this->assertSame(['DELETE', "https://s3.example.com/b/proctoring/$q/7/roomscan/a.webm"], $calls[1]);
         $this->assertSame(['DELETE', "https://s3.example.com/b/proctoring/$q/8/selfie/b.jpg"], $calls[2]);
+    }
+
+    /**
+     * User erasure removes the user's whole Dropbox quiz folder, so no empty folder named after the user remains.
+     */
+    public function test_delete_user_dropbox_folder(): void {
+        [$user, , $quiz] = $this->fixture();
+        $settings = [
+            'storage_backend' => 'dropbox', 'dropbox_appkey' => 'k', 'dropbox_appsecret' => 's',
+            'dropbox_refresh_token' => 'r', 'dropbox_folder' => 'proctoring',
+        ];
+        foreach ($settings as $name => $value) {
+            set_config($name, $value, 'quizaccess_tagproctoring');
+        }
+        $deleted = [];
+        dropbox_store::set_test_transport(function ($method, $url, $headers, $path) use (&$deleted): array {
+            if (str_contains($url, 'oauth2/token')) {
+                return [200, json_encode(['access_token' => 'synthetic', 'expires_in' => 14400])];
+            }
+            if (str_contains($url, 'files/delete_v2')) {
+                $deleted[] = json_decode(file_get_contents($path), true)['path'];
+            }
+            return [200, json_encode(['entries' => [], 'has_more' => false])];
+        });
+        try {
+            provider::delete_data_for_user(new approved_contextlist(
+                $user,
+                'quizaccess_tagproctoring',
+                [\context_module::instance($quiz->cmid)->id]
+            ));
+        } finally {
+            dropbox_store::set_test_transport(null);
+        }
+        $this->assertSame(['/proctoring/' . $quiz->id . '/' . $user->id], $deleted);
     }
 
     /**

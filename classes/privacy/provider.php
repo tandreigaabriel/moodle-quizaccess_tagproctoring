@@ -148,6 +148,15 @@ class provider implements
             'privacy:metadata:external:modelcdn'
         );
 
+        foreach (['dropbox', 's3'] as $location) {
+            $collection->add_external_location_link($location, [
+                'roomscan' => "privacy:metadata:$location:roomscan",
+                'selfie' => "privacy:metadata:$location:selfie",
+                'idphoto' => "privacy:metadata:$location:idphoto",
+                'screenshots' => "privacy:metadata:$location:screenshots",
+            ], "privacy:metadata:$location");
+        }
+
         return $collection;
     }
 
@@ -455,7 +464,7 @@ class provider implements
             ['quizid' => $quizid]
         );
         get_file_storage()->delete_area_files($context->id, 'quizaccess_tagproctoring');
-        $store = \quizaccess_tagproctoring\local\s3_store::from_config();
+        $store = \quizaccess_tagproctoring\local\media_stores::from_config();
         if ($store) {
             $store->delete_prefix($store->quiz_prefix($quizid));
         }
@@ -528,12 +537,13 @@ class provider implements
      */
     private static function delete_user_in_context(\context_module $context, int $quizid, int $userid): void {
         global $DB;
-        $store = \quizaccess_tagproctoring\local\s3_store::from_config();
+        $store = \quizaccess_tagproctoring\local\media_stores::from_config();
         foreach (['roomscan', 'selfie', 'idphoto', 'screenshots'] as $area) {
             get_file_storage()->delete_area_files($context->id, 'quizaccess_tagproctoring', $area, $userid);
-            if ($store) {
-                $store->delete_prefix($store->object_key($quizid, $userid, $area));
-            }
+        }
+        if ($store) {
+            // One call for the user's whole quiz folder, so Dropbox does not keep an empty folder named after the user.
+            $store->delete_prefix($store->object_key($quizid, $userid, ''));
         }
         foreach (['scan', 'scanhist', 'screenshots', 'events', 'time'] as $table) {
             $DB->delete_records('quizaccess_tagproctoring_' . $table, ['quizid' => $quizid, 'userid' => $userid]);

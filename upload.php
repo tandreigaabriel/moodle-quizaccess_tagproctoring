@@ -88,7 +88,7 @@ try {
         $quizid,
         $filename,
         static function () use ($fs, $USER, $quizid, $filename, $fileinfo, &$store, &$key, &$stored) {
-            $store = \quizaccess_tagproctoring\local\s3_store::from_config();
+            $store = \quizaccess_tagproctoring\local\media_stores::from_config();
             $stored = false;
             if ($store) {
                 $key = $store->object_key($quizid, (int) $USER->id, 'roomscan', $filename);

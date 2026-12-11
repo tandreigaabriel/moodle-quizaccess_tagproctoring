@@ -39,7 +39,7 @@ final class admin_setting_range_test extends \advanced_testcase {
     /**
      * Test the validate method with various inputs.
      */
-    public function test_validate() {
+    public function test_validate(): void {
         $this->resetAfterTest();
 
         // Test with min > 0.

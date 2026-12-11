@@ -43,7 +43,7 @@ final class lib_helpers_test extends \advanced_testcase {
     /**
      * Test the quizaccess_tagproctoring_json_config function.
      */
-    public function test_json_config() {
+    public function test_json_config(): void {
         $this->resetAfterTest();
         $html = quizaccess_tagproctoring_json_config('monitor', ['a' => 1, 'url' => 'http://x/y', 'html' => '</script><b>&']);
         $this->assertStringStartsWith('<script type="application/json" id="tagproctoring-monitor-config">', $html);
@@ -56,7 +56,7 @@ final class lib_helpers_test extends \advanced_testcase {
     /**
      * Test the quizaccess_tagproctoring_get_report_url function.
      */
-    public function test_get_report_url() {
+    public function test_get_report_url(): void {
         $this->resetAfterTest();
         $url = quizaccess_tagproctoring_get_report_url(3, 7, 9);
         $this->assertInstanceOf(\moodle_url::class, $url);
@@ -69,7 +69,7 @@ final class lib_helpers_test extends \advanced_testcase {
     /**
      * Test the quizaccess_tagproctoring_quiz_hours function.
      */
-    public function test_quiz_hours() {
+    public function test_quiz_hours(): void {
         $this->resetAfterTest();
         global $DB;
         $course = $this->getDataGenerator()->create_course();
@@ -84,7 +84,7 @@ final class lib_helpers_test extends \advanced_testcase {
     /**
      * Test the quizaccess_tagproctoring_attempt_cap function.
      */
-    public function test_attempt_cap() {
+    public function test_attempt_cap(): void {
         $this->resetAfterTest();
         global $DB;
         $course = $this->getDataGenerator()->create_course();
@@ -114,7 +114,7 @@ final class lib_helpers_test extends \advanced_testcase {
     /**
      * Test the quizaccess_tagproctoring_event_cap function.
      */
-    public function test_event_cap() {
+    public function test_event_cap(): void {
         $this->resetAfterTest();
         global $DB;
         $course = $this->getDataGenerator()->create_course();
@@ -124,5 +124,25 @@ final class lib_helpers_test extends \advanced_testcase {
         $expected = quizaccess_tagproctoring_attempt_cap('maxevents', 500, 'maxevents_per_hour', $quiz->id);
         $this->assertSame($expected, quizaccess_tagproctoring_event_cap($quiz->id));
         $this->assertSame(800, quizaccess_tagproctoring_event_cap($quiz->id));
+    }
+    /**
+     * A missing object and empty temporary link must not redirect.
+     */
+    public function test_pluginfile_empty_store_link(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course();
+        $quiz = $this->getDataGenerator()->create_module('quiz', ['course' => $course->id]);
+        $cm = get_coursemodule_from_instance('quiz', $quiz->id, $course->id, false, MUST_EXIST);
+        $context = \context_module::instance($cm->id);
+        $store = $this->createMock(\quizaccess_tagproctoring\local\media_store::class);
+        $store->method('object_key')->willReturn('missing');
+        $store->method('presigned_url')->willReturn('');
+        \quizaccess_tagproctoring\local\media_stores::set_test_store($store);
+        try {
+            $this->assertFalse(quizaccess_tagproctoring_pluginfile($course, $cm, $context, 'roomscan', [123, 'missing'], false));
+        } finally {
+            \quizaccess_tagproctoring\local\media_stores::set_test_store(null);
+        }
     }
 }
