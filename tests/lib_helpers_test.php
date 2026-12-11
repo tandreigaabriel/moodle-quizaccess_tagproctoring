@@ -43,7 +43,7 @@ final class lib_helpers_test extends \advanced_testcase {
     /**
      * Test the quizaccess_tagproctoring_json_config function.
      */
-    public function test_json_config() {
+    public function test_json_config(): void {
         $this->resetAfterTest();
         $html = quizaccess_tagproctoring_json_config('monitor', ['a' => 1, 'url' => 'http://x/y', 'html' => '</script><b>&']);
         $this->assertStringStartsWith('<script type="application/json" id="tagproctoring-monitor-config">', $html);
@@ -56,7 +56,7 @@ final class lib_helpers_test extends \advanced_testcase {
     /**
      * Test the quizaccess_tagproctoring_get_report_url function.
      */
-    public function test_get_report_url() {
+    public function test_get_report_url(): void {
         $this->resetAfterTest();
         $url = quizaccess_tagproctoring_get_report_url(3, 7, 9);
         $this->assertInstanceOf(\moodle_url::class, $url);
@@ -69,7 +69,7 @@ final class lib_helpers_test extends \advanced_testcase {
     /**
      * Test the quizaccess_tagproctoring_quiz_hours function.
      */
-    public function test_quiz_hours() {
+    public function test_quiz_hours(): void {
         $this->resetAfterTest();
         global $DB;
         $course = $this->getDataGenerator()->create_course();
@@ -84,7 +84,7 @@ final class lib_helpers_test extends \advanced_testcase {
     /**
      * Test the quizaccess_tagproctoring_attempt_cap function.
      */
-    public function test_attempt_cap() {
+    public function test_attempt_cap(): void {
         $this->resetAfterTest();
         global $DB;
         $course = $this->getDataGenerator()->create_course();
@@ -114,7 +114,7 @@ final class lib_helpers_test extends \advanced_testcase {
     /**
      * Test the quizaccess_tagproctoring_event_cap function.
      */
-    public function test_event_cap() {
+    public function test_event_cap(): void {
         $this->resetAfterTest();
         global $DB;
         $course = $this->getDataGenerator()->create_course();

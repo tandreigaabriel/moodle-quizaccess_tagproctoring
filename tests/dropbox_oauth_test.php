@@ -30,6 +30,9 @@ use quizaccess_tagproctoring\local\dropbox_store;
 
 /**
  * Tests for OAuth.
+ *
+ * @covers \quizaccess_tagproctoring\local\dropbox_oauth
+ * @covers \quizaccess_tagproctoring\local\dropbox_store
  */
 final class dropbox_oauth_test extends \advanced_testcase {
     /**
