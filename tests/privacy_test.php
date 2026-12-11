@@ -218,8 +218,11 @@ final class privacy_test extends \core_privacy\tests\provider_testcase {
      */
     public function test_delete_user_dropbox_folder(): void {
         [$user, , $quiz] = $this->fixture();
-        foreach (['storage_backend' => 'dropbox', 'dropbox_appkey' => 'k', 'dropbox_appsecret' => 's',
-                'dropbox_refresh_token' => 'r', 'dropbox_folder' => 'proctoring'] as $name => $value) {
+        $settings = [
+            'storage_backend' => 'dropbox', 'dropbox_appkey' => 'k', 'dropbox_appsecret' => 's',
+            'dropbox_refresh_token' => 'r', 'dropbox_folder' => 'proctoring',
+        ];
+        foreach ($settings as $name => $value) {
             set_config($name, $value, 'quizaccess_tagproctoring');
         }
         $deleted = [];
