@@ -540,9 +540,10 @@ class provider implements
         $store = \quizaccess_tagproctoring\local\media_stores::from_config();
         foreach (['roomscan', 'selfie', 'idphoto', 'screenshots'] as $area) {
             get_file_storage()->delete_area_files($context->id, 'quizaccess_tagproctoring', $area, $userid);
-            if ($store) {
-                $store->delete_prefix($store->object_key($quizid, $userid, $area));
-            }
+        }
+        if ($store) {
+            // One call for the user's whole quiz folder, so Dropbox does not keep an empty folder named after the user.
+            $store->delete_prefix($store->object_key($quizid, $userid, ''));
         }
         foreach (['scan', 'scanhist', 'screenshots', 'events', 'time'] as $table) {
             $DB->delete_records('quizaccess_tagproctoring_' . $table, ['quizid' => $quizid, 'userid' => $userid]);
