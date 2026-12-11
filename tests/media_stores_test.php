@@ -26,6 +26,7 @@
 namespace quizaccess_tagproctoring;
 
 use quizaccess_tagproctoring\local\media_stores;
+use quizaccess_tagproctoring\local\dropbox_store;
 use quizaccess_tagproctoring\local\s3_store;
 
 /**
@@ -56,6 +57,11 @@ final class media_stores_test extends \advanced_testcase {
         $this->assertInstanceOf(s3_store::class, media_stores::from_config());
         set_config('storage_backend', 'dropbox', $plg);
         $this->assertNull(media_stores::from_config());
+        foreach (dropbox_store::REQUIRED_SETTINGS as $name) {
+            set_config($name, 'example', $plg);
+        }
+        $this->assertInstanceOf(dropbox_store::class, media_stores::from_config());
+        unset_config('dropbox_appkey', $plg);
         $store = new s3_store('https://example.test', 'region', 'bucket', 'key', 'secret');
         try {
             media_stores::set_test_store($store);

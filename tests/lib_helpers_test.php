@@ -125,4 +125,24 @@ final class lib_helpers_test extends \advanced_testcase {
         $this->assertSame($expected, quizaccess_tagproctoring_event_cap($quiz->id));
         $this->assertSame(800, quizaccess_tagproctoring_event_cap($quiz->id));
     }
+    /**
+     * A missing object and empty temporary link must not redirect.
+     */
+    public function test_pluginfile_empty_store_link(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course();
+        $quiz = $this->getDataGenerator()->create_module('quiz', ['course' => $course->id]);
+        $cm = get_coursemodule_from_instance('quiz', $quiz->id, $course->id, false, MUST_EXIST);
+        $context = \context_module::instance($cm->id);
+        $store = $this->createMock(\quizaccess_tagproctoring\local\media_store::class);
+        $store->method('object_key')->willReturn('missing');
+        $store->method('presigned_url')->willReturn('');
+        \quizaccess_tagproctoring\local\media_stores::set_test_store($store);
+        try {
+            $this->assertFalse(quizaccess_tagproctoring_pluginfile($course, $cm, $context, 'roomscan', [123, 'missing'], false));
+        } finally {
+            \quizaccess_tagproctoring\local\media_stores::set_test_store(null);
+        }
+    }
 }

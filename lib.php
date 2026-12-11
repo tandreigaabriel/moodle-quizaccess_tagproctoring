@@ -69,7 +69,10 @@ function quizaccess_tagproctoring_pluginfile($course, $cm, $context, $filearea, 
         // Media kept in the object store: hand the browser a short-lived presigned URL.
         $store = \quizaccess_tagproctoring\local\media_stores::from_config();
         if ($store && in_array($filearea, \quizaccess_tagproctoring\local\media_store::AREAS, true) && $filepath === '/') {
-            redirect($store->presigned_url($store->object_key((int) $cm->instance, (int) $itemid, $filearea, $filename)));
+            $url = $store->presigned_url($store->object_key((int) $cm->instance, (int) $itemid, $filearea, $filename));
+            if ($url !== '') {
+                redirect($url);
+            }
         }
         return false;
     }

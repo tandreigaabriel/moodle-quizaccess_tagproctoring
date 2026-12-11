@@ -4,6 +4,8 @@
 
 ### Added
 
+- Dropbox storage backend (App folder, OAuth refresh token, large uploads via upload sessions).
+
 - Storage backend setting (Moodle files / S3 / Dropbox — Dropbox arrives in the next slices); existing S3 sites are migrated automatically.
 
 ### Fixed

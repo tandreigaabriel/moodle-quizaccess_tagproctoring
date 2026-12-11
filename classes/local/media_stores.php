@@ -59,7 +59,9 @@ final class media_stores {
         if (self::backend() === 's3') {
             return s3_store::from_config($requireenabled);
         }
-        // Dropbox arrives in felia B.
+        if (self::backend() === 'dropbox') {
+            return dropbox_store::from_config($requireenabled);
+        }
         return null;
     }
 
