@@ -693,9 +693,36 @@ $string['wizard_step_selfie'] = 'Szelfi';
 $string['wizard_upload_failed'] = 'A feltöltés sikertelen: {$a}. Kérjük, próbálja újra.';
 
 $string['settings_storage_backend'] = 'Tároló';
-$string['settings_storage_backend_desc'] = 'Válassza ki az új média tárolási helyét. A Dropbox támogatása hamarosan érkezik.';
+$string['settings_storage_backend_desc'] = 'Válassza ki az új médiafájlok tárolási helyét.';
 $string['storage_backend_moodle'] = 'Moodle-fájlok';
 $string['storage_backend_s3'] = 'S3-kompatibilis tároló';
 $string['storage_backend_dropbox'] = 'Dropbox';
 
 $string['s3test_ok_disabled'] = 'A kapcsolat sikeres, de az S3-kompatibilis tároló nincs kiválasztva. Válassza ki tárolási rendszerként, majd mentse.';
+
+$string['settings_dropbox_heading'] = 'Dropbox storage';
+$string['settings_dropbox_heading_desc'] = 'Store media in a connected Dropbox App folder.';
+$string['settings_dropbox_appkey'] = 'Dropbox app key';
+$string['settings_dropbox_appsecret'] = 'Dropbox app secret';
+$string['settings_dropbox_folder'] = 'Dropbox folder';
+$string['settings_dropbox_refresh_token'] = 'Dropbox connection';
+$string['dropbox_redirect_uri'] = 'Redirect URI';
+$string['dropbox_connected'] = 'Connected as {$a}';
+$string['dropbox_not_connected'] = 'Not connected';
+$string['dropbox_connect'] = 'Connect';
+$string['dropbox_disconnect'] = 'Disconnect';
+$string['dropbox_account'] = 'Account';
+$string['dropbox_credentials_missing'] = 'Enter and save the Dropbox app key and secret first.';
+$string['dropbox_connect_failed'] = 'Dropbox connection failed.';
+$string['dropbox_connect_success'] = 'Dropbox connected.';
+$string['dropbox_disconnected'] = 'Dropbox disconnected.';
+$string['dropboxtest_title'] = 'Test Dropbox connection';
+$string['dropboxtest_ok'] = 'Dropbox connection succeeded.';
+$string['dropboxtest_fail'] = 'Dropbox connection failed.';
+$string['dropboxtest_missing'] = 'Missing Dropbox settings: {$a}';
+$string['dropboxtest_step_account'] = 'Account';
+$string['dropboxtest_step_upload'] = 'Upload';
+$string['dropboxtest_step_link'] = 'Temporary link';
+$string['dropboxtest_step_delete'] = 'Delete';
+
+$string['settings_s3_presigned_seconds_desc'] = 'Csak S3; a Dropbox-hivatkozások 4 óráig érvényesek.';

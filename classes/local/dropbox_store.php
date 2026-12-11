@@ -127,6 +127,57 @@ final class dropbox_store implements media_store {
     }
 
     /**
+     * Exchange an authorization code and save its refresh token.
+     *
+     * @param string $code Authorization code.
+     * @param string $redirecturi Registered redirect URI.
+     * @param callable|null $transport Test transport.
+     * @return bool Whether the exchange succeeded.
+     */
+    public static function exchange_code(string $code, string $redirecturi, ?callable $transport = null): bool {
+        $plugin = 'quizaccess_tagproctoring';
+        $key = (string) get_config($plugin, 'dropbox_appkey');
+        $secret = (string) get_config($plugin, 'dropbox_appsecret');
+        if ($key === '' || $secret === '' || $code === '') {
+            return false;
+        }
+        $store = new self($key, $secret, '', '', $transport);
+        $result = $store->send_body(
+            'https://api.dropboxapi.com/oauth2/token',
+            ['Content-Type: application/x-www-form-urlencoded'],
+            http_build_query([
+                'grant_type' => 'authorization_code', 'code' => $code, 'client_id' => $key,
+                'client_secret' => $secret, 'redirect_uri' => $redirecturi,
+            ], '', '&')
+        );
+        $data = json_decode($result[1], true);
+        if (!$store->successful($result) || !is_array($data) || empty($data['refresh_token'])) {
+            return false;
+        }
+        set_config('dropbox_refresh_token', $data['refresh_token'], $plugin);
+        unset_config('dropbox_access_token', $plugin);
+        unset_config('dropbox_access_expires', $plugin);
+        return true;
+    }
+
+    /**
+     * Obtain the current account name.
+     * @return string Account name, or empty on failure.
+     */
+    public function account_name(): string {
+        $result = $this->api('users/get_current_account', null);
+        $data = json_decode($result[1], true);
+        return $this->successful($result) && is_array($data) ? (string) ($data['name']['display_name'] ?? '') : '';
+    }
+
+    /**
+     * Revoke the current token on a best-effort basis.
+     */
+    public function revoke(): void {
+        $this->api('auth/token/revoke', null);
+    }
+
+    /**
      * Set the test transport.
      *
      * @param callable|null $transport Replacement transport.
@@ -420,7 +471,7 @@ final class dropbox_store implements media_store {
             return $token;
         }
         $body = http_build_query(['grant_type' => 'refresh_token', 'refresh_token' => $this->refreshtoken,
-            'client_id' => $this->appkey, 'client_secret' => $this->appsecret]);
+            'client_id' => $this->appkey, 'client_secret' => $this->appsecret], '', '&');
         $result = $this->send_body(
             'https://api.dropboxapi.com/oauth2/token',
             ['Content-Type: application/x-www-form-urlencoded'],
@@ -532,6 +583,7 @@ final class dropbox_store implements media_store {
         }
         global $CFG;
         require_once($CFG->libdir . '/filelib.php');
+        // The endpoint is configured by an administrator and verified by check().
         $curl = new \curl(['ignoresecurity' => true]);
         $curl->setHeader($headers);
         $options = [

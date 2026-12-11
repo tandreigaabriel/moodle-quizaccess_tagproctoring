@@ -40,6 +40,26 @@ use quizaccess_tagproctoring\local\s3_store;
  */
 final class privacy_test extends \core_privacy\tests\provider_testcase {
     /**
+     * The privacy registry declares both external media stores and their fields.
+     */
+    public function test_external_media_metadata(): void {
+        $collection = new \core_privacy\local\metadata\collection('quizaccess_tagproctoring');
+        $locations = [];
+        foreach (provider::get_metadata($collection)->get_collection() as $item) {
+            if ($item instanceof \core_privacy\local\metadata\types\external_location) {
+                $locations[$item->get_name()] = $item->get_privacy_fields();
+            }
+        }
+        foreach (['dropbox', 's3'] as $name) {
+            $this->assertArrayHasKey($name, $locations);
+            $this->assertSame(['roomscan', 'selfie', 'idphoto', 'screenshots'], array_keys($locations[$name]));
+        }
+        // The licence server and model CDN receive no personal data, so they are declared without fields;
+        // core reports one debugging notice for each.
+        $this->assertDebuggingCalledCount(2);
+    }
+
+    /**
      * Seed two synthetic users, two quizzes, all four file areas and review rows.
      *
      * @return array User, other user, first quiz, second quiz, teacher.

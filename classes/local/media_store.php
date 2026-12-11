@@ -37,15 +37,16 @@ interface media_store {
     public const AREAS = ['roomscan', 'selfie', 'idphoto', 'screenshots'];
 
     /**
-     * Connection test: upload, list, download through a presigned link and delete a small test object.
+     * Test the connection using backend-specific steps.
      *
      * These are the four operations the plugin uses for real evidence, so a pass means uploads,
      * invigilator links, deletes and the retention task will work with the saved settings.
      * The test object holds no personal data and is removed in the last step.
      *
-     * @return array[] One entry per step: name (upload|list|download|delete), ok (true, false, or null
-     *         when skipped), status (HTTP code, 0 = no answer), code (S3 error code, 'network',
-     *         'notlisted' or 'mismatch'), message (S3 or cURL message).
+     * Step names and codes are backend-specific (S3: upload|list|download|delete;
+     * Dropbox: account|upload|link|delete).
+     *
+     * @return array[] One entry per step with name, ok, status, code and message.
      */
     public function check(): array;
 
@@ -98,7 +99,7 @@ interface media_store {
      * Delete every object under a prefix.
      *
      * @param string $prefix Key prefix: quiz_prefix() for a whole quiz, object_key() with an empty filename for one area.
-     * @return int Number of objects deleted.
+     * @return int Number of objects, or -1 when the folder was deleted but the listing failed.
      */
     public function delete_prefix(string $prefix): int;
 

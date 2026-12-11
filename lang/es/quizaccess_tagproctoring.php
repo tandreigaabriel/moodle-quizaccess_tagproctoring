@@ -693,9 +693,36 @@ $string['wizard_step_selfie'] = 'Selfi';
 $string['wizard_upload_failed'] = 'Error al subir: {$a}. Inténtelo de nuevo.';
 
 $string['settings_storage_backend'] = 'Almacenamiento';
-$string['settings_storage_backend_desc'] = 'Elija dónde guardar los nuevos archivos multimedia. Dropbox estará disponible próximamente.';
+$string['settings_storage_backend_desc'] = 'Elija dónde se almacenan los nuevos archivos multimedia.';
 $string['storage_backend_moodle'] = 'Archivos de Moodle';
 $string['storage_backend_s3'] = 'Almacenamiento compatible con S3';
 $string['storage_backend_dropbox'] = 'Dropbox';
 
 $string['s3test_ok_disabled'] = 'Conexión correcta, pero el almacenamiento compatible con S3 no está seleccionado. Selecciónelo como sistema de almacenamiento y guarde.';
+
+$string['settings_dropbox_heading'] = 'Dropbox storage';
+$string['settings_dropbox_heading_desc'] = 'Store media in a connected Dropbox App folder.';
+$string['settings_dropbox_appkey'] = 'Dropbox app key';
+$string['settings_dropbox_appsecret'] = 'Dropbox app secret';
+$string['settings_dropbox_folder'] = 'Dropbox folder';
+$string['settings_dropbox_refresh_token'] = 'Dropbox connection';
+$string['dropbox_redirect_uri'] = 'Redirect URI';
+$string['dropbox_connected'] = 'Connected as {$a}';
+$string['dropbox_not_connected'] = 'Not connected';
+$string['dropbox_connect'] = 'Connect';
+$string['dropbox_disconnect'] = 'Disconnect';
+$string['dropbox_account'] = 'Account';
+$string['dropbox_credentials_missing'] = 'Enter and save the Dropbox app key and secret first.';
+$string['dropbox_connect_failed'] = 'Dropbox connection failed.';
+$string['dropbox_connect_success'] = 'Dropbox connected.';
+$string['dropbox_disconnected'] = 'Dropbox disconnected.';
+$string['dropboxtest_title'] = 'Test Dropbox connection';
+$string['dropboxtest_ok'] = 'Dropbox connection succeeded.';
+$string['dropboxtest_fail'] = 'Dropbox connection failed.';
+$string['dropboxtest_missing'] = 'Missing Dropbox settings: {$a}';
+$string['dropboxtest_step_account'] = 'Account';
+$string['dropboxtest_step_upload'] = 'Upload';
+$string['dropboxtest_step_link'] = 'Temporary link';
+$string['dropboxtest_step_delete'] = 'Delete';
+
+$string['settings_s3_presigned_seconds_desc'] = 'Solo S3; los enlaces de Dropbox duran 4 horas.';

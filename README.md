@@ -172,8 +172,16 @@ Nothing is hard-coded: the monitor stops **storing** evidence for an attempt onc
 
 1. Create a private bucket and an access key with read/write/delete on it.
 2. Fill in the "Object storage (S3)" settings: endpoint (AWS: `https://s3.<region>.amazonaws.com`; Supabase: `https://<project>.storage.supabase.co/storage/v1/s3`; MinIO: your server URL), region, bucket, key, secret. Keep "Path-style addressing" on for Supabase/MinIO/R2; turn it off only for AWS virtual-hosted URLs.
-3. Tick "Store media in an S3-compatible bucket". From now on new room-scan videos, selfies, ID photos and screenshots are uploaded to `<prefix>/<quiz id>/<user id>/<area>/<file>`; files already in Moodle keep being served from Moodle. If an upload to the bucket fails, the file is kept in Moodle instead.
+3. Select "S3-compatible storage" as Storage backend and save. From now on new room-scan videos, selfies, ID photos and screenshots are uploaded to `<prefix>/<quiz id>/<user id>/<area>/<file>`; files already in Moodle keep being served from Moodle. If an upload to the bucket fails, the file is kept in Moodle instead.
 4. The plugin signs requests itself (AWS Signature V4) and does not need the AWS SDK or `tool_objectfs`. Invigilators receive 10-minute presigned links, so the bucket can stay private.
+
+### Dropbox storage
+
+Create an app at https://www.dropbox.com/developers/apps using Scoped access and App folder. Under Permissions enable `files.metadata.read`, `files.metadata.write`, `files.content.read`, and `files.content.write`, then submit the changes. Register the Redirect URI shown in the plugin settings; HTTP is permitted for localhost. Development mode supports up to 50 connected accounts; apply for production to connect more.
+
+Enter the app key and secret in the plugin settings, save, then connect Dropbox and select Dropbox as the storage backend. Use the connection test to check access. Media is stored under `<folder>/<quiz>/<user>/<area>/`. Temporary links last four hours; the S3 presigned link setting applies only to S3. Files larger than 150 MB use upload sessions; Dropbox rate limits also apply.
+
+For GDPR purposes, media is stored on Dropbox servers in the account's region. Privacy deletion removes the relevant quiz or user folder.
 
 ### Per-quiz settings — Quiz settings → Extra restrictions on attempts
 

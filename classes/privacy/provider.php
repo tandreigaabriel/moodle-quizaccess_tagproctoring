@@ -148,6 +148,15 @@ class provider implements
             'privacy:metadata:external:modelcdn'
         );
 
+        foreach (['dropbox', 's3'] as $location) {
+            $collection->add_external_location_link($location, [
+                'roomscan' => "privacy:metadata:$location:roomscan",
+                'selfie' => "privacy:metadata:$location:selfie",
+                'idphoto' => "privacy:metadata:$location:idphoto",
+                'screenshots' => "privacy:metadata:$location:screenshots",
+            ], "privacy:metadata:$location");
+        }
+
         return $collection;
     }
 
