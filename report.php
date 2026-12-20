@@ -349,14 +349,19 @@ foreach ($attempts as $attempt) {
 $studentslist = array_values($studentsdata);
 
 // Compute summary counts for the stats panel.
-$stathigh = $statreview = $statvalid = 0;
+$stathigh = $statreview = $statvalid = $statchecking = 0;
 foreach ($studentslist as $s) {
     foreach ($s['attempts'] as $a) {
         $eff = $a['override_valid'] ? 'valid' : $a['risk_level'];
+        if ($eff === 'valid' && !$a['override_valid']) {
+            $eff = ['review' => 'review', 'checking' => 'checking'][$a['ai']['effect'] ?? ''] ?? 'valid';
+        }
         if ($eff === 'invalid') {
             $stathigh++;
         } else if ($eff === 'review') {
             $statreview++;
+        } else if ($eff === 'checking') {
+            $statchecking++;
         } else {
             $statvalid++;
         }
@@ -399,6 +404,7 @@ $templatectx = [
     'stathigh'      => $stathigh,
     'statreview'    => $statreview,
     'statvalid'     => $statvalid,
+    'statchecking'  => $statchecking,
     'csvexporturl'  => $csvexporturl,
     'paperallowed'  => quizaccess_tagproctoring_paper_allowed((int) $quiz->id),
 ];

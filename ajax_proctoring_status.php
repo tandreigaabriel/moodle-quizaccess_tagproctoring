@@ -18,7 +18,7 @@
  * AJAX endpoint: returns proctoring risk data for all attempts in a quiz.
  *
  * Response: JSON object keyed by quiz_attempts.id
- *   { "<attemptid>": { "risk": "high"|"medium"|"low", "score": <int>, "reviewed": <bool> }, ... }
+ *   { "<attemptid>": { "risk": "high"|"medium"|"low"|"checking", "score": <int>, "reviewed": <bool> }, ... }
  * The Grades page shows the verdict only for reviewed attempts (1.0.24).
  *
  * @package    quizaccess_tagproctoring

@@ -30,6 +30,8 @@ namespace quizaccess_tagproctoring\local;
 class aireview_runs {
     /** @var int Seconds after which a review that never finished can be started again. */
     private const STALE_SECONDS = HOURSECS;
+    /** @var string[] Objects that send an attempt to the teacher. A laptop may be the exam computer, so it is only shown. */
+    private const REVIEW_OBJECTS = ['phone', 'tablet', 'book'];
 
     /**
      * Whether an AI service is connected and this quiz keeps pictures to analyse.
@@ -44,6 +46,109 @@ class aireview_runs {
     }
 
     /**
+     * Whether attempts are analysed without a click, right after submission (the default).
+     *
+     * @return bool
+     */
+    public static function automatic(): bool {
+        return get_config('quizaccess_tagproctoring', 'aireview_mode') !== 'manual';
+    }
+
+    /**
+     * People in a picture. An ID photo shows the card and often the student holding it, so nobody is counted there.
+     *
+     * @param \stdClass $row AI review row.
+     * @return int
+     */
+    public static function people(\stdClass $row): int {
+        return $row->source === 'idphoto' ? 0 : max((int) $row->people, (int) $row->faces);
+    }
+
+    /**
+     * Whether the camera took the picture. A capture of the screen may show people or phones that belong to a question.
+     *
+     * @param \stdClass $row AI review row.
+     * @return bool
+     */
+    private static function from_camera(\stdClass $row): bool {
+        return in_array($row->source, ['selfie', 'scanframe'], true)
+            || ($row->source === 'screenshot' && preg_match('/^(webcam|[a-z]+_cam)_/', (string) $row->sourceref));
+    }
+
+    /**
+     * What the AI saw that sends the attempt to the teacher, in plain words.
+     *
+     * @param \stdClass[] $rows AI review rows of the attempt.
+     * @return string[]
+     */
+    public static function reasons(array $rows): array {
+        $people = 0;
+        $objects = [];
+        foreach ($rows as $row) {
+            if ($row->source === 'run' || $row->status !== 'done' || !self::from_camera($row)) {
+                continue;
+            }
+            $people = max($people, self::people($row));
+            $objects = array_merge($objects, self::objects($row));
+        }
+        $reasons = $people > 1 ? [get_string('aireview_find_people', 'quizaccess_tagproctoring', $people)] : [];
+        foreach (array_intersect(self::REVIEW_OBJECTS, $objects) as $object) {
+            $reasons[] = get_string('aireview_object_' . $object, 'quizaccess_tagproctoring');
+        }
+        return $reasons;
+    }
+
+    /**
+     * Effect of the AI review on the status of the attempt. It can only ask for a review: it never lowers a status
+     * and never marks an attempt high risk.
+     *
+     * @param \stdClass[] $rows AI review rows of the attempt.
+     * @return array Effect (review, checking or empty) and the note for the teacher.
+     */
+    public static function effect(array $rows): array {
+        $component = 'quizaccess_tagproctoring';
+        $run = null;
+        $done = 0;
+        $total = 0;
+        foreach ($rows as $row) {
+            if ($row->source === 'run') {
+                $run = $row;
+            } else {
+                $total++;
+                $done += (int) ($row->status === 'done');
+            }
+        }
+        if (
+            $run && in_array($run->status, ['queued', 'running'], true)
+                && (int) $run->timecreated >= time() - self::STALE_SECONDS
+        ) {
+            return ['effect' => 'checking', 'note' => get_string('aireview_status_checking', $component)];
+        }
+        if ($reasons = self::reasons($rows)) {
+            return ['effect' => 'review', 'note' => get_string('aireview_note_saw', $component, implode(', ', $reasons))];
+        }
+        if (!$run || $run->status !== 'done' || !$done) {
+            return ['effect' => '', 'note' => get_string('aireview_note_unchecked', $component)];
+        }
+        return ['effect' => '', 'note' => $done < $total
+            ? get_string('aireview_note_partial', $component, (object) ['done' => $done, 'total' => $total]) : ''];
+    }
+
+    /**
+     * Status of an attempt with the AI review taken into account.
+     *
+     * @param string $risk Automatic risk: high, medium or low.
+     * @param string $effect Effect of the AI review.
+     * @return string high, medium, low or checking.
+     */
+    public static function combine(string $risk, string $effect): string {
+        if ($risk !== 'low') {
+            return $risk;
+        }
+        return ['review' => 'medium', 'checking' => 'checking'][$effect] ?? $risk;
+    }
+
+    /**
      * Whether a picture needs a look by the teacher.
      *
      * @param \stdClass $row AI review row.
@@ -53,7 +158,7 @@ class aireview_runs {
         if ($row->source === 'run' || $row->status !== 'done') {
             return false;
         }
-        return (int) $row->people > 1 || (int) $row->faces > 1 || !empty($row->faceturned) || self::objects($row)
+        return self::people($row) > 1 || !empty($row->faceturned) || self::objects($row)
             // Screen captures normally show no face, so only an empty selfie counts.
             || ($row->source === 'selfie' && $row->faces !== null && (int) $row->faces === 0);
     }
@@ -107,12 +212,12 @@ class aireview_runs {
      *
      * @param int $quizid Quiz ID.
      * @param int[] $attemptids Finished attempt IDs.
-     * @return array States indexed by attempt ID.
+     * @return array States and effects on the status, indexed by attempt ID.
      */
     public static function states(int $quizid, array $attemptids): array {
         global $DB;
         $grouped = [];
-        $fields = 'id, attemptid, source, status, people, faces, objects, faceturned';
+        $fields = 'id, attemptid, source, status, people, faces, objects, faceturned, sourceref, timecreated';
         $rows = $DB->get_records('quizaccess_tagproctoring_aireview', ['quizid' => $quizid], 'id ASC', $fields);
         foreach ($rows as $row) {
             $grouped[(int) $row->attemptid][] = $row;
@@ -122,7 +227,7 @@ class aireview_runs {
         foreach ($attemptids as $attemptid) {
             $rows = $grouped[(int) $attemptid] ?? [];
             if ($rows || $available) {
-                $states[(int) $attemptid] = self::state($rows);
+                $states[(int) $attemptid] = self::state($rows) + self::effect($rows);
             }
         }
         return $states;

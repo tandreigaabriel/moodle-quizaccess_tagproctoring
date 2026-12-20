@@ -81,8 +81,8 @@ function(Str, Templates, Notification, I18n, Modal, ModalEvents) {
         medium: {bg: '#e8eefb', fg: '#1e3a8a', bd: '#c3d1ee'},
         low: {bg: '#f1f3f5', fg: '#374151', bd: '#d9dde3'}
     };
-    var RISK_COLOR = {invalid: '#dc2626', review: '#b45309', valid: '#15803d'};
-    var RISK_LABEL = {invalid: '', review: '', valid: ''};
+    var RISK_COLOR = {invalid: '#dc2626', review: '#b45309', valid: '#15803d', checking: '#6b7280'};
+    var RISK_LABEL = {invalid: '', review: '', valid: '', checking: ''};
     var SEV_ORDER = {critical: 0, high: 1, medium: 2, low: 3};
     // Events that are information only: never counted as violations.
     // Build 2026121207: a single short look to the side ("faceturn") and the time back on camera after the
@@ -203,13 +203,33 @@ function(Str, Templates, Notification, I18n, Modal, ModalEvents) {
     }
 
     /**
-     * Return the effective risk level for an attempt, accounting for overrides.
+     * Return the effective risk level for an attempt, accounting for overrides and for the AI review, which can only
+     * ask for a review (same rule as aireview_runs::combine() in PHP).
      *
      * @param {Object} a Attempt data object.
-     * @returns {string} Risk level: 'valid', 'review', or 'invalid'.
+     * @returns {string} Risk level: 'valid', 'checking', 'review', or 'invalid'.
      */
     function effectiveRisk(a) {
-        return a.override_valid ? 'valid' : a.risk_level;
+        if (a.override_valid) {
+            return 'valid';
+        }
+        return (a.risk_level === 'valid' && a.ai && a.ai.effect) || a.risk_level;
+    }
+
+    /**
+     * Keep the totals above the list in step with the attempts.
+     */
+    function updateStats() {
+        var totals = {invalid: 0, review: 0, valid: 0, checking: 0};
+        DATA.forEach(function(s) {
+            s.attempts.forEach(function(a) {
+                totals[effectiveRisk(a)]++;
+            });
+        });
+        Object.keys(totals).forEach(function(level) {
+            el('tagrep-stat-' + level).textContent = totals[level];
+        });
+        el('tagrep-stat-checking-box').classList.toggle('tagrep-bc-hide', !totals.checking);
     }
 
     /**
@@ -219,16 +239,10 @@ function(Str, Templates, Notification, I18n, Modal, ModalEvents) {
      * @returns {string} Worst risk level.
      */
     function overallRisk(s) {
-        var worst = 'valid';
-        s.attempts.forEach(function(a) {
-            var rl = effectiveRisk(a);
-            if (rl === 'invalid') {
-                worst = 'invalid';
-            } else if (rl === 'review' && worst !== 'invalid') {
-                worst = 'review';
-            }
-        });
-        return worst;
+        var order = ['valid', 'checking', 'review', 'invalid'];
+        return order[Math.max.apply(null, s.attempts.map(function(a) {
+            return order.indexOf(effectiveRisk(a));
+        }))];
     }
 
     /**
@@ -424,7 +438,7 @@ function(Str, Templates, Notification, I18n, Modal, ModalEvents) {
 
         var dispRisk = effectiveRisk(attempt);
         var riskColor = RISK_COLOR[dispRisk];
-        var riskIcon = {invalid: '❌', review: '⚠️'}[dispRisk] || '✅';
+        var riskIcon = {invalid: '❌', review: '⚠️', checking: '⏳'}[dispRisk] || '✅';
         var riskTxt = riskIcon + ' ' + RISK_LABEL[dispRisk];
         if (attempt.risk_score) {
             riskTxt += ' (' + attempt.risk_score + '/100)';
@@ -448,6 +462,11 @@ function(Str, Templates, Notification, I18n, Modal, ModalEvents) {
         // Gaps in the alive signal of the exam monitor (build 2026121218).
         if (attempt.alive && attempt.alive.gaps && attempt.alive.gaps.length) {
             body += ' ⏸️ ' + I18n.get('report_alive_summary', {on: attempt.alive.on, total: attempt.alive.total}) + '.';
+        }
+
+        // What the AI review saw, or that it did not check the attempt (the badge already says "checking").
+        if (attempt.ai && attempt.ai.note && attempt.ai.effect !== 'checking') {
+            body += ' 🤖 ' + attempt.ai.note;
         }
 
         return {body: body, chips: suspChips, color: riskColor, risk: riskTxt};
@@ -538,6 +557,14 @@ function(Str, Templates, Notification, I18n, Modal, ModalEvents) {
                 badge: riskBadge(overallRisk(student))};
         });
         renderInto('report_students', {rows: rows}, el('tagrep-tbody'));
+    }
+
+    /**
+     * Show the student list and the totals again after a change, keeping the search.
+     */
+    function refreshStudents() {
+        updateStats();
+        tagRepSearch(document.querySelector('#tagrep-root .tagrep-search').value);
     }
 
     /**
@@ -1216,7 +1243,7 @@ function(Str, Templates, Notification, I18n, Modal, ModalEvents) {
                             });
                         }
                     });
-                    renderStudentList(DATA);
+                    refreshStudents();
                     if (currentStudent && currentStudent.userid === uid) {
                         renderSessions(currentStudent);
                     }
@@ -1321,15 +1348,13 @@ function(Str, Templates, Notification, I18n, Modal, ModalEvents) {
                             s.attempts.forEach(function(a) {
                                 if (a.id === attemptId) {
                                     a.events = [];
-                                    // eslint-disable-next-line camelcase -- name used by the PHP side.
-                                    a.risk_score = 0;
-                                    // eslint-disable-next-line camelcase -- name used by the PHP side.
-                                    a.risk_level = 'valid';
+                                    // The room scan and the photo check still count.
+                                    Object.assign(a, data.risk);
                                 }
                             });
                         }
                     });
-                    renderStudentList(DATA);
+                    refreshStudents();
                     if (currentStudent && currentStudent.userid === uid) {
                         renderSessions(currentStudent);
                     }
@@ -1459,8 +1484,9 @@ function(Str, Templates, Notification, I18n, Modal, ModalEvents) {
     function updateAiState(uid, attemptId, ai) {
         DATA.forEach(function(s) {
             s.attempts.forEach(function(a) {
-                if (s.userid === uid && a.id === attemptId && (!a.ai || a.ai.label !== ai.label)) {
+                if (s.userid === uid && a.id === attemptId && JSON.stringify(a.ai) !== JSON.stringify(ai)) {
                     a.ai = ai;
+                    refreshStudents();
                     if (currentStudent && currentStudent.userid === uid) {
                         renderSessions(currentStudent);
                     }
@@ -1767,6 +1793,7 @@ function(Str, Templates, Notification, I18n, Modal, ModalEvents) {
                 RISK_LABEL.invalid = strs[i++];
                 RISK_LABEL.review = strs[i++];
                 RISK_LABEL.valid = strs[i++];
+                RISK_LABEL.checking = I18n.get('aireview_status_checking');
                 // Evidence source labels.
                 S.evidenceScreen = strs[i++];
                 S.evidenceScreenTabswitch = strs[i++];

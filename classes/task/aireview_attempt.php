@@ -100,11 +100,12 @@ class aireview_attempt extends \core\task\adhoc_task {
                 ));
                 $shots = array_map(static fn($shot) => ['screenshot', $shot->filename, null], $shots);
                 $items = self::select_items($identity, $scanframes, $shots, $config['maxframes']);
-                $DB->delete_records_select(
-                    'quizaccess_tagproctoring_aireview',
-                    'attemptid = :attemptid AND id <> :markerid',
-                    ['attemptid' => $attemptid, 'markerid' => $marker->id]
-                );
+                // Earlier results stay until there are new ones: a service that is down must not erase what was found.
+                $select = 'attemptid = :attemptid AND id <> :markerid';
+                $params = ['attemptid' => $attemptid, 'markerid' => $marker->id];
+                $earlier = $DB->get_records_select_menu('quizaccess_tagproctoring_aireview', $select, $params, '', 'id, status');
+                $new = [];
+                $analysed = false;
                 $client = new aireview_client($config);
                 foreach (array_slice($items, 0, $config['maxframes']) as [$source, $ref, $path]) {
                     $row = (object) ['quizid' => $quizid, 'userid' => $userid, 'attemptid' => $attemptid,
@@ -123,6 +124,7 @@ class aireview_attempt extends \core\task\adhoc_task {
                         }
                         $result = $client->analyse($bytes);
                         $row->status = 'done';
+                        $analysed = true;
                         $row->people = $result['people'];
                         $row->faces = $result['faces'];
                         $row->objects = json_encode($result['objects']);
@@ -133,12 +135,14 @@ class aireview_attempt extends \core\task\adhoc_task {
                         $row->note = preg_match('/^(blocked|timeout|invalid_response|http_[1-5][0-9]{2})$/D', $reason)
                         ? $reason : 'invalid_response';
                     }
-                    $DB->insert_record('quizaccess_tagproctoring_aireview', $row);
+                    $new[] = $DB->insert_record('quizaccess_tagproctoring_aireview', $row);
                 }
+                $keep = !$analysed && in_array('done', $earlier, true);
+                $DB->delete_records_list('quizaccess_tagproctoring_aireview', 'id', $keep ? $new : array_keys($earlier));
             } finally {
                 fulldelete($dir);
             }
-            $DB->set_field('quizaccess_tagproctoring_aireview', 'status', 'done', ['id' => $marker->id]);
+            $DB->set_field('quizaccess_tagproctoring_aireview', 'status', $keep ? 'failed' : 'done', ['id' => $marker->id]);
         } catch (\Throwable $e) {
             $DB->set_field('quizaccess_tagproctoring_aireview', 'status', 'failed', ['id' => $marker->id]);
             throw $e;

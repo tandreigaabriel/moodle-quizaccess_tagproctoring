@@ -212,4 +212,143 @@ final class aireview_runs_test extends \advanced_testcase {
         $this->assertSame('new.webm', $scan($id + 3)->filename);
         $this->assertSame('new.webm', $scan($id + 5)->filename);
     }
+
+    /**
+     * One AI picture row and the effect it must have on a valid attempt.
+     *
+     * @return array
+     */
+    public static function effects(): array {
+        $cam = ['source' => 'screenshot', 'sourceref' => 'faceaway_cam_1_2_3_ab.jpg'];
+        $screen = ['source' => 'screenshot', 'sourceref' => 'tabswitch_1_2_3_ab.jpg'];
+        return [
+            'phone in the room scan' => [['source' => 'scanframe', 'objects' => '["phone"]'], 'review', 'Phone'],
+            'tablet on the camera' => [$cam + ['objects' => '["tablet"]'], 'review', 'Tablet'],
+            'book in the selfie' => [['source' => 'selfie', 'faces' => 1, 'objects' => '["book"]'], 'review', 'Book'],
+            'second person' => [$cam + ['people' => 2, 'faces' => 1], 'review', 'People: 2'],
+            'second face' => [$cam + ['people' => 1, 'faces' => 2], 'review', 'People: 2'],
+            'webcam capture' => [['source' => 'screenshot', 'sourceref' => 'webcam_1_2_3_ab.jpg', 'people' => 2], 'review', '2'],
+            'laptop' => [['source' => 'scanframe', 'objects' => '["laptop"]'], '', ''],
+            'earphones and paper' => [$cam + ['objects' => '["earphones","paper","other"]'], '', ''],
+            'head turned' => [$cam + ['faceturned' => 1], '', ''],
+            'screen capture of a question' => [$screen + ['people' => 4, 'faces' => 4, 'objects' => '["phone"]'], '', ''],
+            'card and student on the ID photo' => [['source' => 'idphoto', 'people' => 2, 'faces' => 2], '', ''],
+            'damaged objects' => [['source' => 'selfie', 'faces' => 1, 'objects' => 'phone'], '', ''],
+        ];
+    }
+
+    /**
+     * Only clear signs in a camera picture ask for a review.
+     *
+     * @dataProvider effects
+     * @param array $row AI row.
+     * @param string $effect Expected effect.
+     * @param string $note Text expected in the note.
+     */
+    public function test_effect(array $row, string $effect, string $note): void {
+        $this->row(['source' => 'run']);
+        $this->row($row);
+        $state = aireview_runs::states((int) $this->quiz->id, [(int) $this->attempt->id])[(int) $this->attempt->id];
+        $this->assertSame($effect, $state['effect']);
+        $note === '' ? $this->assertSame('', $state['note']) : $this->assertStringContainsString($note, $state['note']);
+    }
+
+    /**
+     * The face on an ID photo is not something to check.
+     */
+    public function test_idphoto_is_not_a_second_person(): void {
+        $row = (object) ['source' => 'idphoto', 'status' => 'done', 'people' => 2, 'faces' => 2, 'objects' => '[]', 'faceturned' => 0];
+        $this->assertFalse(aireview_runs::is_finding($row));
+        $row->objects = '["phone"]';
+        $this->assertTrue(aireview_runs::is_finding($row));
+    }
+
+    /**
+     * The status waits for the AI, but not for ever, and says when the AI did not check everything.
+     */
+    public function test_effect_without_complete_results(): void {
+        global $DB;
+        $unchecked = get_string('aireview_note_unchecked', 'quizaccess_tagproctoring');
+        $effect = fn() => aireview_runs::effect(
+            $DB->get_records('quizaccess_tagproctoring_aireview', ['attemptid' => $this->attempt->id], 'id')
+        );
+        $this->assertSame(['effect' => '', 'note' => $unchecked], $effect());
+        $this->row(['source' => 'run', 'status' => 'queued']);
+        $this->assertSame('checking', $effect()['effect']);
+        // Moodle cron does not run: the attempt is not left in "checking".
+        $DB->set_field('quizaccess_tagproctoring_aireview', 'timecreated', time() - 2 * HOURSECS);
+        $this->assertSame(['effect' => '', 'note' => $unchecked], $effect());
+        $DB->set_field('quizaccess_tagproctoring_aireview', 'status', 'failed');
+        $this->assertSame(['effect' => '', 'note' => $unchecked], $effect());
+        $DB->set_field('quizaccess_tagproctoring_aireview', 'status', 'done');
+        $this->row(['source' => 'selfie', 'status' => 'error', 'note' => 'timeout']);
+        $this->assertSame(['effect' => '', 'note' => $unchecked], $effect());
+        $this->row(['source' => 'selfie', 'people' => 1, 'faces' => 1, 'objects' => '[]']);
+        $this->assertStringContainsString('1 of 2', $effect()['note']);
+        // Running again: earlier results do not give a status until the new ones are there.
+        $this->row(['source' => 'scanframe', 'objects' => '["phone"]']);
+        $this->assertSame('review', $effect()['effect']);
+        $DB->set_field('quizaccess_tagproctoring_aireview', 'timecreated', time());
+        $DB->set_field('quizaccess_tagproctoring_aireview', 'status', 'running', ['source' => 'run']);
+        $this->assertSame('checking', $effect()['effect']);
+    }
+
+    /**
+     * The AI only moves a valid attempt, never to high risk and never down.
+     */
+    public function test_combine(): void {
+        foreach (['', 'review', 'checking'] as $effect) {
+            $this->assertSame('high', aireview_runs::combine('high', $effect));
+            $this->assertSame('medium', aireview_runs::combine('medium', $effect));
+        }
+        $this->assertSame('low', aireview_runs::combine('low', ''));
+        $this->assertSame('medium', aireview_runs::combine('low', 'review'));
+        $this->assertSame('checking', aireview_runs::combine('low', 'checking'));
+    }
+
+    /**
+     * The Grades page uses the same status, the score stays, and "Mark as Valid" wins.
+     *
+     * @covers ::quizaccess_tagproctoring_grades_status
+     */
+    public function test_grades_status(): void {
+        $id = (int) $this->attempt->id;
+        $this->row(['source' => 'run']);
+        $this->row(['source' => 'selfie', 'people' => 1, 'faces' => 1, 'objects' => '["phone"]']);
+        $status = quizaccess_tagproctoring_grades_status((int) $this->quiz->id)[$id];
+        $this->assertSame(['score' => 0, 'risk' => 'medium', 'reviewed' => false], $status);
+        \quizaccess_tagproctoring\local\scan_record::set_override($id, true, 2);
+        $status = quizaccess_tagproctoring_grades_status((int) $this->quiz->id)[$id];
+        $this->assertSame(['score' => 0, 'risk' => 'low', 'reviewed' => true], $status);
+    }
+
+    /**
+     * Submission starts the review unless the administrator chose "only when a teacher asks".
+     *
+     * @covers \quizaccess_tagproctoring\local\observer::attempt_submitted
+     */
+    public function test_automatic_or_manual(): void {
+        global $DB;
+        $this->connect();
+        $DB->delete_records('quizaccess_tagproctoring_settings', ['quizid' => $this->quiz->id]);
+        $DB->insert_record('quizaccess_tagproctoring_settings', (object) ['quizid' => $this->quiz->id, 'enabled' => 1]);
+        $submit = fn() => \mod_quiz\event\attempt_submitted::create([
+            'objectid' => $this->attempt->id, 'relateduserid' => $this->attempt->userid, 'courseid' => $this->quiz->course,
+            'context' => \context_module::instance($this->quiz->cmid),
+            'other' => ['submitterid' => $this->attempt->userid, 'quizid' => $this->quiz->id, 'studentisonline' => true],
+        ])->trigger();
+        set_config('aireview_mode', 'manual', 'quizaccess_tagproctoring');
+        $submit();
+        $this->assertSame(0, $this->queued());
+        $this->assertSame(0, $DB->count_records('quizaccess_tagproctoring_aireview'));
+        // The button still works.
+        $this->assertTrue(aireview_runs::can_start($this->attempt));
+        // A site upgraded before the setting was saved, or with an empty value, stays automatic.
+        foreach ([null, '', 'auto'] as $mode) {
+            set_config('aireview_mode', $mode, 'quizaccess_tagproctoring');
+            $this->assertTrue(aireview_runs::automatic());
+        }
+        $submit();
+        $this->assertSame(1, $this->queued());
+    }
 }

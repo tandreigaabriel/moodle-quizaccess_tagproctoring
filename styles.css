@@ -3826,6 +3826,9 @@ body .tagrep-flags-left .tagrep-scan-parts button.tagrep-scan-part:focus-visible
     color: #55627a;
     margin-bottom: 4px;
 }
+.tagrep-stat.tagrep-bc-hide {
+    display: none;
+}
 .tagrep-ai-seen,
 .tagrep-ai-state {
     display: inline-block;

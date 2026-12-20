@@ -50,15 +50,16 @@ class aireview_report {
         $run = null;
         $findings = [];
         $others = [];
-        $analysed = 0;
         $errors = [];
+        $processed = 0;
         foreach ($rows as $row) {
+            // Pictures of an earlier review stay until the new one is complete: do not count them as progress.
+            $processed += (int) ($row->source !== 'run' && $run && (int) $row->timecreated >= (int) $run->timecreated);
             if ($row->source === 'run') {
                 $run = $row;
             } else if ($row->status !== 'done') {
                 $errors[] = (string) $row->note;
             } else {
-                $analysed++;
                 $picture = self::picture($row, $context, (int) $attempt->userid);
                 if (aireview_runs::is_finding($row)) {
                     $findings[] = $picture;
@@ -70,7 +71,7 @@ class aireview_report {
         $pending = $state['state'] === 'pending';
         $canstart = $canmanage && aireview_runs::can_start($attempt);
         $config = quizaccess_tagproctoring_aireview_config();
-        return $state + [
+        return $state + aireview_runs::effect($rows) + [
             'pending' => $pending,
             'none' => $state['state'] === 'none',
             'failed' => $state['state'] === 'failed',
@@ -78,7 +79,7 @@ class aireview_report {
             'running' => $pending ? get_string(
                 'aireview_running',
                 $component,
-                $run->status === 'running' ? $analysed + count($errors) : 0
+                $run->status === 'running' ? $processed : 0
             ) : '',
             'cronhint' => $pending && $run->status === 'queued' && (int) $run->timecreated < time() - self::CRON_HINT_SECONDS,
             'time' => $run && !$pending ? get_string('aireview_lasttime', $component, userdate($run->timecreated)) : '',
@@ -109,7 +110,7 @@ class aireview_report {
     private static function picture(\stdClass $row, \context $context, int $userid): array {
         $component = 'quizaccess_tagproctoring';
         $seen = [];
-        $people = max((int) $row->people, (int) $row->faces);
+        $people = aireview_runs::people($row);
         if ($people > 1) {
             $seen[] = get_string('aireview_find_people', $component, $people);
         }

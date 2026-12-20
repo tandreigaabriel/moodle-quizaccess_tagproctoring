@@ -143,6 +143,17 @@ final class aireview_attempt_test extends \advanced_testcase {
                 "status = :status AND source <> :source",
                 ['status' => 'done', 'source' => 'run']
             ));
+            // The service is down when a teacher runs it again: what was found before stays.
+            $before = $DB->get_fieldset_select('quizaccess_tagproctoring_aireview', 'id', 'attemptid = ?', [$attemptid]);
+            aireview_client::set_test_transport(static fn() => [500, '']);
+            $task->execute();
+            $after = $DB->get_fieldset_select('quizaccess_tagproctoring_aireview', 'id', 'attemptid = ?', [$attemptid]);
+            $this->assertEqualsCanonicalizing($before, $after);
+            $this->assertSame('failed', $DB->get_field(
+                'quizaccess_tagproctoring_aireview',
+                'status',
+                ['attemptid' => $attemptid, 'source' => 'run']
+            ));
         } finally {
             aireview_client::set_test_transport(null);
         }

@@ -61,7 +61,8 @@ try {
     echo json_encode([
         'status' => 'ok',
         'html' => $html,
-        'ai' => ['state' => $data['state'], 'label' => $data['label']],
+        'ai' => ['state' => $data['state'], 'label' => $data['label'],
+            'effect' => $data['effect'], 'note' => $data['note']],
     ]);
 } catch (Throwable $e) {
     ob_end_clean();

@@ -282,6 +282,59 @@ class behat_quizaccess_tagproctoring extends behat_base {
     }
 
     /**
+     * Store a flagged room scan for a student.
+     *
+     * @Given /^the room scan of "(?P<user>[^"]*)" on "(?P<quiz>[^"]*)" is suspicious$/
+     * @param string $user Student username.
+     * @param string $quiz Quiz name.
+     */
+    public function the_room_scan_is_suspicious(string $user, string $quiz): void {
+        global $DB;
+        $DB->insert_record('quizaccess_tagproctoring_scan', (object) [
+            'quizid' => (int) $DB->get_field('quiz', 'id', ['name' => $quiz], MUST_EXIST),
+            'userid' => (int) $DB->get_field('user', 'id', ['username' => $user], MUST_EXIST),
+            'attemptid' => 0, 'timecreated' => time(), 'filename' => '', 'scan_suspicious' => 1,
+        ]);
+    }
+
+    /**
+     * Replace the AI review of a student's latest attempt (no AI service is called).
+     *
+     * @Given /^the AI review of "(?P<user>[^"]*)" on "(?P<quiz>[^"]*)" is "(?P<status>[^"]*)" with pictures:$/
+     * @Given /^the AI review of "(?P<user>[^"]*)" on "(?P<quiz>[^"]*)" is "(?P<status>[^"]*)"$/
+     * @param string $user Student username.
+     * @param string $quiz Quiz name.
+     * @param string $status Status of the review: queued, running, done or failed.
+     * @param \Behat\Gherkin\Node\TableNode|null $pictures Columns: source, sourceref, status, people, faces, objects.
+     */
+    public function the_ai_review_is(
+        string $user,
+        string $quiz,
+        string $status,
+        ?\Behat\Gherkin\Node\TableNode $pictures = null
+    ): void {
+        global $DB;
+        $userid = (int) $DB->get_field('user', 'id', ['username' => $user], MUST_EXIST);
+        $quizid = (int) $DB->get_field('quiz', 'id', ['name' => $quiz], MUST_EXIST);
+        $attempts = $DB->get_records('quiz_attempts', ['quiz' => $quizid, 'userid' => $userid], 'attempt DESC', 'id', 0, 1);
+        if (!$attempts) {
+            throw new ExpectationException("No attempt of $user on $quiz.", $this->getSession());
+        }
+        $attemptid = (int) reset($attempts)->id;
+        $base = ['quizid' => $quizid, 'userid' => $userid, 'attemptid' => $attemptid, 'timecreated' => time()];
+        $DB->delete_records('quizaccess_tagproctoring_aireview', ['attemptid' => $attemptid]);
+        $DB->insert_record('quizaccess_tagproctoring_aireview', (object) ($base + [
+            'source' => 'run', 'sourceref' => '', 'status' => $status,
+        ]));
+        foreach ($pictures ? $pictures->getHash() : [] as $row) {
+            $objects = array_values(array_filter(explode(',', $row['objects'])));
+            $DB->insert_record('quizaccess_tagproctoring_aireview', (object) (['objects' => json_encode($objects)] + $row + $base + [
+                'faceturned' => 0, 'note' => '',
+            ]));
+        }
+    }
+
+    /**
      * Open the evidence page of a student's latest attempt.
      *
      * @Given /^I open the proctoring evidence of "(?P<username>[^"]*)" on "(?P<quizname>[^"]*)"$/

@@ -160,6 +160,16 @@ if ($ADMIN->fulltree) {
         '',
         0
     ));
+    $settings->add(new admin_setting_configselect(
+        'quizaccess_tagproctoring/aireview_mode',
+        get_string('settings_aireview_mode', 'quizaccess_tagproctoring'),
+        get_string('settings_aireview_mode_desc', 'quizaccess_tagproctoring'),
+        'auto',
+        [
+            'auto' => get_string('settings_aireview_mode_auto', 'quizaccess_tagproctoring'),
+            'manual' => get_string('settings_aireview_mode_manual', 'quizaccess_tagproctoring'),
+        ]
+    ));
     $settings->add(new admin_setting_configcheckbox(
         'quizaccess_tagproctoring/aireview_external_ack',
         get_string('settings_aireview_external_ack', 'quizaccess_tagproctoring'),

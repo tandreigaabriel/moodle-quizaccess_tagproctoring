@@ -47,5 +47,17 @@ require_capability('quizaccess/tagproctoring:manage', $context);
 // Delete.
 $DB->delete_records('quizaccess_tagproctoring_events', ['attemptid' => $attemptid]);
 
-echo json_encode(['status' => 'ok']);
+// Status without the events: the room scan and the photo check still count.
+require_once($CFG->dirroot . '/mod/quiz/accessrule/tagproctoring/lib.php');
+$scan = $DB->get_record('quizaccess_tagproctoring_scan', ['quizid' => $attempt->quiz, 'userid' => $attempt->userid]);
+$risk = quizaccess_tagproctoring_calculate_attempt_risk(
+    [],
+    $scan && !empty($scan->scan_suspicious),
+    ($scan && isset($scan->face_match_verified)) ? (int) $scan->face_match_verified : null
+);
+
+echo json_encode(['status' => 'ok', 'risk' => [
+    'risk_score' => $risk['score'],
+    'risk_level' => ['high' => 'invalid', 'medium' => 'review', 'low' => 'valid'][$risk['risk']],
+]]);
 die();

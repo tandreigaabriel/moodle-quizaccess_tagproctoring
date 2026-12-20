@@ -644,6 +644,9 @@ function quizaccess_tagproctoring_grades_status(int $quizid): array {
         }
     }
 
+    // What the AI review saw counts here as it does in the report.
+    $aistates = \quizaccess_tagproctoring\local\aireview_runs::states($quizid, array_keys($attempts));
+
     $result = [];
     foreach ($attempts as $attempt) {
         $eventcounts = $eventcountsbyattempt[$attempt->id] ?? [];
@@ -652,6 +655,10 @@ function quizaccess_tagproctoring_grades_status(int $quizid): array {
             $eventcounts,
             $scansuspicious,
             $facematchbyuser[(int) $attempt->userid] ?? null
+        );
+        $result[(string) $attempt->id]['risk'] = \quizaccess_tagproctoring\local\aireview_runs::combine(
+            $result[(string) $attempt->id]['risk'],
+            $aistates[(int) $attempt->id]['effect'] ?? ''
         );
         $result[(string) $attempt->id]['reviewed'] = !empty($reviewed[(int) $attempt->id]);
         if (!empty($overrides[(int) $attempt->id])) {
