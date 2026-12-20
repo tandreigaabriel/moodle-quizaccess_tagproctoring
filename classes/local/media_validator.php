@@ -105,8 +105,9 @@ class media_validator {
      * Decode an allowed image, bounding allocation before decoding.
      *
      * @param array $file PHP upload descriptor.
+     * @return string Canonical extension of the decoded picture: 'jpg' or 'png'.
      */
-    public static function validate_image(array $file): void {
+    public static function validate_image(array $file): string {
         $path = self::validate_size($file, quizaccess_tagproctoring_limit('max_image_bytes'));
         $info = @getimagesize($path);
         if (
@@ -120,6 +121,18 @@ class media_validator {
             throw new \moodle_exception('error_invalid_media', 'quizaccess_tagproctoring');
         }
         imagedestroy($image);
+        return $info[2] === IMAGETYPE_PNG ? 'png' : 'jpg';
+    }
+
+    /**
+     * Content type to store a validated file with, from its canonical extension.
+     *
+     * @param string $extension Extension returned by validate_image() or validate_video().
+     * @return string MIME type.
+     */
+    public static function mime_type(string $extension): string {
+        $types = ['jpg' => 'image/jpeg', 'png' => 'image/png', 'webm' => 'video/webm', 'mp4' => 'video/mp4'];
+        return $types[$extension] ?? 'application/octet-stream';
     }
 
     /**

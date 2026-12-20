@@ -41,6 +41,8 @@ function(Str, Templates, Notification, I18n) {
         screensharestop:  {label: '', icon: '🖥', sev: 'high'},
         multiplescreen:   {label: '', icon: '🖥', sev: 'critical'},
         copypaste:        {label: '', icon: '📋', sev: 'medium'},
+        writingtool:      {label: '', icon: '✍', sev: 'high'},
+        aiextension:      {label: '', icon: '🤖', sev: 'high'},
         contextmenu:      {label: '', icon: '🖱', sev: 'low'},
         devtools:         {label: '', icon: '🔧', sev: 'high'},
         capabilitywarning: {label: '', icon: '⚠', sev: 'medium'},
@@ -48,6 +50,7 @@ function(Str, Templates, Notification, I18n) {
         noface:           {label: '', icon: '🚫', sev: 'high'},
         faceaway:         {label: '', icon: '👤', sev: 'low'},
         faceturn:         {label: '', icon: '👤', sev: 'low'},
+        faceturnrepeat:   {label: '', icon: '👤', sev: 'medium'},
         multiplefaces:    {label: '', icon: '👥', sev: 'critical'},
     };
 
@@ -60,12 +63,32 @@ function(Str, Templates, Notification, I18n) {
         'face_turned':   {label: '', icon: '👤', sev: 'high'},
         'no_face':       {label: '', icon: '🚫', sev: 'high'},
         'multiple_faces': {label: '', icon: '👥', sev: 'critical'},
+        'clear_phone':   {label: '', icon: '📱', sev: 'critical'},
+        'camera_not_turned': {label: '', icon: '🎥', sev: 'medium'},
+        'earlier_phone': {label: '', icon: '📱', sev: 'high'},
+        'scan_not_checked': {label: '', icon: '🔍', sev: 'high'},
+        'room_not_shown': {label: '', icon: '🔄', sev: 'medium'},
+        'second_screen': {label: '', icon: '🖥️', sev: 'medium'},
+        'camera_sideways': {label: '', icon: '↪️', sev: 'low'},
     };
 
-    var SEV_COLOR = {critical: '#dc2626', high: '#d97706', medium: '#2563eb', low: '#6b7280'};
+    var SEV_COLOR = {critical: '#b91c1c', high: '#b45309', medium: '#1d4ed8', low: '#4b5563'};
+    // Session summary chips: light background, dark text (same family as the rating badges).
+    var SEV_CHIP = {
+        critical: {bg: '#fde2e5', fg: '#a0172b', bd: '#f5b5bf'},
+        high: {bg: '#fff0d1', fg: '#7a4a00', bd: '#f0cf8c'},
+        medium: {bg: '#e8eefb', fg: '#1e3a8a', bd: '#c3d1ee'},
+        low: {bg: '#f1f3f5', fg: '#374151', bd: '#d9dde3'}
+    };
     var RISK_COLOR = {invalid: '#dc2626', review: '#b45309', valid: '#15803d'};
     var RISK_LABEL = {invalid: '', review: '', valid: ''};
     var SEV_ORDER = {critical: 0, high: 1, medium: 2, low: 3};
+    // Events that are information only: never counted as violations.
+    // Build 2026121207: a single short look to the side ("faceturn") and the time back on camera after the
+    // face block ("faceback") are information too; the turned-head pattern is "faceturnrepeat".
+    var INFO_EVENTS = ['sessionstart', 'selfiequality', 'idphotoquality', 'briefblur', 'multiplescreenoff',
+        'copyinexam', 'pasteinexam', 'extdiag', 'faceturn', 'faceback', 'rightclickanswer',
+        'writingtoolfound'];
 
     /**
      * Render a context, discarding responses superseded for the same target.
@@ -110,7 +133,8 @@ function(Str, Templates, Notification, I18n) {
      * @returns {string} Human-readable label.
      */
     function evidenceSourceLabel(source, longform, camera) {
-        var webcamSources = ['webcam', 'faceaway', 'faceturn', 'periodic', 'multiplefaces', 'screensharestop'];
+        var webcamSources = ['webcam', 'faceaway', 'faceturn', 'faceturnrepeat', 'periodic', 'multiplefaces',
+            'screensharestop'];
         if (camera && webcamSources.indexOf(source) === -1) {
             return S.evidenceWebcamNoscreen;
         }
@@ -128,10 +152,13 @@ function(Str, Templates, Notification, I18n) {
             webcam:      S.evidenceWebcam,
             faceaway:    S.evidenceWebcamFaceaway,
             faceturn:    S.evidenceWebcamFaceturn,
+            faceturnrepeat: S.evidenceWebcamFaceturnrepeat,
             periodic:    S.evidenceWebcamPeriodic,
             multiplefaces: S.evidenceWebcamMultiplefaces,
             multiplescreen: S.evidenceScreenMultiplescreen,
             copypaste:   S.evidenceScreenCopypaste,
+            writingtool: S.evidenceScreenWritingtool,
+            aiextension: S.evidenceScreenAiextension,
             devtools:    S.evidenceScreenDevtools,
             fullscreenexit: S.evidenceScreenFullscreenexit,
             screensharestop: S.evidenceWebcamScreensharestop,
@@ -215,6 +242,122 @@ function(Str, Templates, Notification, I18n) {
     }
 
     /**
+     * Reviewer note for a photo check ("selfiequality" / "idphotoquality" event, information only).
+     *
+     * @param {Array} events Attempt events.
+     * @param {string} kind 'selfie' or 'idphoto'.
+     * @returns {string} Note, or '' when the photo passed first time.
+     */
+    function photoCheckText(events, kind) {
+        var ev = events.filter(function(e) {
+            return e.type === kind + 'quality';
+        }).pop();
+        if (!ev || !ev.detail) {
+            return '';
+        }
+        var info = {};
+        String(ev.detail).split(';').forEach(function(pair) {
+            var kv = pair.split('=');
+            info[kv[0]] = kv[1];
+        });
+        var refused = parseInt(info.refused, 10) || 0;
+        var texts = kind === 'selfie' ?
+            {low: S.reportSelfieLow, refused: S.reportSelfieRefused} :
+            {low: S.reportIdphotoLow, refused: S.reportIdphotoRefused};
+        var text = info.low === '1' ? texts.low : texts.refused;
+        return refused ? text.split('{$a}').join(String(refused)) : '';
+    }
+
+    /**
+     * Summary label for a second monitor: the plugin blocks the exam until it is disconnected, so say
+     * so and for how long ("multiplescreenoff" events, blocked=N seconds).
+     *
+     * @param {Array} events Attempt events.
+     * @returns {string}
+     */
+    function multiScreenLabel(events) {
+        var blocked = 0;
+        var off = 0;
+        events.forEach(function(e) {
+            if (e.type === 'multiplescreenoff') {
+                off++;
+                var m = /blocked=(\d+)/.exec(String(e.detail || ''));
+                blocked += m ? parseInt(m[1], 10) : 0;
+            }
+        });
+        if (!off) {
+            return S.summaryMultiplescreenNotoff;
+        }
+        // FmtDuration(start, end) is falsy-guarded: pass 1..N so 0 s never shows '—'.
+        return S.summaryMultiplescreenBlocked.split('{$a}').join(fmtDuration(1, 1 + Math.max(1, blocked)));
+    }
+
+    /**
+     * Reviewer note for brief clicks outside the exam (information only), e.g. on Chrome's sharing bar.
+     *
+     * @param {Array} events Attempt events.
+     * @returns {string} Note, or ''.
+     */
+    function briefBlurText(events) {
+        var n = events.filter(function(e) {
+            return e.type === 'briefblur';
+        }).length;
+        return n ? S.reportBriefblurNote.split('{$a}').join(String(n)) : '';
+    }
+
+    /**
+     * Reviewer notes for the face checks (build 2026121207, information only): short looks to the side,
+     * and how often / how long the exam was blocked because no face was on the camera.
+     *
+     * @param {Array} events Attempt events.
+     * @returns {string} Note, or ''.
+     */
+    function faceInfoText(events) {
+        var notes = [];
+        var turns = events.filter(function(e) {
+            return e.type === 'faceturn';
+        }).length;
+        if (turns) {
+            notes.push(S.reportFaceturnNote.split('{$a}').join(String(turns)));
+        }
+        var longest = 0;
+        var backs = events.filter(function(e) {
+            if (e.type !== 'faceback') {
+                return false;
+            }
+            var m = /away=(\d+)/.exec(e.detail || '');
+            longest = Math.max(longest, m ? parseInt(m[1], 10) : 0);
+            return true;
+        }).length;
+        if (backs) {
+            notes.push(S.reportFacebackNote.split('{$a->count}').join(String(backs))
+                .split('{$a->longest}').join(fmtDuration(1, 1 + Math.max(1, longest))));
+        }
+        return notes.join('  ·  ');
+    }
+
+    /**
+     * Reviewer note for copy and paste inside the exam (information only, 1.0.24).
+     *
+     * @param {Array} events Attempt events.
+     * @returns {string} Note, or ''.
+     */
+    function examClipboardText(events) {
+        var notes = [];
+        [['copyinexam', S.reportCopyinexamNote], ['pasteinexam', S.reportPasteinexamNote],
+            ['rightclickanswer', S.reportRightclickanswerNote],
+            ['writingtoolfound', S.reportWritingtoolfoundNote]].forEach(function(pair) {
+            var n = events.filter(function(e) {
+                return e.type === pair[0];
+            }).length;
+            if (n) {
+                notes.push(pair[1].split('{$a}').join(String(n)));
+            }
+        });
+        return notes.join('  ·  ');
+    }
+
+    /**
      * Build a plain-English AI summary block for a single attempt.
      *
      * @param {Object} attempt Attempt data object.
@@ -223,7 +366,7 @@ function(Str, Templates, Notification, I18n) {
     function buildSummary(attempt) {
         var counts = {};
         attempt.events.forEach(function(e) {
-            if (e.type !== 'sessionstart') {
+            if (INFO_EVENTS.indexOf(e.type) === -1) {
                 counts[e.type] = (counts[e.type] || 0) + 1;
             }
         });
@@ -238,9 +381,12 @@ function(Str, Templates, Notification, I18n) {
             screensharestop:   S.summaryLabelScreensharestop,
             multiplescreen:    S.summaryLabelMultiplescreen,
             copypaste:         S.summaryLabelCopypaste,
+            writingtool:       S.summaryLabelWritingtool,
+            aiextension:       S.summaryLabelAiextension,
             devtools:          S.summaryLabelDevtools,
             faceaway:          S.summaryLabelFaceaway,
             faceturn:          S.summaryLabelFaceturn,
+            faceturnrepeat:    S.summaryLabelFaceturnrepeat,
             noface:            S.summaryLabelNoface,
             multiplefaces:     S.summaryLabelMultiplefaces,
             contextmenu:       S.summaryLabelContextmenu,
@@ -250,11 +396,16 @@ function(Str, Templates, Notification, I18n) {
         // High-risk first, then medium/low.
         var order = ['screenshare', 'multiplescreen', 'screensharestop', 'multiplefaces',
                      'fullscreenexit', 'tabswitch', 'windowblur', 'visibilityhidden',
-                     'faceaway', 'faceturn', 'noface', 'capabilitywarning', 'copypaste', 'devtools', 'contextmenu'];
+                     'faceaway', 'faceturnrepeat', 'faceturn', 'noface', 'capabilitywarning', 'writingtool', 'aiextension',
+                     'copypaste', 'devtools',
+                     'contextmenu'];
         order.forEach(function(t) {
             if (counts[t]) {
                 var n = counts[t];
                 var lbl = LABELS[t] || t;
+                if (t === 'multiplescreen') {
+                    lbl = multiScreenLabel(attempt.events);
+                }
                 parts.push(n + ' ' + lbl);
             }
         });
@@ -264,7 +415,9 @@ function(Str, Templates, Notification, I18n) {
         if (scan && scan.objects) {
             Object.keys(scan.objects).forEach(function(cls) {
                 var def = SCAN_VIOLATIONS[cls] || {label: cls, sev: 'high'};
-                suspChips.push({color: SEV_COLOR[def.sev], label: def.label});
+                var n = parseInt(scan.objects[cls], 10) || 0;
+                var chip = SEV_CHIP[def.sev] || SEV_CHIP.high;
+                suspChips.push({bg: chip.bg, fg: chip.fg, bd: chip.bd, label: def.label + (n > 1 ? ' ×' + n : '')});
             });
         }
 
@@ -279,6 +432,22 @@ function(Str, Templates, Notification, I18n) {
         var body = parts.length
             ? (S.summaryViolationsPrefix) + ' ' + parts.join(', ') + '.'
             : (S.summaryNoviolations);
+        // Photo check notes (information only): the reviewer should look at a photo accepted as low quality.
+        ['selfie', 'idphoto'].forEach(function(kind) {
+            var photoNote = photoCheckText(attempt.events, kind);
+            if (photoNote) {
+                body += ' 📷 ' + photoNote + '.';
+            }
+        });
+        var briefNote = briefBlurText(attempt.events);
+        if (briefNote) {
+            body += ' ℹ️ ' + briefNote + '.';
+        }
+
+        // Gaps in the alive signal of the exam monitor (build 2026121218).
+        if (attempt.alive && attempt.alive.gaps && attempt.alive.gaps.length) {
+            body += ' ⏸️ ' + I18n.get('report_alive_summary', {on: attempt.alive.on, total: attempt.alive.total}) + '.';
+        }
 
         return {body: body, chips: suspChips, color: riskColor, risk: riskTxt};
     }
@@ -292,6 +461,33 @@ function(Str, Templates, Notification, I18n) {
      */
     function infoRow(label, value) {
         return {label: label, value: value};
+    }
+
+    /**
+     * Text of the "Monitoring active" row (build 2026121218): minutes of the attempt in which the exam monitor sent
+     * its alive signal, with the camera on and with the screen shared, and the gaps of 2 minutes or more.
+     *
+     * @param {Object} al Alive summary from report.php.
+     * @returns {string}
+     */
+    function aliveText(al) {
+        var txt = I18n.get('report_alive_value', {on: al.on, total: al.total, cam: al.cam, screen: al.screen});
+        if (al.gaps && al.gaps.length) {
+            txt += ' · ' + I18n.get('report_alive_gaps', al.gaps.map(function(g) {
+                return fmtClock(g[0]) + '–' + fmtClock(g[1]);
+            }).join(', '));
+        }
+        return txt;
+    }
+
+    /**
+     * Format a Unix timestamp as hours and minutes.
+     *
+     * @param {number} ts Unix timestamp (seconds).
+     * @returns {string}
+     */
+    function fmtClock(ts) {
+        return new Date(ts * 1000).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
     }
 
     /**
@@ -400,11 +596,8 @@ function(Str, Templates, Notification, I18n) {
                     infoRow(S.reportInforowEnd, fmtDateTime(a.timefinish)),
                     infoRow(S.reportInforowDuration, fmtDuration(a.timestart, a.timefinish)),
                     infoRow(S.reportInforowEvents, a.events.length),
-                    infoRow(S.reportInforowEvidence, a.screenshots.length)],
-                objects: scan && scan.objects ? Object.keys(scan.objects).map(function(cls) {
-                    var def = SCAN_VIOLATIONS[cls] || {label: cls, sev: 'medium'};
-                    return {label: def.label, color: SEV_COLOR[def.sev], count: scan.objects[cls]};
-                }) : [],
+                    infoRow(S.reportInforowEvidence, a.screenshots.length)].concat(a.alive
+                    ? [infoRow(I18n.get('report_inforow_alive'), aliveText(a.alive))] : []),
                 flags: a.events.length > 0 || (scan && scan.suspicious),
                 override: a.override_valid, reviewed: a.reviewed, reviewurl: a.review_url,
                 events: a.events.length, screenshots: a.screenshots.length,
@@ -448,13 +641,31 @@ function(Str, Templates, Notification, I18n) {
         if (sessionStartEvent && sessionStartEvent.detail) {
             subText += '  ·  💻 ' + sessionStartEvent.detail;
         }
+        ['selfie', 'idphoto'].forEach(function(kind) {
+            var photoNote = photoCheckText(currentAttempt.events, kind);
+            if (photoNote) {
+                subText += '  ·  📷 ' + photoNote;
+            }
+        });
+        var briefSub = briefBlurText(currentAttempt.events);
+        if (briefSub) {
+            subText += '  ·  ℹ️ ' + briefSub;
+        }
+        var clipSub = examClipboardText(currentAttempt.events);
+        if (clipSub) {
+            subText += '  ·  📋 ' + clipSub;
+        }
+        var faceSub = faceInfoText(currentAttempt.events);
+        if (faceSub) {
+            subText += '  ·  👤 ' + faceSub;
+        }
         el('tagrep-flags-sub').textContent = subText;
 
         currentCats = [];
 
         var eCounts = {};
         currentAttempt.events.forEach(function(e) {
-            if (e.type === 'sessionstart' || e.type === 'faceturn') {
+            if (e.type === 'faceturn' || INFO_EVENTS.indexOf(e.type) !== -1) {
                 return; // Informational only — exclude from violation categories
             }
             eCounts[e.type] = (eCounts[e.type] || 0) + 1;
@@ -552,7 +763,12 @@ function(Str, Templates, Notification, I18n) {
             var mm = Math.floor(t / 60);
             var ss = Math.floor(t % 60);
             var names = {room: S.reportScanPartRoom, desk: S.reportScanPartDesk, under: S.reportScanPartUnder};
-            b.textContent = names[k] + ' ' + mm + ':' + (ss < 10 ? '0' : '') + ss;
+            var name = document.createElement('span');
+            name.textContent = names[k];
+            var time = document.createElement('span');
+            time.className = 'tagrep-scan-part-time';
+            time.textContent = mm + ':' + (ss < 10 ? '0' : '') + ss;
+            b.append(name, ' ', time);
             b.addEventListener('click', function() {
                 var jump = function() {
                     try {
@@ -629,6 +845,138 @@ function(Str, Templates, Notification, I18n) {
         });
     }
 
+    // Build 2026121217 (Andrei): the evidence pictures are a carousel. One large picture with what happened written
+    // on it, arrows and the keyboard to move; the small pictures below only jump to a picture. When a category is
+    // selected, the arrows move through its pictures only. viewList = screenshot indexes in view order.
+    var viewList = [];
+    var viewPos = 0;
+
+    /**
+     * What a screenshot shows, for the text written on the picture.
+     *
+     * @param {Object} shot Screenshot of the current attempt.
+     * @returns {{what: string, meta: string}} Main line and the line with time, source and student.
+     */
+    function shotCaption(shot) {
+        var d = new Date(shot.time * 1000);
+        var meta = [d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', second: '2-digit'})];
+        var what = evidenceSourceLabel(shot.source, false, false);
+        if (shot.camera && evidenceSourceLabel(shot.source, false, true) === S.evidenceWebcamNoscreen) {
+            // A screen event taken with the webcam: name the event, then say it is a webcam photo.
+            what = VIOLATIONS[shot.source] && VIOLATIONS[shot.source].label ? VIOLATIONS[shot.source].label : what;
+            meta.push(S.evidenceWebcamNoscreen);
+        }
+        if (currentStudent) {
+            meta.push(currentStudent.name);
+        }
+        return {what: what, meta: meta.join(' · ')};
+    }
+
+    /**
+     * Whether the full-size view is open.
+     *
+     * @returns {boolean}
+     */
+    function lightboxOpen() {
+        var box = el('tagrep-lightbox');
+        return !!box && box.style.display !== 'none';
+    }
+
+    /**
+     * Show one picture of viewList in the large view (and in the full-size view when it is open).
+     *
+     * @param {number} pos Position in viewList; wraps round at both ends.
+     */
+    function showShot(pos) {
+        var shots = currentAttempt ? currentAttempt.screenshots : [];
+        if (!viewList.length) {
+            return;
+        }
+        viewPos = (pos % viewList.length + viewList.length) % viewList.length;
+        var idx = viewList[viewPos];
+        var shot = shots[idx];
+        if (!shot) {
+            return;
+        }
+        var text = shotCaption(shot);
+        el('tagrep-stage-img').src = shot.url;
+        el('tagrep-stage-what').textContent = text.what;
+        el('tagrep-stage-meta').textContent = text.meta;
+        el('tagrep-stage-pos').textContent = I18n.get('report_picture_position', {pos: viewPos + 1, total: viewList.length});
+        shots.forEach(function(s, i) {
+            var thumb = el('tagrep-thumb-' + i);
+            if (thumb) {
+                thumb.classList.toggle('tagrep-carousel-thumb--current', i === idx);
+            }
+        });
+        // Keep the small picture of the one shown in the middle of the strip (the page itself does not scroll).
+        var strip = el('tagrep-carousel');
+        var cur = el('tagrep-thumb-' + idx);
+        if (strip && cur) {
+            strip.scrollLeft = cur.offsetLeft - strip.clientWidth / 2 + cur.clientWidth / 2;
+        }
+        if (lightboxOpen()) {
+            tagRepOpenLightbox();
+        }
+    }
+
+    /**
+     * Move to the previous (-1) or next (1) picture.
+     *
+     * @param {number} step -1 or 1.
+     */
+    function tagRepStep(step) {
+        showShot(viewPos + step);
+    }
+
+    /**
+     * Show the picture clicked in the strip. A picture outside the selected category shows all pictures again.
+     *
+     * @param {number} idx Index into the current attempt's screenshots array.
+     */
+    function tagRepShowShot(idx) {
+        var pos = viewList.indexOf(idx);
+        if (pos === -1) {
+            var shots = currentAttempt ? currentAttempt.screenshots : [];
+            viewList = shots.map(function(s, i) {
+                return i;
+            });
+            pos = idx;
+        }
+        showShot(pos);
+    }
+
+    /**
+     * Arrow keys move through the pictures while they are on the screen; Escape closes the full-size view.
+     * Not while typing (comments, search) or on the room scan video (arrows move its time).
+     *
+     * @param {KeyboardEvent} e Key event.
+     */
+    function pictureKeys(e) {
+        var stage = el('tagrep-stage');
+        if (!stage || stage.style.display === 'none' || !viewList.length) {
+            return;
+        }
+        var t = e.target;
+        if (t && (/^(INPUT|TEXTAREA|SELECT|VIDEO)$/.test(t.tagName) || t.isContentEditable)) {
+            return;
+        }
+        var open = lightboxOpen();
+        if (e.key === 'Escape' && open) {
+            tagRepCloseLightbox();
+            return;
+        }
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') {
+            return;
+        }
+        var r = stage.getBoundingClientRect();
+        if (!open && (r.bottom < 0 || r.top > window.innerHeight)) {
+            return;
+        }
+        e.preventDefault();
+        tagRepStep(e.key === 'ArrowLeft' ? -1 : 1);
+    }
+
     /**
      * Reset the carousel to its default (all screenshots, no highlight) state.
      * Requires currentAttempt to be set before calling.
@@ -652,7 +1000,7 @@ function(Str, Templates, Notification, I18n) {
      * its own source (e.g. a second-screen capture taken once sharing started, minutes
      * after the event), only those are highlighted.
      * Thumbnails within 5 s of any violation event receive a red dot.
-     * Clicking a thumbnail opens the lightbox.
+     * Clicking a thumbnail shows it in the large view above (build 2026121217); the large view opens the lightbox.
      *
      * @param {Array|null} highlightTimes Unix timestamps to highlight around, or null for no filter.
      * @param {string}     note           Optional override text shown in the count area.
@@ -663,6 +1011,8 @@ function(Str, Templates, Notification, I18n) {
         var studentName = currentStudent ? currentStudent.name : '';
 
         if (!shots.length) {
+            viewList = [];
+            el('tagrep-stage').style.display = 'none';
             el('tagrep-carousel').style.display = 'none';
             el('tagrep-carousel-empty').style.display = '';
             el('tagrep-carousel-empty').textContent =
@@ -679,8 +1029,8 @@ function(Str, Templates, Notification, I18n) {
                 return e.time;
             });
 
-        var firstHighlightIdx = -1;
         var highlightedCount = 0;
+        var highlighted = [];
         var thumbnails = [];
         // When the category's event takes its own screenshots (source = event type), show
         // exactly those; the ±90 s window is only for events without a capture of their own.
@@ -704,9 +1054,7 @@ function(Str, Templates, Notification, I18n) {
 
             if (isHighlighted) {
                 highlightedCount++;
-                if (firstHighlightIdx === -1) {
-                    firstHighlightIdx = idx;
-                }
+                highlighted.push(idx);
             }
 
             var cls = 'tagrep-carousel-thumb' + (isHighlighted ? ' tagrep-carousel-thumb--highlight' : '');
@@ -715,7 +1063,12 @@ function(Str, Templates, Notification, I18n) {
                 url: shot.url, time: timeStr, source: srcLabel, name: studentName});
         });
 
+        // A category with pictures: the arrows move through those; otherwise through all of them.
+        viewList = highlighted.length ? highlighted : shots.map(function(s, i) {
+            return i;
+        });
         var rendered = renderInto('report_carousel', {thumbnails: thumbnails}, el('tagrep-carousel'));
+        el('tagrep-stage').style.display = '';
         el('tagrep-carousel').style.display = '';
         el('tagrep-carousel-empty').style.display = 'none';
 
@@ -735,12 +1088,7 @@ function(Str, Templates, Notification, I18n) {
         if (flagsPanel && flagsPanel.scrollIntoView) {
             flagsPanel.scrollIntoView({behavior: 'smooth', block: 'start'});
         }
-        if (firstHighlightIdx !== -1) {
-            var firstEl = el('tagrep-thumb-' + firstHighlightIdx);
-            if (firstEl) {
-                firstEl.scrollIntoView({behavior: 'smooth', block: 'nearest'});
-            }
-        }
+        showShot(0);
             return;
         }).catch(Notification.exception);
     }
@@ -748,22 +1096,21 @@ function(Str, Templates, Notification, I18n) {
     /**
      * Open the lightbox with the screenshot at the given index.
      *
-     * @param {number} idx Index into the current attempt's screenshots array.
+     * @param {number} [idx] Index into the current attempt's screenshots array; none = the picture in the large view.
      */
     function tagRepOpenLightbox(idx) {
         var shots = currentAttempt ? currentAttempt.screenshots : [];
+        if (idx === undefined) {
+            // The picture shown in the large view (build 2026121217).
+            idx = viewList[viewPos];
+        }
         var shot = shots[idx];
         if (!shot) {
             return;
         }
-        var d = new Date(shot.time * 1000);
-        var timeStr = d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', second: '2-digit'});
-        var srcLabel = evidenceSourceLabel(shot.source, true, shot.camera);
-
+        var text = shotCaption(shot);
         el('tagrep-lightbox-img').src = shot.url;
-        el('tagrep-lightbox-caption').textContent =
-            srcLabel + ' · ' + timeStr +
-            (currentStudent ? ' · ' + currentStudent.name : '');
+        el('tagrep-lightbox-caption').textContent = text.what + ' · ' + text.meta;
         el('tagrep-lightbox').style.display = 'flex';
     }
 
@@ -1128,6 +1475,9 @@ function(Str, Templates, Notification, I18n) {
             window.tagRepSelectCat = tagRepSelectCat;
             window.tagRepOpenLightbox = tagRepOpenLightbox;
             window.tagRepCloseLightbox = tagRepCloseLightbox;
+            window.tagRepStep = tagRepStep;
+            window.tagRepShowShot = tagRepShowShot;
+            document.addEventListener('keydown', pictureKeys);
             window.tagRepSetOverride = tagRepSetOverride;
             window.tagRepDeleteScreenshots = tagRepDeleteScreenshots;
             window.tagRepDeleteEvents = tagRepDeleteEvents;
@@ -1259,6 +1609,40 @@ function(Str, Templates, Notification, I18n) {
                 {key: 'report_scan_part_room', component: comp},
                 {key: 'report_scan_part_desk', component: comp},
                 {key: 'report_scan_part_under', component: comp},
+                // Selfie photo check (information only).
+                {key: 'report_selfie_low', component: comp},
+                {key: 'report_selfie_refused', component: comp},
+                {key: 'report_idphoto_low', component: comp},
+                {key: 'report_idphoto_refused', component: comp},
+                // Brief clicks outside the exam and the second-monitor block (information only).
+                {key: 'report_briefblur_note', component: comp},
+                {key: 'summary_multiplescreen_blocked', component: comp},
+                {key: 'summary_multiplescreen_notoff', component: comp},
+                {key: 'scan_violation_clearphone', component: comp},
+                {key: 'scan_violation_cameranotturned', component: comp},
+                {key: 'scan_violation_earlierphone', component: comp},
+                {key: 'scan_violation_notchecked', component: comp},
+                {key: 'scan_violation_roomnotshown', component: comp},
+                {key: 'scan_violation_secondscreen', component: comp},
+                {key: 'scan_violation_camerasideways', component: comp},
+                // 1.0.24: writing tools and copy / paste inside the exam.
+                {key: 'violation_writingtool', component: comp},
+                {key: 'summary_label_writingtool', component: comp},
+                {key: 'evidence_screen_writingtool', component: comp},
+                {key: 'report_copyinexam_note', component: comp},
+                {key: 'report_pasteinexam_note', component: comp},
+                {key: 'report_rightclickanswer_note', component: comp},
+                {key: 'report_writingtoolfound_note', component: comp},
+                // 1.0.24 build 2026121204: AI browser extensions (Monica, Sider).
+                {key: 'violation_aiextension', component: comp},
+                {key: 'summary_label_aiextension', component: comp},
+                {key: 'evidence_screen_aiextension', component: comp},
+                // Build 2026121207: turned-head pattern and face-check notes.
+                {key: 'violation_faceturnrepeat', component: comp},
+                {key: 'summary_label_faceturnrepeat', component: comp},
+                {key: 'evidence_webcam_faceturnrepeat', component: comp},
+                {key: 'report_faceturn_note', component: comp},
+                {key: 'report_faceback_note', component: comp},
             ]);
             }).then(function(strs) {
                 var i = 0;
@@ -1383,6 +1767,35 @@ function(Str, Templates, Notification, I18n) {
                 S.reportScanPartRoom = strs[i++];
                 S.reportScanPartDesk = strs[i++];
                 S.reportScanPartUnder = strs[i++];
+                S.reportSelfieLow = strs[i++];
+                S.reportSelfieRefused = strs[i++];
+                S.reportIdphotoLow = strs[i++];
+                S.reportIdphotoRefused = strs[i++];
+                S.reportBriefblurNote = strs[i++];
+                S.summaryMultiplescreenBlocked = strs[i++];
+                S.summaryMultiplescreenNotoff = strs[i++];
+                SCAN_VIOLATIONS.clear_phone.label = strs[i++];
+                SCAN_VIOLATIONS.camera_not_turned.label = strs[i++];
+                SCAN_VIOLATIONS.earlier_phone.label = strs[i++];
+                SCAN_VIOLATIONS.scan_not_checked.label = strs[i++];
+                SCAN_VIOLATIONS.room_not_shown.label = strs[i++];
+                SCAN_VIOLATIONS.second_screen.label = strs[i++];
+                SCAN_VIOLATIONS.camera_sideways.label = strs[i++];
+                VIOLATIONS.writingtool.label = strs[i++];
+                S.summaryLabelWritingtool = strs[i++];
+                S.evidenceScreenWritingtool = strs[i++];
+                S.reportCopyinexamNote = strs[i++];
+                S.reportPasteinexamNote = strs[i++];
+                S.reportRightclickanswerNote = strs[i++];
+                S.reportWritingtoolfoundNote = strs[i++];
+                VIOLATIONS.aiextension.label = strs[i++];
+                S.summaryLabelAiextension = strs[i++];
+                S.evidenceScreenAiextension = strs[i++];
+                VIOLATIONS.faceturnrepeat.label = strs[i++];
+                S.summaryLabelFaceturnrepeat = strs[i++];
+                S.evidenceWebcamFaceturnrepeat = strs[i++];
+                S.reportFaceturnNote = strs[i++];
+                S.reportFacebackNote = strs[i++];
 
                 renderStudentList(DATA);
                 return;

@@ -1,0 +1,37 @@
+{{!
+    @template quizaccess_tagproctoring/aireview_panel
+
+    AI suggestions for a teacher.
+
+    Example context (json):
+    {
+        "analysed": 1, "errors": 0, "status": "Complete", "summary": "Images analysed: 1; errors: 0; status: Complete.",
+        "signals": [{"kind": "Possibly missed", "label": "phone", "source": "Scan frame", "references": "2 seconds"}],
+        "images": [{"source": "Screenshot", "reference": "image.jpg", "people": "1", "faces": "Not available",
+                    "objects": "phone", "turned": "No", "note": "", "status": "Complete"}]
+    }
+}}
+<section class="mt-4" aria-label="{{#str}} aireview_panel_title, quizaccess_tagproctoring {{/str}}">
+    <h5>{{#str}} aireview_panel_title, quizaccess_tagproctoring {{/str}}</h5>
+    <p>{{#str}} aireview_disclaimer, quizaccess_tagproctoring {{/str}}</p>
+    <p>{{summary}}</p>
+    {{#progressunknown}}<p>{{#str}} aireview_progress_caveat, quizaccess_tagproctoring {{/str}}</p>{{/progressunknown}}
+    {{#signals.0}}
+    <h6>{{#str}} aireview_signals, quizaccess_tagproctoring {{/str}}</h6>
+    <p>{{#str}} aireview_signal_caveat, quizaccess_tagproctoring {{/str}}</p>
+    <ul>{{#signals}}<li>{{kind}}: {{label}} — {{source}}: {{references}}</li>{{/signals}}</ul>
+    {{/signals.0}}
+    <div class="table-responsive"><table class="table table-sm table-bordered">
+        <thead><tr>
+            <th scope="col">{{#str}} aireview_col_source, quizaccess_tagproctoring {{/str}}</th>
+            <th scope="col">{{#str}} aireview_col_people, quizaccess_tagproctoring {{/str}}</th>
+            <th scope="col">{{#str}} aireview_col_faces, quizaccess_tagproctoring {{/str}}</th>
+            <th scope="col">{{#str}} aireview_col_objects, quizaccess_tagproctoring {{/str}}</th>
+            <th scope="col">{{#str}} aireview_col_turned, quizaccess_tagproctoring {{/str}}</th>
+            <th scope="col">{{#str}} aireview_col_note, quizaccess_tagproctoring {{/str}}</th>
+            <th scope="col">{{#str}} aireview_col_status, quizaccess_tagproctoring {{/str}}</th>
+        </tr></thead>
+        <tbody>{{#images}}<tr><td>{{source}}: {{reference}}</td><td>{{people}}</td><td>{{faces}}</td>
+            <td>{{objects}}</td><td>{{turned}}</td><td>{{note}}</td><td>{{status}}</td></tr>{{/images}}</tbody>
+    </table></div>
+</section>

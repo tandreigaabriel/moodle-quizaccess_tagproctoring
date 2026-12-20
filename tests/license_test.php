@@ -84,4 +84,28 @@ final class license_test extends \advanced_testcase {
         $this->assertSame($arr['expires_at'], $info->expires_at);
         $this->assertSame($arr['foo'], $info->foo);
     }
+
+    /**
+     * Saving the settings page with a key that was already empty keeps the activation; removing a key clears it.
+     *
+     * @covers \quizaccess_tagproctoring\license::activate
+     */
+    public function test_saving_settings_without_a_key_keeps_the_token(): void {
+        global $CFG;
+        require_once($CFG->libdir . '/adminlib.php');
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $plugin = 'quizaccess_tagproctoring';
+        $token = json_encode(['expires_at' => time() + DAYSECS]);
+        admin_get_root(true, true);
+
+        set_config('license_key', '', $plugin);
+        set_config('license_token', $token, $plugin);
+        admin_write_settings((object) ['s_' . $plugin . '_license_key' => '']);
+        $this->assertSame($token, get_config($plugin, 'license_token'));
+
+        set_config('license_key', 'OLD-KEY', $plugin);
+        admin_write_settings((object) ['s_' . $plugin . '_license_key' => '']);
+        $this->assertSame('', get_config($plugin, 'license_token'));
+    }
 }

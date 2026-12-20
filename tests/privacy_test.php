@@ -55,6 +55,7 @@ final class privacy_test extends \core_privacy\tests\provider_testcase {
             $this->assertArrayHasKey($name, $locations);
             $this->assertSame(['roomscan', 'selfie', 'idphoto', 'screenshots'], array_keys($locations[$name]));
         }
+        $this->assertSame(['images'], array_keys($locations['aireview_endpoint']));
         // The licence server and model CDN receive no personal data, so they are declared without fields;
         // core reports one debugging notice for each.
         $this->assertDebuggingCalledCount(2);
@@ -91,6 +92,11 @@ final class privacy_test extends \core_privacy\tests\provider_testcase {
                 $DB->insert_record('quizaccess_tagproctoring_overrides', (object) [
                     'attemptid' => $attemptid, 'valid_override' => 1, 'reviewed' => 1,
                     'overriddenby' => $teacher->id, 'reviewedby' => $teacher->id, 'timecreated' => time(),
+                ]);
+                $DB->insert_record('quizaccess_tagproctoring_aireview', (object) [
+                    'quizid' => $quiz->id, 'userid' => $user->id, 'attemptid' => $attemptid,
+                    'source' => 'screenshot', 'sourceref' => 'screenshots.jpg', 'status' => 'done',
+                    'people' => 1, 'timecreated' => time(),
                 ]);
                 $DB->insert_record('quizaccess_tagproctoring_time', (object) [
                     'quizid' => $quiz->id, 'userid' => $user->id, 'attemptid' => $attemptid, 'timecreated' => time(),
@@ -154,6 +160,17 @@ final class privacy_test extends \core_privacy\tests\provider_testcase {
         $this->assert_media($quiz, $user->id, false);
         $this->assert_media($quiz, $other->id, true);
         $this->assert_media($second, $user->id, true);
+        global $DB;
+        $this->assertFalse($DB->record_exists('quizaccess_tagproctoring_aireview', [
+            'quizid' => $quiz->id, 'userid' => $user->id,
+        ]));
+        $this->assertTrue($DB->record_exists('quizaccess_tagproctoring_aireview', [
+            'quizid' => $quiz->id, 'userid' => $other->id,
+        ]));
+        $this->assertTrue($DB->record_exists(
+            'quizaccess_tagproctoring_aireview',
+            ['quizid' => $second->id, 'userid' => $user->id]
+        ));
         $this->assertFalse($DB->record_exists('quizaccess_tagproctoring_time', ['quizid' => $quiz->id, 'userid' => $user->id]));
         $history = 'quizaccess_tagproctoring_scanhist';
         $this->assertFalse($DB->record_exists($history, ['quizid' => $quiz->id, 'userid' => $user->id]));
@@ -173,6 +190,17 @@ final class privacy_test extends \core_privacy\tests\provider_testcase {
         $this->assert_media($quiz, $user->id, false);
         $this->assert_media($quiz, $other->id, true);
         $this->assert_media($second, $user->id, true);
+        global $DB;
+        $this->assertFalse($DB->record_exists('quizaccess_tagproctoring_aireview', [
+            'quizid' => $quiz->id, 'userid' => $user->id,
+        ]));
+        $this->assertTrue($DB->record_exists('quizaccess_tagproctoring_aireview', [
+            'quizid' => $quiz->id, 'userid' => $other->id,
+        ]));
+        $this->assertTrue($DB->record_exists(
+            'quizaccess_tagproctoring_aireview',
+            ['quizid' => $second->id, 'userid' => $user->id]
+        ));
     }
 
     /**
@@ -258,6 +286,8 @@ final class privacy_test extends \core_privacy\tests\provider_testcase {
         $this->assert_media($quiz, $other->id, false);
         $this->assert_media($second, $user->id, true);
         $this->assertEquals(2, $DB->count_records('quizaccess_tagproctoring_overrides'));
+        $this->assertSame(0, $DB->count_records('quizaccess_tagproctoring_aireview', ['quizid' => $quiz->id]));
+        $this->assertSame(2, $DB->count_records('quizaccess_tagproctoring_aireview', ['quizid' => $second->id]));
     }
 
     /**
@@ -268,6 +298,9 @@ final class privacy_test extends \core_privacy\tests\provider_testcase {
         $context = \context_module::instance($quiz->cmid);
         provider::export_user_data(new approved_contextlist($user, 'quizaccess_tagproctoring', [$context->id]));
         $writer = writer::with_context($context);
+        $ai = $writer->get_data([get_string('privacy:path:aireview', 'quizaccess_tagproctoring')]);
+        $this->assertCount(1, $ai->aireviews);
+        $this->assertEquals($user->id, $ai->aireviews[0]->userid);
         foreach (['roomscan', 'selfie', 'idphoto', 'screenshots'] as $area) {
             $files = $writer->get_files([get_string('privacy:path:media', 'quizaccess_tagproctoring'), $area]);
             $this->assertNotEmpty($files, $area);
@@ -287,7 +320,7 @@ final class privacy_test extends \core_privacy\tests\provider_testcase {
     public function test_discovery_includes_override_only_records(): void {
         global $DB;
         [$user, $other, $quiz, $second, $teacher] = $this->fixture();
-        foreach (['scan', 'screenshots', 'events', 'time'] as $table) {
+        foreach (['scan', 'scanhist', 'screenshots', 'events', 'time', 'aireview'] as $table) {
             $DB->delete_records('quizaccess_tagproctoring_' . $table);
         }
         foreach ([$quiz, $second] as $item) {
@@ -309,6 +342,50 @@ final class privacy_test extends \core_privacy\tests\provider_testcase {
         $this->assertFalse($DB->record_exists('quizaccess_tagproctoring_overrides', [
             'overriddenby' => $teacher->id,
             'attemptid' => $DB->get_field('quiz_attempts', 'id', ['quiz' => $quiz->id, 'userid' => $user->id]),
+        ]));
+    }
+
+    /**
+     * AI-only rows discover both the context and the user.
+     * @covers \quizaccess_tagproctoring\privacy\provider::get_contexts_for_userid
+     * @covers \quizaccess_tagproctoring\privacy\provider::get_users_in_context
+     */
+    public function test_aireview_discovery(): void {
+        global $DB;
+        [$user, , $quiz, $second] = $this->fixture();
+        foreach (['scan', 'scanhist', 'screenshots', 'events', 'time', 'overrides'] as $table) {
+            $DB->delete_records('quizaccess_tagproctoring_' . $table);
+        }
+        foreach ([$quiz, $second] as $item) {
+            get_file_storage()->delete_area_files(\context_module::instance($item->cmid)->id, 'quizaccess_tagproctoring');
+        }
+        $context = \context_module::instance($quiz->cmid);
+        $this->assertContainsEquals($context->id, provider::get_contexts_for_userid($user->id)->get_contextids());
+        $list = new userlist($context, 'quizaccess_tagproctoring');
+        provider::get_users_in_context($list);
+        $this->assertContainsEquals($user->id, $list->get_userids());
+    }
+
+    /**
+     * Old AI results expire while a recent attempt survives.
+     * @covers \quizaccess_tagproctoring\task\cleanup_files::execute
+     */
+    public function test_aireview_retention(): void {
+        global $DB;
+        [$user, $other, $quiz] = $this->fixture();
+        $DB->set_field('quiz_attempts', 'timefinish', time(), ['quiz' => $quiz->id, 'userid' => $other->id]);
+        set_config('retentiondays', 30, 'quizaccess_tagproctoring');
+        ob_start();
+        try {
+            (new \quizaccess_tagproctoring\task\cleanup_files())->execute();
+        } finally {
+            ob_end_clean();
+        }
+        $this->assertFalse($DB->record_exists('quizaccess_tagproctoring_aireview', [
+            'quizid' => $quiz->id, 'userid' => $user->id,
+        ]));
+        $this->assertTrue($DB->record_exists('quizaccess_tagproctoring_aireview', [
+            'quizid' => $quiz->id, 'userid' => $other->id,
         ]));
     }
 
@@ -348,5 +425,6 @@ final class privacy_test extends \core_privacy\tests\provider_testcase {
             'new.jpg'
         ));
         $this->assertEquals(0, $DB->count_records('quizaccess_tagproctoring_screenshots'));
+        $this->assertSame(0, $DB->count_records('quizaccess_tagproctoring_aireview'));
     }
 }

@@ -11,6 +11,8 @@
                 <FIELD NAME="durationsec" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" COMMENT="Room scan seconds for this quiz; 0 = use the site setting"/>
                 <FIELD NAME="practicemode" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0"/>
                 <FIELD NAME="rescanperattempt" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" COMMENT="1 = require new room scan for every new attempt"/>
+                <FIELD NAME="requireidphoto" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="1" COMMENT="1 = students take a photo of an ID document (0 = the ID step is skipped)"/>
+                <FIELD NAME="allowpaper" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" COMMENT="1 = students may keep one blank sheet of paper on the desk"/>
             </FIELDS>
             <KEYS>
                 <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
@@ -137,6 +139,51 @@
             </KEYS>
             <INDEXES>
                 <INDEX NAME="quizid_userid" UNIQUE="false" FIELDS="quizid, userid"/>
+            </INDEXES>
+        </TABLE>
+
+        <TABLE NAME="quizaccess_tagproctoring_alive" COMMENT="Minutes of an attempt in which the exam monitor sent its alive signal">
+            <FIELDS>
+                <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+                <FIELD NAME="attemptid" TYPE="int" LENGTH="10" NOTNULL="true"/>
+                <FIELD NAME="quizid" TYPE="int" LENGTH="10" NOTNULL="true"/>
+                <FIELD NAME="userid" TYPE="int" LENGTH="10" NOTNULL="true"/>
+                <FIELD NAME="minutes" TYPE="text" NOTNULL="false" COMMENT="JSON: minutes with a signal (a), with the camera on (c), with the screen shared (s)"/>
+                <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0"/>
+            </FIELDS>
+            <KEYS>
+                <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+                <KEY NAME="attemptid" TYPE="unique" FIELDS="attemptid"/>
+            </KEYS>
+            <INDEXES>
+                <INDEX NAME="quizid_userid" UNIQUE="false" FIELDS="quizid, userid"/>
+            </INDEXES>
+        </TABLE>
+
+        <TABLE NAME="quizaccess_tagproctoring_aireview" COMMENT="AI review suggestions for an attempt">
+            <FIELDS>
+                <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+                <FIELD NAME="quizid" TYPE="int" LENGTH="10" NOTNULL="true"/>
+                <FIELD NAME="userid" TYPE="int" LENGTH="10" NOTNULL="true"/>
+                <FIELD NAME="attemptid" TYPE="int" LENGTH="10" NOTNULL="true"/>
+                <FIELD NAME="source" TYPE="char" LENGTH="20" NOTNULL="true"/>
+                <FIELD NAME="sourceref" TYPE="char" LENGTH="255" NOTNULL="true"/>
+                <FIELD NAME="status" TYPE="char" LENGTH="20" NOTNULL="true"/>
+                <FIELD NAME="people" TYPE="int" LENGTH="10" NOTNULL="false"/>
+                <FIELD NAME="faces" TYPE="int" LENGTH="10" NOTNULL="false"/>
+                <FIELD NAME="objects" TYPE="text" NOTNULL="false"/>
+                <FIELD NAME="faceturned" TYPE="int" LENGTH="1" NOTNULL="false"/>
+                <FIELD NAME="note" TYPE="text" NOTNULL="false"/>
+                <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true"/>
+                <FIELD NAME="summarysent" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0"/>
+            </FIELDS>
+            <KEYS>
+                <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+            </KEYS>
+            <INDEXES>
+                <INDEX NAME="attemptid" UNIQUE="false" FIELDS="attemptid"/>
+                <INDEX NAME="quizid_userid" UNIQUE="false" FIELDS="quizid, userid"/>
+                <INDEX NAME="source_summarysent" UNIQUE="false" FIELDS="source, summarysent"/>
             </INDEXES>
         </TABLE>
     </TABLES>

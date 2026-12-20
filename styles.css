@@ -29,11 +29,22 @@
    TOKENS
 ═══════════════════════════════════════════════ */
 :root {
-    --tp-accent: #334155;
-    --tp-accent-dk: #1e293b;
-    --tp-accent-lt: #64748b;
-    --tp-accent-tint: rgba(51, 65, 85, .08);
-    --tp-accent-mid: rgba(51, 65, 85, .18);
+    /* Brand colours. Another main or accent colour in the settings replaces these (local/brand_colours.php). */
+    --tp-accent: #0b1b3b;
+    --tp-accent-rgb: 11, 27, 59;
+    --tp-accent-dk: #071229;
+    --tp-accent-dk-rgb: 7, 18, 41;
+    --tp-panel: #11244a;
+    --tp-raise: #22365f;
+    --tp-line: #2c4170;
+    --tp-line-strong: #3b5080;
+    --tp-accent-lt: #2dd4bf;
+    --tp-accent-lt-rgb: 45, 212, 191;
+    --tp-accent-soft: #5eead4;
+    --tp-accent-ink: #0f6e66;
+    --tp-accent-tint: rgba(var(--tp-accent-lt-rgb), .12);
+    --tp-accent-mid: rgba(var(--tp-accent-lt-rgb), .28);
+    --tp-serif: "Iowan Old Style", "Palatino Linotype", palatino, charter, georgia, serif;
     --tp-green: #16a34a;
     --tp-green-lt: rgba(22, 163, 74, .10);
     --tp-green-mid: rgba(22, 163, 74, .28);
@@ -796,10 +807,10 @@
     display: inline-block;
     padding: 2px 8px;
     border-radius: 10px;
-    font-size: 10px;
+    font-size: 12px;
     font-weight: 600;
     color: #fff;
-    white-space: nowrap;
+    white-space: normal;
 }
 .tagrep-ai-summary-risk {
     font-size: 12px;
@@ -1458,7 +1469,7 @@
 /* Sessions grid */
 .tagrep-sessions-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(440px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(440px, 1fr));
     gap: 14px;
     padding: 16px;
 }
@@ -1571,9 +1582,9 @@
     display: inline-block;
     padding: 2px 8px;
     border-radius: 10px;
-    font-size: 10px;
+    font-size: 12px;
     color: #fff;
-    white-space: nowrap;
+    white-space: normal;
     font-weight: 600;
 }
 
@@ -2388,6 +2399,14 @@
     text-shadow: 0 1px 3px rgba(0, 0, 0, .9);
 }
 
+/* Room scan: "the camera is still on your face" (build 2026121209). */
+.tagwiz-overlay-status--warning {
+    background: rgba(161, 98, 7, .92);
+    border-radius: 6px;
+    padding: 4px 10px;
+    font-weight: 600;
+}
+
 /* ═══════════════════════════════════════════════
    QUIZ ATTEMPT FORM — wizard overrides
    (moved from rule.php inline <style>)
@@ -2745,6 +2764,12 @@ form:has(#tagwiz-wrap) .fitem:has(#id_tagproctoring_consent) {
     font-size: 21px;
 }
 
+/* 1.0.24: the theme centres h4 headings; keep the card title left-aligned with its subtitle. */
+.tagwiz-wrap .tagwiz-card-header .tagwiz-title,
+.tagwiz-wrap .tagwiz-card-header .tagwiz-subtitle {
+    text-align: left;
+}
+
 .tagwiz-wrap .tagwiz-ind-label {
     font-size: 14px;
 }
@@ -3088,4 +3113,686 @@ form:has(#tagwiz-wrap) .fitem:has(#id_tagproctoring_consent) {
         z-index: 2;
         background: #080d15;
     }
+}
+/* Proctoring Report sessions, 7 Dec 2026: one attempt no longer stretches across the page (auto-fill), the
+   summary box has room under the card header, values sit next to their labels, and side-by-side cards line up
+   row by row (header, summary, photos, review, buttons) even when one summary is longer. */
+.tagrep-session-card .tagrep-ai-summary {
+    margin-top: 12px;
+}
+.tagrep-session-info {
+    max-width: 320px;
+}
+
+@supports (grid-template-rows: subgrid) {
+    .tagrep-sessions-grid .tagrep-session-card {
+        display: grid;
+        grid-row: span 6;
+        grid-template-rows: subgrid;
+        row-gap: 0;
+    }
+    .tagrep-session-card .tagrep-ai-summary-body {
+        min-height: 0;
+    }
+}
+
+/* Full-page blocking overlays (full screen, second monitor, browser check, screen sharing stopped).
+   Their layout lives here, not in inline styles, so site custom CSS that targets
+   div[style*="display: flex"][style*="justify-content: center"] cannot restyle their buttons. */
+.tagproctor-blocker {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+}
+.tagproctor-blocker.tagproctor-blocker-row {
+    flex-direction: row;
+}
+
+/* Reminder above "Start Secure Exam": close remote-access and AI apps (build 2026121203). */
+.tagwiz-checklist-closeapps {
+    margin: 12px 0 4px;
+    padding: 10px 12px;
+    border-left: 4px solid #b45309;
+    background: #fffbeb;
+    color: #78350f;
+    font-size: 0.95rem;
+    text-align: left;
+}
+
+/* 1.0.24: AI browser extension (Monica, Sider) switched on: the exam cannot start. */
+.tagwiz-aiext-block {
+    margin: 12px 0 4px;
+    padding: 10px 12px;
+    border-left: 4px solid #b91c1c;
+    background: #fef2f2;
+    color: #7f1d1d;
+    font-size: 0.95rem;
+    font-weight: 600;
+    text-align: left;
+}
+
+#tagwiz-wrap > .tagwiz-aiext-block {
+    max-width: 960px;
+    margin: 8px auto 12px;
+}
+
+/* Build 2026121217 (Andrei): evidence carousel. One large picture with what happened written on it, arrows to
+   move, and a strip of small pictures below to jump to one. */
+.tagrep-stage {
+    position: relative;
+    background: #111827;
+    border-radius: 10px;
+    overflow: hidden;
+    margin-bottom: 12px;
+}
+.tagrep-stage img {
+    display: block;
+    width: 100%;
+    height: 62vh;
+    min-height: 260px;
+    max-height: 640px;
+    object-fit: contain;
+    background: #111827;
+    cursor: zoom-in;
+}
+.tagrep-stage-nav {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 46px;
+    height: 46px;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, .55);
+    color: #fff;
+    font-size: 30px;
+    line-height: 42px;
+    text-align: center;
+    padding: 0;
+    cursor: pointer;
+}
+.tagrep-stage-nav:hover,
+.tagrep-stage-nav:focus {
+    background: rgba(0, 0, 0, .85);
+}
+.tagrep-stage-nav--prev {
+    left: 10px;
+}
+.tagrep-stage-nav--next {
+    right: 10px;
+}
+.tagrep-stage-pos {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    background: rgba(0, 0, 0, .65);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 3px 10px;
+    border-radius: 12px;
+}
+.tagrep-stage-caption {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 28px 18px 12px;
+    background: linear-gradient(transparent, rgba(0, 0, 0, .85));
+    color: #fff;
+    pointer-events: none;
+}
+.tagrep-stage-what {
+    font-size: 15px;
+    font-weight: 700;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, .7);
+}
+.tagrep-stage-meta {
+    font-size: 12px;
+    opacity: .92;
+    margin-top: 3px;
+}
+.tagrep-carousel {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    position: relative;
+    padding: 3px 3px 8px;
+}
+.tagrep-carousel .tagrep-carousel-thumb {
+    flex: 0 0 116px;
+    cursor: pointer;
+}
+.tagrep-carousel .tagrep-carousel-thumb img {
+    height: 66px;
+}
+.tagrep-carousel .tagrep-carousel-caption {
+    padding: 2px 6px 4px;
+}
+.tagrep-carousel .tagrep-carousel-source,
+.tagrep-carousel .tagrep-carousel-name {
+    display: none;
+}
+.tagrep-carousel-thumb--current {
+    box-shadow: 0 0 0 3px var(--tp-accent);
+}
+.tagrep-lightbox-nav {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+/* 1.0.24: laptop screens (<= 820px tall) hid the line under "Exam Readiness Check". Show it again, small, beside the
+   icon: title + line stay within the 42px icon height, so the page does not get taller. */
+@media (max-height: 820px) {
+    .tagwiz-wrap .tagwiz-hero-title {
+        line-height: 1.2;
+    }
+    .tagwiz-wrap .tagwiz-hero-sub {
+        display: block;
+        font-size: 13px;
+        line-height: 1.2;
+        margin-top: 0;
+    }
+}
+
+/* Brand colours: navy and turquoise, as on proctoring.tandreig.com.
+   Student pages (readiness check). The green guide on the ID step stays green: its texts say "green box". */
+body .tagwiz-wrap.tagwiz-wrap--guided {
+    background: radial-gradient(900px 420px at 50% -80px, rgba(var(--tp-accent-lt-rgb), .13), transparent 70%), var(--tp-accent);
+    color: #fff;
+}
+body .tagwiz-wrap--guided .tagwiz-hero {
+    background: none;
+    max-width: 960px;
+    padding: 6px 0 18px;
+}
+body .tagwiz-wrap--guided .tagwiz-hero-icon {
+    background: var(--tp-accent-lt);
+    color: var(--tp-accent);
+    box-shadow: none;
+    border-radius: 9px;
+    font-weight: 800;
+}
+body .tagwiz-wrap--guided .tagwiz-hero-title {
+    font-family: var(--tp-serif);
+    font-size: 25px;
+    font-weight: 600;
+    line-height: 1.2;
+}
+body .tagwiz-wrap--guided .tagwiz-hero-sub {
+    color: #c3cde0;
+    font-size: 14px;
+}
+body .tagwiz-wrap--guided .tagwiz-bar {
+    max-width: 960px;
+    background: none;
+    border: 0;
+    border-radius: 0;
+    padding: 8px 0 4px;
+    margin-bottom: 16px;
+}
+body .tagwiz-wrap--guided .tagwiz-ind-circle {
+    width: 36px;
+    height: 36px;
+    background: var(--tp-panel);
+    border: 2px solid var(--tp-line-strong);
+    color: #d6dbe6;
+    box-shadow: none !important;
+    animation: none;
+}
+body .tagwiz-wrap--guided .tagwiz-ind--done .tagwiz-ind-circle {
+    background: var(--tp-accent-lt);
+    border-color: var(--tp-accent-lt);
+    color: var(--tp-accent);
+}
+body .tagwiz-wrap--guided .tagwiz-ind--done .tagwiz-ind-icon::before {
+    color: var(--tp-accent);
+}
+body .tagwiz-wrap--guided .tagwiz-ind--active .tagwiz-ind-circle {
+    background: #fff;
+    border-color: #fff;
+    color: var(--tp-accent);
+    box-shadow: 0 0 0 4px rgba(var(--tp-accent-lt-rgb), .55) !important;
+}
+body .tagwiz-wrap--guided .tagwiz-ind-label {
+    color: #b7c2d8;
+    font-weight: 600;
+    font-size: 13px;
+}
+body .tagwiz-wrap--guided .tagwiz-ind--active .tagwiz-ind-label,
+body .tagwiz-wrap--guided .tagwiz-ind--done .tagwiz-ind-label {
+    color: #fff;
+}
+body .tagwiz-wrap--guided .tagwiz-ind--active .tagwiz-ind-label::after {
+    display: none;
+}
+body .tagwiz-wrap--guided .tagwiz-connector {
+    max-width: none;
+    background: var(--tp-line);
+    margin: 0 4px 24px;
+}
+body .tagwiz-wrap--guided .tagwiz-connector--done {
+    background: var(--tp-accent-lt);
+}
+body .tagwiz-wrap--guided .tagwiz-card {
+    background: var(--tp-panel);
+    border: 1px solid var(--tp-line);
+    border-radius: 12px !important;
+    box-shadow: 0 18px 50px rgba(3, 9, 24, .45);
+    min-height: 0;
+}
+body .tagwiz-wrap--guided .tagwiz-card-header {
+    background: none;
+    border-bottom: 1px solid var(--tp-line);
+}
+body .tagwiz-wrap--guided .tagwiz-badge {
+    background: rgba(var(--tp-accent-lt-rgb), .14);
+    color: var(--tp-accent-soft);
+    border-color: rgba(var(--tp-accent-lt-rgb), .4);
+}
+body .tagwiz-wrap--guided .tagwiz-title {
+    font-family: var(--tp-serif);
+    font-size: 24px;
+    font-weight: 600;
+}
+body .tagwiz-wrap--guided .tagwiz-subtitle {
+    color: #c3cde0;
+    font-size: 14.5px;
+}
+body .tagwiz-wrap--guided .tagwiz-rule-slide {
+    background: none;
+    border: 0;
+    border-left: 3px solid var(--tp-accent-lt);
+    border-radius: 0;
+    padding: 14px 28px;
+    justify-content: center;
+    min-height: 210px;
+}
+body .tagwiz-wrap--guided #tagwiz-rule-slides {
+    padding: 8px 0;
+    margin-bottom: 12px;
+}
+body .tagwiz-wrap--guided .tagwiz-rule-slide-heading {
+    margin: 0 0 12px;
+    font-family: var(--tp-serif);
+    font-size: 32px;
+    font-weight: 600;
+    line-height: 1.2;
+    text-align: left;
+    width: 100%;
+}
+body .tagwiz-wrap--guided .tagwiz-rule-slide-sub {
+    margin: 0;
+    font-size: 17px;
+    color: #d9e0ec;
+    width: 100%;
+}
+body .tagwiz-wrap--guided .tagwiz-rule-slide-label,
+body .tagwiz-wrap--guided .tagwiz-section-title,
+body .tagwiz-wrap--guided .tagwiz-rsdemo-caption,
+body .tagwiz-wrap--guided .tagwiz-rs-replay,
+body .tagwiz-wrap--guided .tagwiz-list li::before {
+    color: var(--tp-accent-soft);
+}
+body .tagwiz-wrap--guided .tagwiz-rule-progress-bar {
+    background: var(--tp-line);
+    height: 4px;
+}
+body .tagwiz-wrap--guided .tagwiz-rule-progress-fill {
+    background: var(--tp-accent-lt);
+}
+body .tagwiz-wrap--guided .tagwiz-rule-counter {
+    color: #c3cde0;
+}
+body .tagwiz-wrap--guided .tagwiz-actions,
+body .tagwiz-wrap--guided .tagwiz-cam-actions,
+body .tagwiz-wrap--guided .tagwiz-ss-actions {
+    background: var(--tp-panel);
+    border-top: 0;
+    justify-content: flex-end;
+}
+body .tagwiz-wrap--guided .tagwiz-cam-actions {
+    justify-content: flex-start;
+}
+body .tagwiz-wrap--guided .tagwiz-btn {
+    border-radius: 7px !important;
+    font-weight: 700;
+    box-shadow: none !important;
+}
+body .tagwiz-wrap--guided .tagwiz-btn--next,
+body .tagwiz-wrap--guided .tagwiz-btn--record,
+body .tagwiz-wrap--guided .tagwiz-btn--share,
+body .tagwiz-wrap--guided .tagwiz-btn--start,
+body .tagwiz-wrap--guided .tagwiz-btn--primary {
+    background: var(--tp-accent-lt) !important;
+    color: var(--tp-accent) !important;
+    animation: none;
+}
+body .tagwiz-wrap--guided .tagwiz-btn--retake {
+    background: transparent;
+    border: 1px solid rgba(255, 255, 255, .45);
+    color: #fff;
+}
+body .tagwiz-wrap--guided .tagwiz-btn:disabled {
+    background: var(--tp-raise) !important;
+    color: #93a3c2 !important;
+    opacity: 1;
+}
+body .tagwiz-wrap--guided .tagwiz-btn--camera {
+    border-radius: 50% !important;
+    background: var(--tp-accent-lt) !important;
+    box-shadow: 0 0 0 7px rgba(var(--tp-accent-lt-rgb), .22) !important;
+}
+body .tagwiz-wrap--guided .tagwiz-btn--camera::before,
+body .tagwiz-wrap--guided .tagwiz-btn--camera::after {
+    border-color: var(--tp-accent);
+}
+body .tagwiz-wrap--guided .tagwiz-video-wrap {
+    border: 1px solid var(--tp-line-strong);
+    background: var(--tp-accent-dk);
+    box-shadow: none;
+}
+body .tagwiz-wrap--guided .tagwiz-rspart-num {
+    background: var(--tp-raise);
+    color: #fff;
+}
+body .tagwiz-wrap--guided .tagwiz-rspart.is-current {
+    border-color: var(--tp-accent-lt);
+    background: rgba(var(--tp-accent-lt-rgb), .12);
+}
+body .tagwiz-wrap--guided .tagwiz-rspart.is-current .tagwiz-rspart-num {
+    background: var(--tp-accent-lt);
+    color: var(--tp-accent);
+}
+body .tagwiz-wrap--guided .tagwiz-ss-before,
+body .tagwiz-wrap--guided .tagwiz-checklist {
+    background: none;
+    border: 0;
+    padding: 6px 8px;
+}
+body .tagwiz-wrap--guided .tagwiz-ss-guide-step {
+    background: var(--tp-accent);
+    border-color: var(--tp-line);
+}
+body .tagwiz-wrap--guided .tagwiz-ss-guide-num {
+    background: var(--tp-accent-lt);
+    color: var(--tp-accent);
+}
+body .tagwiz-wrap--guided .tagwiz-checklist-title {
+    color: #fff;
+    font-family: var(--tp-serif);
+    font-size: 28px;
+    font-weight: 600;
+    text-align: left;
+}
+body .tagwiz-wrap--guided .tagwiz-chk-mark {
+    background: var(--tp-accent-lt);
+    color: var(--tp-accent);
+}
+body .tagwiz-wrap--guided .tagwiz-checklist-closeapps {
+    background: rgba(251, 191, 36, .12);
+    color: #fde68a;
+    border-left: 3px solid #fbbf24;
+    margin-bottom: 16px;
+    border-radius: 0 6px 6px 0;
+}
+body .tagwiz-wrap--guided .tagwiz-id-tip,
+body .tagwiz-wrap--guided .tagwiz-success {
+    background: rgba(var(--tp-accent-lt-rgb), .10);
+    border-color: rgba(var(--tp-accent-lt-rgb), .35);
+    color: var(--tp-accent-soft);
+}
+body .tagwiz-wrap--guided .tagwiz-grid {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    gap: 28px;
+}
+body .tagwiz-wrap--guided .tagwiz-video-wrap {
+    width: 100%;
+    max-width: none;
+}
+body .tagwiz-wrap--guided .tagwiz-cam-actions {
+    align-items: center;
+    gap: 18px;
+    padding: 10px 8px;
+}
+body .tagwiz-wrap--guided .tagwiz-rsdemo-film {
+    background: var(--tp-accent-dk);
+}
+
+@media (max-width: 860px) {
+    body .tagwiz-wrap--guided .tagwiz-grid {
+        grid-template-columns: 1fr;
+    }
+    body .tagwiz-wrap--guided .tagwiz-rule-slide-heading {
+        font-size: 25px;
+    }
+    body .tagwiz-wrap--guided .tagwiz-rule-slide {
+        padding: 10px 16px;
+    }
+}
+
+@media (max-height: 820px) and (min-width: 861px) {
+    body .tagwiz-wrap--guided .tagwiz-video-wrap {
+        aspect-ratio: 16/10.5;
+    }
+}
+
+@media (max-width: 600px) {
+    body .tagwiz-wrap--guided .tagwiz-bar {
+        flex-wrap: nowrap;
+    }
+    body .tagwiz-wrap--guided .tagwiz-ind {
+        min-width: 0;
+        flex: 1 1 0;
+    }
+    body .tagwiz-wrap--guided .tagwiz-ind-label {
+        font-size: 11px;
+    }
+    body .tagwiz-wrap--guided .tagwiz-connector {
+        display: none;
+    }
+}
+body .tagwiz-wrap--guided .tagwiz-practice-welcome {
+    background: rgba(var(--tp-accent-lt-rgb), .1);
+    border-color: rgba(var(--tp-accent-lt-rgb), .45);
+}
+body .tagwiz-wrap--guided .tagwiz-practice-welcome-hello {
+    color: var(--tp-accent-soft);
+    font-family: var(--tp-serif);
+    font-size: 28px;
+}
+body .tagwiz-wrap--guided .tagwiz-btn:focus-visible {
+    outline: 3px solid #fff;
+    outline-offset: 3px;
+}
+
+/* Teacher report. Red, amber and green are kept for risk and results only. */
+body .tagrep-stats-bar {
+    background: var(--tp-accent);
+    border: 0;
+    border-radius: 10px;
+    padding: 16px;
+    gap: 12px;
+}
+body .tagrep-stat {
+    background: transparent;
+    border: 0;
+    border-left: 1px solid var(--tp-line);
+    border-radius: 0;
+    align-items: flex-start;
+    min-width: 130px;
+    padding: 2px 20px;
+}
+body .tagrep-stat:first-child {
+    border-left: 0;
+}
+body .tagrep-stat-num {
+    color: #fff;
+    font-size: 30px;
+}
+body .tagrep-stat-lbl {
+    color: #c3cde0;
+    font-size: 13px;
+}
+body .tagrep-stat--high .tagrep-stat-num {
+    color: #fca5a5;
+}
+body .tagrep-stat--review .tagrep-stat-num {
+    color: #fcd34d;
+}
+body .tagrep-stat--valid .tagrep-stat-num {
+    color: #86efac;
+}
+body .tagrep-card {
+    border-color: #d9dde4;
+    border-radius: 10px;
+}
+body .tagrep-card-hd {
+    background: #fff;
+    border-bottom: 1px solid #d9dde4;
+}
+body .tagrep-title {
+    font-family: var(--tp-serif);
+    font-weight: 600;
+    font-size: 25px;
+    color: var(--tp-accent);
+}
+body .tagrep-subtitle,
+body .tagrep-info-lbl {
+    color: #55627a;
+}
+body .tagrep-info-val {
+    color: var(--tp-accent);
+}
+body .tagrep-nav-item {
+    color: var(--tp-accent-ink);
+}
+body .tagrep-nav-item--active {
+    color: var(--tp-accent);
+}
+body .tagrep-table th,
+body .tagrep-section-hd {
+    background: #f6f5f1;
+    color: #55627a;
+    border-color: #d9dde4;
+}
+body .tagrep-table tr:hover td {
+    background: rgba(var(--tp-accent-lt-rgb), .07);
+}
+body .tagrep-session-card {
+    border-color: #d9dde4;
+    border-radius: 10px;
+}
+body .tagrep-session-hd {
+    background: #f6f5f1;
+    border-color: #d9dde4;
+}
+body .tagrep-session-num {
+    color: var(--tp-accent);
+    font-size: 14px;
+}
+body .tagrep-ai-summary {
+    background: #fff;
+    border: 0;
+    border-left: 3px solid var(--tp-accent-lt);
+    border-radius: 0;
+    margin-top: 14px;
+    padding: 2px 14px;
+}
+body .tagrep-ai-summary-hd,
+body .tagrep-review-hd {
+    color: var(--tp-accent-ink);
+}
+body .tagrep-review {
+    background: #f6f5f1;
+    border-color: #e3e1da;
+}
+body .tagrep-btn {
+    border-radius: 6px;
+    box-shadow: none;
+}
+body .tagrep-btn--primary,
+body .tagrep-session-actions .tagrep-btn--danger {
+    background: var(--tp-accent);
+    color: #fff;
+}
+body .tagrep-btn--outline {
+    border-color: #b9c1ce;
+    color: var(--tp-accent);
+}
+body .tagrep-session-deletes {
+    background: #fff;
+}
+body .tagrep-cat-item--active {
+    background: rgba(var(--tp-accent-lt-rgb), .13);
+    border-left-color: var(--tp-accent-lt);
+}
+body .tagrep-cat-label {
+    color: var(--tp-accent);
+}
+body .tagrep-carousel-hd {
+    background: #fff;
+    color: var(--tp-accent);
+    border-color: #d9dde4;
+}
+body .tagrep-stage,
+body .tagrep-stage img {
+    background: var(--tp-accent-dk);
+}
+body .tagrep-carousel-thumb--current {
+    border-color: var(--tp-accent-lt);
+    box-shadow: 0 0 0 3px var(--tp-accent-lt);
+}
+body .tagrep-carousel-name {
+    color: var(--tp-accent-ink);
+}
+body .tagrep-jump button,
+body .tagrep-flags-left button:not(.tagrep-cat-item) {
+    border: 1px solid #b9c1ce !important;
+    border-radius: 6px !important;
+    background: #fff !important;
+    color: var(--tp-accent) !important;
+    font-size: 12px !important;
+    font-weight: 600;
+    padding: 5px 9px !important;
+    margin: 4px 2px;
+}
+
+/* Room scan panel: "Jump to" as a list with the time on the right, in line with the rule categories above. */
+.tagrep-scan-parts {
+    flex-direction: column;
+    align-items: stretch;
+    margin: 0;
+    padding: 12px 14px 14px;
+}
+.tagrep-scan-parts-hd {
+    font-weight: 600;
+}
+body .tagrep-flags-left .tagrep-scan-parts button.tagrep-scan-part {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 36px;
+    margin: 0;
+    padding: 6px 12px !important;
+    text-align: left;
+    white-space: normal;
+}
+body .tagrep-flags-left .tagrep-scan-parts button.tagrep-scan-part:hover,
+body .tagrep-flags-left .tagrep-scan-parts button.tagrep-scan-part:focus-visible {
+    border-color: var(--tp-accent) !important;
+    background: #f1f5f9 !important;
+}
+.tagrep-scan-part-time {
+    flex: none;
+    color: #475569;
+    font-variant-numeric: tabular-nums;
+}
+.tagrep-scan-earlier {
+    padding: 4px 14px 14px;
 }

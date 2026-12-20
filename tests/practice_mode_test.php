@@ -137,7 +137,8 @@ final class practice_mode_test extends \advanced_testcase {
         scan_record::upsert($quiz->id, $normaluser->id, [
             'filename' => 'roomscan.webm', 'selfie_filename' => 'selfie.jpg', 'idphoto_filename' => 'id.jpg',
         ]);
-        $this->assertFalse(scan_record::replacement_allowed($quiz->id, $practiceuser->id), 'Practice check is complete.');
+        scan_record::mark_used($quiz->id, $practiceuser->id, 5);
+        $this->assertFalse(scan_record::replacement_allowed($quiz->id, $practiceuser->id), 'Practice check used: locked.');
 
         $needsrescan = fn(int $userid): int => (int) $DB->get_field(
             'quizaccess_tagproctoring_scan',

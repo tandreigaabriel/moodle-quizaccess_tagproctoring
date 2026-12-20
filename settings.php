@@ -47,8 +47,10 @@ if (!class_exists('admin_setting_tagproctoring_licensekey')) {
          * @return string Empty string on success, error string on failure.
          */
         public function write_setting($data) {
+            $waskeyless = trim((string) $this->get_setting()) === '';
             $result = parent::write_setting($data);
-            if ($result === '') {
+            // Saving the page without ever entering a key must not clear an existing activation.
+            if ($result === '' && !($waskeyless && trim((string) $data) === '')) {
                 \quizaccess_tagproctoring\license::activate($data);
             }
             return $result;
@@ -126,9 +128,9 @@ if ($ADMIN->fulltree) {
 
     $licencenotice = '<div class="alert alert-info" role="alert">'
         . get_string('license_notice', 'quizaccess_tagproctoring') . '<br><br>'
-        . '<a href="https://tandreig.com/plugins/proctoring-system/terms" target="_blank" rel="noopener">'
+        . '<a href="https://proctoring.tandreig.com/terms" target="_blank" rel="noopener">'
         . get_string('license_terms_link', 'quizaccess_tagproctoring') . '</a>'
-        . '&nbsp;&nbsp;&bull;&nbsp;&nbsp;<a href="https://tandreig.com/privacy-policy" target="_blank" rel="noopener">'
+        . '&nbsp;&nbsp;&bull;&nbsp;&nbsp;<a href="https://proctoring.tandreig.com/privacy" target="_blank" rel="noopener">'
         . get_string('license_privacy_link', 'quizaccess_tagproctoring') . '</a>'
         . '</div>';
 
@@ -146,11 +148,81 @@ if ($ADMIN->fulltree) {
         PARAM_TEXT
     ));
 
+    // AI review is disabled until an administrator configures it.
+    $settings->add(new admin_setting_heading(
+        'quizaccess_tagproctoring/aireview_heading',
+        get_string('settings_aireview_heading', 'quizaccess_tagproctoring'),
+        get_string('settings_aireview_heading_desc', 'quizaccess_tagproctoring')
+    ));
+    $settings->add(new admin_setting_configcheckbox(
+        'quizaccess_tagproctoring/aireview_enabled',
+        get_string('settings_aireview_enabled', 'quizaccess_tagproctoring'),
+        '',
+        0
+    ));
+    $settings->add(new admin_setting_configcheckbox(
+        'quizaccess_tagproctoring/aireview_external_ack',
+        get_string('settings_aireview_external_ack', 'quizaccess_tagproctoring'),
+        get_string('settings_aireview_external_ack_desc', 'quizaccess_tagproctoring'),
+        0
+    ));
+    $settings->add(new admin_setting_configtextarea(
+        'quizaccess_tagproctoring/aireview_studentnotice',
+        get_string('settings_aireview_studentnotice', 'quizaccess_tagproctoring'),
+        get_string('settings_aireview_studentnotice_desc', 'quizaccess_tagproctoring'),
+        ''
+    ));
+    $settings->add(new admin_setting_configselect(
+        'quizaccess_tagproctoring/aireview_api',
+        get_string('settings_aireview_api', 'quizaccess_tagproctoring'),
+        '',
+        'ollama',
+        ['ollama' => 'Ollama', 'openai' => 'OpenAI compatible']
+    ));
+    foreach (['endpoint', 'model', 'maxframes', 'timeout', 'ffmpeg'] as $name) {
+        $settings->add(new admin_setting_configtext(
+            'quizaccess_tagproctoring/aireview_' . $name,
+            get_string('settings_aireview_' . $name, 'quizaccess_tagproctoring'),
+            get_string('settings_aireview_' . $name . '_desc', 'quizaccess_tagproctoring'),
+            '',
+            in_array($name, ['maxframes', 'timeout'], true) ? PARAM_INT : PARAM_TEXT
+        ));
+    }
+    $settings->add(new admin_setting_configpasswordunmask(
+        'quizaccess_tagproctoring/aireview_apikey',
+        get_string('settings_aireview_apikey', 'quizaccess_tagproctoring'),
+        '',
+        ''
+    ));
+
+    $settings->add(new admin_setting_heading(
+        'quizaccess_tagproctoring/aireview_test_link',
+        '',
+        html_writer::link(
+            new moodle_url('/mod/quiz/accessrule/tagproctoring/aireviewtest.php'),
+            get_string('aireviewtest_title', 'quizaccess_tagproctoring')
+        )
+    ));
+
     // General settings.
     $settings->add(new admin_setting_heading(
         'quizaccess_tagproctoring/general',
         get_string('settings_general', 'quizaccess_tagproctoring'),
         ''
+    ));
+
+    // Colours of the student and teacher pages of the plugin.
+    $settings->add(new \quizaccess_tagproctoring\admin\setting_colour(
+        'quizaccess_tagproctoring/colour_main',
+        get_string('settings_colour_main', 'quizaccess_tagproctoring'),
+        get_string('settings_colour_main_desc', 'quizaccess_tagproctoring'),
+        \quizaccess_tagproctoring\local\brand_colours::MAIN
+    ));
+    $settings->add(new \quizaccess_tagproctoring\admin\setting_colour(
+        'quizaccess_tagproctoring/colour_accent',
+        get_string('settings_colour_accent', 'quizaccess_tagproctoring'),
+        get_string('settings_colour_accent_desc', 'quizaccess_tagproctoring'),
+        \quizaccess_tagproctoring\local\brand_colours::ACCENT
     ));
 
     // Enable room scan step (master switch — overrides per-quiz setting).
@@ -159,6 +231,30 @@ if ($ADMIN->fulltree) {
         get_string('settings_enableroomscan', 'quizaccess_tagproctoring'),
         get_string('settings_enableroomscan_desc', 'quizaccess_tagproctoring'),
         1
+    ));
+
+    // Default of "Require new room scan for each attempt" for exams; each exam can change it.
+    $settings->add(new admin_setting_configcheckbox(
+        'quizaccess_tagproctoring/rescanperattempt',
+        get_string('settings_rescanperattempt', 'quizaccess_tagproctoring'),
+        get_string('settings_rescanperattempt_desc', 'quizaccess_tagproctoring'),
+        1
+    ));
+
+    // Ask for an ID photo (master switch: overrides the per-quiz setting when off).
+    $settings->add(new admin_setting_configcheckbox(
+        'quizaccess_tagproctoring/requireidphoto',
+        get_string('settings_requireidphoto', 'quizaccess_tagproctoring'),
+        get_string('settings_requireidphoto_desc', 'quizaccess_tagproctoring'),
+        1
+    ));
+
+    // Default of "Blank sheet of paper allowed" for exams (build 2026121218); each exam can change it.
+    $settings->add(new admin_setting_configcheckbox(
+        'quizaccess_tagproctoring/allowpaper',
+        get_string('settings_allowpaper', 'quizaccess_tagproctoring'),
+        get_string('settings_allowpaper_desc', 'quizaccess_tagproctoring'),
+        0
     ));
 
     // Room scan demonstration film shown to students before they record (empty: an animated drawing).
@@ -182,6 +278,53 @@ if ($ADMIN->fulltree) {
         QUIZACCESS_TAGPROCTORING_DEFAULT_SCAN_SECONDS,
         PARAM_RAW,
         6
+    ));
+
+    // Room scan video quality, "ask for a new scan" after fast movement, "Slow down" warning (build 2026121214).
+    $settings->add(new \quizaccess_tagproctoring\admin_setting_range(
+        'quizaccess_tagproctoring/scanvideokbps',
+        get_string('settings_scanvideokbps', 'quizaccess_tagproctoring'),
+        get_string('settings_scanvideokbps_desc', 'quizaccess_tagproctoring', (object) [
+            'min' => QUIZACCESS_TAGPROCTORING_MIN_SCAN_KBPS,
+            'max' => QUIZACCESS_TAGPROCTORING_MAX_SCAN_KBPS,
+        ]),
+        QUIZACCESS_TAGPROCTORING_DEFAULT_SCAN_KBPS,
+        PARAM_INT,
+        QUIZACCESS_TAGPROCTORING_MIN_SCAN_KBPS,
+        QUIZACCESS_TAGPROCTORING_MAX_SCAN_KBPS
+    ));
+    $settings->add(new \quizaccess_tagproctoring\admin_setting_range(
+        'quizaccess_tagproctoring/scanfastredo',
+        get_string('settings_scanfastredo', 'quizaccess_tagproctoring'),
+        get_string('settings_scanfastredo_desc', 'quizaccess_tagproctoring', (object) [
+            'max' => QUIZACCESS_TAGPROCTORING_MAX_FAST_REDO_SECONDS,
+        ]),
+        QUIZACCESS_TAGPROCTORING_DEFAULT_FAST_REDO_SECONDS,
+        PARAM_INT,
+        0,
+        QUIZACCESS_TAGPROCTORING_MAX_FAST_REDO_SECONDS
+    ));
+    $settings->add(new \quizaccess_tagproctoring\admin_setting_range(
+        'quizaccess_tagproctoring/scanroomturn',
+        get_string('settings_scanroomturn', 'quizaccess_tagproctoring'),
+        get_string('settings_scanroomturn_desc', 'quizaccess_tagproctoring', (object) [
+            'max' => QUIZACCESS_TAGPROCTORING_MAX_ROOM_TURN,
+        ]),
+        QUIZACCESS_TAGPROCTORING_DEFAULT_ROOM_TURN,
+        PARAM_INT,
+        0,
+        QUIZACCESS_TAGPROCTORING_MAX_ROOM_TURN
+    ));
+    $settings->add(new admin_setting_configselect(
+        'quizaccess_tagproctoring/scanslowdown',
+        get_string('settings_scanslowdown', 'quizaccess_tagproctoring'),
+        get_string('settings_scanslowdown_desc', 'quizaccess_tagproctoring'),
+        'medium',
+        [
+            'low' => get_string('settings_scanslowdown_low', 'quizaccess_tagproctoring'),
+            'medium' => get_string('settings_scanslowdown_medium', 'quizaccess_tagproctoring'),
+            'high' => get_string('settings_scanslowdown_high', 'quizaccess_tagproctoring'),
+        ]
     ));
 
     // Retention days for videos and screenshots.
@@ -216,6 +359,14 @@ if ($ADMIN->fulltree) {
         get_string('settings_enableevents', 'quizaccess_tagproctoring'),
         get_string('settings_enableevents_desc', 'quizaccess_tagproctoring'),
         1
+    ));
+
+    // Browser-extension diagnostic (off by default; for the TEST site).
+    $settings->add(new admin_setting_configcheckbox(
+        'quizaccess_tagproctoring/extensiondiag',
+        get_string('settings_extensiondiag', 'quizaccess_tagproctoring'),
+        get_string('settings_extensiondiag_desc', 'quizaccess_tagproctoring'),
+        0
     ));
 
     // Email alerts for high-risk attempts.
@@ -260,7 +411,8 @@ if ($ADMIN->fulltree) {
     // Which suspicious events take a screenshot (all by default).
     $screenshotevents = [
         'tabswitch', 'windowblur', 'contextmenu', 'copypaste', 'devtools', 'fullscreenexit',
-        'screensharestop', 'multiplescreen', 'faceaway', 'faceturn', 'multiplefaces',
+        'screensharestop', 'multiplescreen', 'faceaway', 'faceturn', 'multiplefaces', 'writingtool',
+        'aiextension', 'faceturnrepeat',
     ];
     $eventoptions = [];
     $eventdefaults = [];
@@ -314,6 +466,23 @@ if ($ADMIN->fulltree) {
         PHP_INT_MAX
     ));
 
+    // Build 2026121218: one wrong picture no longer flags the room scan.
+    $settings->add(new admin_setting_configtext(
+        'quizaccess_tagproctoring/ai_consecutive_checks',
+        get_string('settings_ai_consecutive_checks', 'quizaccess_tagproctoring'),
+        get_string('settings_ai_consecutive_checks_desc', 'quizaccess_tagproctoring'),
+        2,
+        PARAM_INT
+    ));
+
+    $settings->add(new admin_setting_configtext(
+        'quizaccess_tagproctoring/ai_clear_phone_confidence',
+        get_string('settings_ai_clear_phone_confidence', 'quizaccess_tagproctoring'),
+        get_string('settings_ai_clear_phone_confidence_desc', 'quizaccess_tagproctoring'),
+        '0.6',
+        PARAM_TEXT
+    ));
+
     $settings->add(new admin_setting_configtextarea(
         'quizaccess_tagproctoring/ai_flagged_objects',
         get_string('settings_ai_flagged_objects', 'quizaccess_tagproctoring'),
@@ -342,6 +511,11 @@ if ($ADMIN->fulltree) {
         'face_check_interval' => [1, 60],
         'face_away_seconds' => [1, 3600],
         'face_turn_seconds' => [1, 3600],
+        'face_turn_long_seconds' => [0, 3600],
+        'face_turn_repeat_count' => [0, 100],
+        'face_turn_repeat_minutes' => [0, 1440],
+        'second_face_min_percent' => [0, 100],
+        'alive_seconds' => [0, 60],
         'multiplefaces_seconds' => [1, 3600],
         'face_alert_cooldown' => [1, 3600],
         'devtools_check_interval' => [1, 3600],
@@ -358,7 +532,6 @@ if ($ADMIN->fulltree) {
         'sync_interval_ms' => [500, 10000],
         'event_shot_grace_ms' => [0, 5000],
         'scan_countdown_seconds' => [0, 30],
-        'scan_min_record_seconds' => [1, 60],
         'selfie_min_face_ratio' => [0.01, 0.5],
         'min_brightness' => [0, 128],
         'min_brightness_idphoto' => [0, 128],
@@ -366,10 +539,20 @@ if ($ADMIN->fulltree) {
         'idbox_changed_ratio' => [0, 1],
         'idbox_edge_min' => [0, 255],
         'selfie_max_face_y' => [0.3, 1],
-        'scan_video_bitrate' => [100000, 8000000],
         'report_shot_match_seconds' => [5, 600],
     ];
     foreach (quizaccess_tagproctoring_timing_defaults() as $timingname => $timingdefault) {
+        if ($timingname === 'alive_seconds') {
+            $choices = [0 => '0'] + array_combine(range(10, 60), range(10, 60));
+            $settings->add(new admin_setting_configselect(
+                'quizaccess_tagproctoring/' . $timingname,
+                get_string('settings_' . $timingname, 'quizaccess_tagproctoring'),
+                get_string('settings_' . $timingname . '_desc', 'quizaccess_tagproctoring'),
+                $timingdefault,
+                $choices
+            ));
+            continue;
+        }
         if (!isset($tuningranges[$timingname])) {
             debugging('Missing tuning range for ' . $timingname, DEBUG_DEVELOPER);
             $tuningranges[$timingname] = [0, 1];
@@ -504,6 +687,36 @@ if ($ADMIN->fulltree) {
     ));
 
     $settings->add(new \quizaccess_tagproctoring\admin_setting_range(
+        'quizaccess_tagproctoring/risk_score_writingtool',
+        get_string('settings_risk_score_writingtool', 'quizaccess_tagproctoring'),
+        get_string('settings_risk_score_writingtool_desc', 'quizaccess_tagproctoring'),
+        20,
+        PARAM_INT,
+        0,
+        100
+    ));
+
+    $settings->add(new \quizaccess_tagproctoring\admin_setting_range(
+        'quizaccess_tagproctoring/risk_score_aiextension',
+        get_string('settings_risk_score_aiextension', 'quizaccess_tagproctoring'),
+        get_string('settings_risk_score_aiextension_desc', 'quizaccess_tagproctoring'),
+        20,
+        PARAM_INT,
+        0,
+        100
+    ));
+
+    $settings->add(new \quizaccess_tagproctoring\admin_setting_range(
+        'quizaccess_tagproctoring/risk_score_faceturnrepeat',
+        get_string('settings_risk_score_faceturnrepeat', 'quizaccess_tagproctoring'),
+        get_string('settings_risk_score_faceturnrepeat_desc', 'quizaccess_tagproctoring'),
+        20,
+        PARAM_INT,
+        0,
+        100
+    ));
+
+    $settings->add(new \quizaccess_tagproctoring\admin_setting_range(
         'quizaccess_tagproctoring/risk_score_devtools',
         get_string('settings_risk_score_devtools', 'quizaccess_tagproctoring'),
         '',
@@ -548,16 +761,6 @@ if ($ADMIN->fulltree) {
         get_string('settings_risk_score_faceaway', 'quizaccess_tagproctoring'),
         get_string('settings_risk_score_faceaway_desc', 'quizaccess_tagproctoring'),
         20,
-        PARAM_INT,
-        0,
-        100
-    ));
-
-    $settings->add(new \quizaccess_tagproctoring\admin_setting_range(
-        'quizaccess_tagproctoring/risk_score_faceturn',
-        get_string('settings_risk_score_faceturn', 'quizaccess_tagproctoring'),
-        get_string('settings_risk_score_faceturn_desc', 'quizaccess_tagproctoring'),
-        10,
         PARAM_INT,
         0,
         100

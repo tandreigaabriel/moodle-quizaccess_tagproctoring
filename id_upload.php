@@ -58,10 +58,10 @@ try {
         exit;
     }
 
-    \quizaccess_tagproctoring\local\media_validator::validate_image($_FILES['idphoto']);
+    $extension = \quizaccess_tagproctoring\local\media_validator::validate_image($_FILES['idphoto']);
 
     $fs = get_file_storage();
-    $filename = 'idphoto_' . $quizid . '_' . $USER->id . '_' . time() . '.jpg';
+    $filename = 'idphoto_' . $quizid . '_' . $USER->id . '_' . time() . '.' . $extension;
 
     $fileinfo = [
         'contextid' => $context->id,
@@ -75,7 +75,7 @@ try {
     $filename = \quizaccess_tagproctoring\local\scan_record::store_upload(
         $quizid,
         $filename,
-        static function () use ($fs, $context, $USER, $quizid, $filename, $fileinfo) {
+        static function () use ($fs, $context, $USER, $quizid, $filename, $fileinfo, $extension) {
             // Delete previous ID photo for this user quiz.
             $oldfiles = $fs->get_area_files(
                 $context->id,
@@ -94,7 +94,11 @@ try {
             if ($store) {
                 $store->delete_prefix($store->object_key($quizid, (int) $USER->id, 'idphoto'));
                 $key = $store->object_key($quizid, (int) $USER->id, 'idphoto', $filename);
-                $stored = $store->put_file($key, $_FILES['idphoto']['tmp_name'], 'image/jpeg');
+                $stored = $store->put_file(
+                    $key,
+                    $_FILES['idphoto']['tmp_name'],
+                    \quizaccess_tagproctoring\local\media_validator::mime_type($extension)
+                );
             }
             if (!$stored) {
                 $fs->create_file_from_pathname($fileinfo, $_FILES['idphoto']['tmp_name']);

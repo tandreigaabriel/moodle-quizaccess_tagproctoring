@@ -1,6 +1,65 @@
 # Changes
 
-## Next release
+## 1.0.11 — 2026-12-20
+
+- AI review never sends ID photos to external services. External services require administrator confirmation of a data agreement and student notification.
+- AI settings explain the optional service, costs and responsibilities; an editable student notice appears in the consent step.
+- Upgrade: existing external AI review installations are disabled until the confirmation is checked.
+
+### Added
+
+- Room scan: a recorded voice (English) announces each part, an accepted scan and a scan that must be redone, and plays on "Test the sound". The chime still plays when a voice file cannot be played.
+- Administrator AI test page for a single temporary image.
+- AI review (beta, off by default): after submission a vision model (Ollama or an OpenAI-compatible API) suggests people, faces and objects in screenshots, photos and room scan frames; suggestions only, for the teacher.
+- AI review suggestions and per-attempt progress on the attempt screenshots page; face counts stored (older results show them as unavailable).
+- AI review results are included in privacy exports and deletion, and follow evidence retention.
+
+### Changed
+
+- "Finish attempt" shows the attempt summary inside the exam page: the screen share, webcam and timer go on, and the student is not asked to share the screen again for the summary or when returning to the questions. If the server does not answer as expected, the normal Moodle summary page opens.
+- New site setting "Require new room scan for each attempt (default for new exams)", on by default. Each exam can change it and existing exams keep their own setting; the quiz setting now has a help text.
+- New site settings "Main colour" and "Accent colour" for the student and teacher pages; shades are worked out from them and adjusted so text stays readable. Risk and result colours do not change.
+- New colours: the readiness check, the exam status bar and messages, and the teacher report use navy and turquoise. Red, amber and green mark risk and results only.
+- Room scan messages name the objects in plain words and have their own text when another person is seen.
+- Ask explicitly about each object in AI review.
+- Remind students to move slowly during each part of the room scan.
+
+### Fixed
+
+- Teacher report: the "Jump to" buttons under the room scan video are lined up in a list, and the video shows its length before it is played.
+- Room scan: a phone seen once with at least the "Clear phone sighting confidence" counts at once, even when "Checks in a row" is more than 1.
+- Room scan: one person in the picture counts as another person once the camera has turned away from the student in the room part.
+- Exam readiness check: card numbers match the step bar when the ID photo step is off, card titles are left-aligned, and the line under the title is shown on laptop screens.
+- Exam readiness check: a room scan redo is accepted when the student continues an attempt that was already open before the check (it was refused with "Upload error").
+- AI review: the room scan images cover the whole recording (with the default limit they came from the first 20 seconds only).
+- AI review is no longer queued for quizzes without proctoring.
+- Exam readiness check: Grammarly, Monica or Sider switched on stops the student at the rules, before anything is recorded (it was only refused at the end, after the room scan).
+- Monitoring no longer starts on the results page: a student who reads a finished attempt is not asked for full screen or screen sharing.
+- Saving the plugin settings with an empty licence key no longer clears an existing activation.
+- Support OpenAI-compatible endpoints with existing API paths.
+- AI review retries busy or rate-limited services (HTTP 503/429) after a short pause.
+- The Terms and Privacy links in the plugin settings open the TAG Proctoring pages on proctoring.tandreig.com.
+- Delete attempt evidence immediately and retry orphan cleanup even when retention is unlimited.
+
+## 1.0.10
+
+### Added
+
+- Alive checks, paper permissions, optional identity photo, and room scan video settings.
+- Writing-tool and AI-extension events, repeated face-turn detection, and configurable risk weights.
+- Room scan review signals for clear phones, earlier scans, camera movement and unchecked areas.
+
+### Changed
+
+- Grammarly (including the Superhuman Go AI assistant) blocks exam start like Monica and Sider. The browser cannot detect the standalone Grammarly desktop application.
+
+- A single head turn is now information only (0 points); the score comes from the face-turn pattern (`risk_score_faceturnrepeat`, default 20). The old `risk_score_faceturn` setting is removed; if it was 0, the upgrade sets the pattern weight to 0 too.
+- Removed the `scan_min_record_seconds` and `scan_video_bitrate` settings: the guided room scan sets its own duration and video quality, so they had no effect. The upgrade deletes the stored values.
+- Grades show the teacher review state; scan, monitoring and screenshot handling have been extended.
+- Updated default screenshot width and event selection for existing installations.
+- Not included: YOLO11n object model (licence).
+
+## Earlier changes
 
 ### Added
 
@@ -152,5 +211,5 @@ Upgrades preserve the previous site-wide room-scan behaviour (45 seconds, enable
 
 ## 1.0.1 (2026-11-12)
 
-- Plugins Directory review (MMR-59): GPL licence file, all user-facing text in language strings, HTML in JavaScript built with Mustache templates, upgrade savepoints in order, missing language strings added.
+- Plugins Directory review: GPL licence file, all user-facing text in language strings, HTML in JavaScript built with Mustache templates, upgrade savepoints in order, missing language strings added.
 - Security fixes from the pre-release QA; scan deletion asks for confirmation and accepts POST only.

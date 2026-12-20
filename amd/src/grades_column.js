@@ -121,6 +121,12 @@ define(['quizaccess_tagproctoring/strings', 'core/templates', 'core/notification
                         cell.textContent = '—';
                         return;
                     }
+                    // The automatic risk can be wrong: show a verdict only after a teacher reviewed the attempt.
+                    if (!info.reviewed) {
+                        renderBadge(cell, {url: cfg.reporturl, color: '#6b7280', icon: '…',
+                            label: strings.notreviewed || I18n.get('grades_status_notreviewed')});
+                        return;
+                    }
                     var risk = info.risk || 'low';
                     var color = colors[risk] || '#6b7280';
                     var icon = icons[risk] || '';

@@ -27,6 +27,16 @@ defined('MOODLE_INTERNAL') || die();
 
 $tasks = [
     [
+        'classname' => 'quizaccess_tagproctoring\\task\\aireview_summary',
+        'blocking' => 0,
+        'minute' => '*/15',
+        'hour' => '*',
+        'day' => '*',
+        'month' => '*',
+        'dayofweek' => '*',
+        'disabled' => 0,
+    ],
+    [
         'classname'   => 'quizaccess_tagproctoring\task\cleanup_files',
         'blocking'    => 0,
         'minute'      => '0',

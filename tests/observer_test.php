@@ -105,6 +105,200 @@ final class observer_test extends \advanced_testcase {
         $this->assertSame(0, (int) $otherscan->needs_rescan);
     }
     /**
+     * Deleting an attempt removes only its own screenshot and event.
+     */
+    public function test_deleted_attempt_evidence_is_removed(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $course = $this->getDataGenerator()->create_course();
+        $quiz = $this->getDataGenerator()->create_module('quiz', ['course' => $course->id]);
+        $user = $this->getDataGenerator()->create_user();
+        $context = \context_module::instance($quiz->cmid);
+        $fs = get_file_storage();
+        require_once($GLOBALS['CFG']->dirroot . '/mod/quiz/locallib.php');
+        $this->setAdminUser();
+        $attempts = [];
+        foreach ([1, 2] as $number) {
+            $usage = \question_engine::make_questions_usage_by_activity('mod_quiz', $context);
+            $usage->set_preferred_behaviour('deferredfeedback');
+            \question_engine::save_questions_usage_by_activity($usage);
+            $attemptid = $DB->insert_record('quiz_attempts', (object) [
+                'quiz' => $quiz->id, 'userid' => $user->id, 'attempt' => $number, 'uniqueid' => $usage->get_id(),
+                'layout' => '', 'currentpage' => 0, 'preview' => 0, 'state' => 'inprogress', 'timestart' => time(),
+                'timefinish' => 0, 'timemodified' => time(), 'timemodifiedoffline' => 0,
+            ]);
+            $attempts[] = $attemptid;
+            $filename = $attemptid . '.jpg';
+            $fs->create_file_from_string([
+                'contextid' => $context->id, 'component' => 'quizaccess_tagproctoring', 'filearea' => 'screenshots',
+                'itemid' => $user->id, 'filepath' => '/', 'filename' => $filename,
+            ], 'synthetic');
+            $DB->insert_record('quizaccess_tagproctoring_screenshots', (object) [
+                'quizid' => $quiz->id, 'userid' => $user->id, 'attemptid' => $attemptid,
+                'timecreated' => time(), 'filename' => $filename, 'source' => 'tabswitch',
+            ]);
+            $DB->insert_record('quizaccess_tagproctoring_events', (object) [
+                'quizid' => $quiz->id, 'userid' => $user->id, 'attemptid' => $attemptid,
+                'timecreated' => time(), 'eventtype' => 'tabswitch', 'detail' => '',
+            ]);
+        }
+        $scanid = $DB->insert_record('quizaccess_tagproctoring_scan', (object) [
+            'quizid' => $quiz->id, 'userid' => $user->id, 'attemptid' => 0, 'timecreated' => time(),
+            'filename' => 'roomscan.webm', 'needs_rescan' => 0,
+        ]);
+        quiz_delete_attempt($attempts[0], $quiz);
+        $this->assertFalse($DB->record_exists('quiz_attempts', ['id' => $attempts[0]]));
+        $this->assertTrue($DB->record_exists('quiz_attempts', ['id' => $attempts[1]]));
+        $this->assertSame(1, (int) $DB->get_field('quizaccess_tagproctoring_scan', 'needs_rescan', ['id' => $scanid]));
+        foreach ([$attempts[0] => false, $attempts[1] => true] as $attemptid => $exists) {
+            $this->assertSame($exists, $DB->record_exists('quizaccess_tagproctoring_screenshots', ['attemptid' => $attemptid]));
+            $this->assertSame($exists, $DB->record_exists('quizaccess_tagproctoring_events', ['attemptid' => $attemptid]));
+            $this->assertSame($exists, $fs->file_exists(
+                $context->id,
+                'quizaccess_tagproctoring',
+                'screenshots',
+                $user->id,
+                '/',
+                $attemptid . '.jpg'
+            ));
+        }
+    }
+
+    /**
+     * External deletion uses exact keys and failed objects are retried after attempt deletion.
+     */
+    public function test_external_screenshots_retry_after_attempt_deletion(): void {
+        global $DB, $CFG;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        set_config('retentiondays', 0, 'quizaccess_tagproctoring');
+        $course = $this->getDataGenerator()->create_course();
+        $quiz = $this->getDataGenerator()->create_module('quiz', ['course' => $course->id]);
+        $user = $this->getDataGenerator()->create_user();
+        $context = \context_module::instance($quiz->cmid);
+        require_once($CFG->dirroot . '/mod/quiz/locallib.php');
+        $usage = \question_engine::make_questions_usage_by_activity('mod_quiz', $context);
+        $usage->set_preferred_behaviour('deferredfeedback');
+        \question_engine::save_questions_usage_by_activity($usage);
+        $attemptid = $DB->insert_record('quiz_attempts', (object) [
+            'quiz' => $quiz->id, 'userid' => $user->id, 'attempt' => 1, 'uniqueid' => $usage->get_id(),
+            'layout' => '', 'currentpage' => 0, 'preview' => 0, 'state' => 'inprogress', 'timestart' => time(),
+            'timefinish' => 0, 'timemodified' => time(), 'timemodifiedoffline' => 0,
+        ]);
+        foreach (['one.jpg', 'two.jpg'] as $filename) {
+            $DB->insert_record('quizaccess_tagproctoring_screenshots', (object) [
+                'quizid' => $quiz->id, 'userid' => $user->id, 'attemptid' => $attemptid,
+                'timecreated' => time(), 'filename' => $filename, 'source' => 'tabswitch',
+            ]);
+        }
+        $keys = [];
+        $fail = true;
+        $store = $this->createMock(\quizaccess_tagproctoring\local\media_store::class);
+        $store->method('object_key')->willReturnCallback(
+            fn($quizid, $userid, $area, $filename = '') => "evidence/$quizid/$userid/$area/$filename"
+        );
+        $store->method('delete')->willReturnCallback(function ($key) use (&$keys, &$fail) {
+            $keys[] = $key;
+            if ($fail && str_ends_with($key, '/two.jpg')) {
+                throw new \RuntimeException('Synthetic failure');
+            }
+            return true;
+        });
+        \quizaccess_tagproctoring\local\media_stores::set_test_store($store);
+        try {
+            quiz_delete_attempt($attemptid, $quiz);
+            $this->assertDebuggingCalled('External screenshot deletion failed; retained for retry.');
+            $this->assertFalse($DB->record_exists('quiz_attempts', ['id' => $attemptid]));
+            $expected = ["evidence/$quiz->id/$user->id/screenshots/one.jpg",
+                "evidence/$quiz->id/$user->id/screenshots/two.jpg"];
+            sort($keys);
+            sort($expected);
+            $this->assertSame($expected, $keys);
+            $this->assertSame(['two.jpg'], array_values($DB->get_fieldset_select(
+                'quizaccess_tagproctoring_screenshots',
+                'filename',
+                'attemptid = ?',
+                [$attemptid]
+            )));
+            $fail = false;
+            $keys = [];
+            ob_start();
+            try {
+                (new \quizaccess_tagproctoring\task\cleanup_files())->execute();
+            } finally {
+                ob_end_clean();
+            }
+            $this->assertSame(["evidence/$quiz->id/$user->id/screenshots/two.jpg"], $keys);
+            $this->assertFalse($DB->record_exists('quizaccess_tagproctoring_screenshots', ['attemptid' => $attemptid]));
+        } finally {
+            \quizaccess_tagproctoring\local\media_stores::set_test_store(null);
+        }
+    }
+
+    /**
+     * The actual delete scan POST deletes scan evidence without deleting attempts or screenshots.
+     */
+    public function test_delete_scan_post_preserves_attempt_and_screenshots(): void {
+        global $DB, $CFG;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course();
+        $quiz = $this->getDataGenerator()->create_module('quiz', ['course' => $course->id]);
+        $user = $this->getDataGenerator()->create_user();
+        $attemptid = $DB->insert_record('quiz_attempts', (object) [
+            'quiz' => $quiz->id, 'userid' => $user->id, 'attempt' => 1, 'uniqueid' => 900777,
+            'layout' => '', 'currentpage' => 0, 'preview' => 0, 'state' => 'inprogress', 'timestart' => time(),
+            'timefinish' => 0, 'timemodified' => time(), 'timemodifiedoffline' => 0,
+        ]);
+        $context = \context_module::instance($quiz->cmid);
+        $fs = get_file_storage();
+        foreach (['roomscan' => 'scan.webm', 'screenshots' => 'shot.jpg'] as $area => $filename) {
+            $fs->create_file_from_string([
+                'contextid' => $context->id, 'component' => 'quizaccess_tagproctoring', 'filearea' => $area,
+                'itemid' => $user->id, 'filepath' => '/', 'filename' => $filename,
+            ], 'synthetic');
+        }
+        $scanid = $DB->insert_record('quizaccess_tagproctoring_scan', (object) [
+            'quizid' => $quiz->id, 'userid' => $user->id, 'attemptid' => $attemptid,
+            'timecreated' => time(), 'filename' => 'scan.webm',
+        ]);
+        $historyid = $DB->insert_record('quizaccess_tagproctoring_scanhist', (object) [
+            'quizid' => $quiz->id, 'userid' => $user->id, 'attemptid' => $attemptid,
+            'timecreated' => time(), 'timereplaced' => time(), 'filename' => 'old.webm',
+        ]);
+        $shotid = $DB->insert_record('quizaccess_tagproctoring_screenshots', (object) [
+            'quizid' => $quiz->id, 'userid' => $user->id, 'attemptid' => $attemptid,
+            'timecreated' => time(), 'filename' => 'shot.jpg', 'source' => 'tabswitch',
+        ]);
+        $post = $_POST;
+        $method = $_SERVER['REQUEST_METHOD'] ?? null;
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = ['cid' => $course->id, 'cmid' => $quiz->cmid, 'qid' => $quiz->id,
+            'userid' => $user->id, 'sesskey' => sesskey()];
+        try {
+            try {
+                include($CFG->dirroot . '/mod/quiz/accessrule/tagproctoring/delete_scan.php');
+                $this->fail('Expected the CLI redirect exception.');
+            } catch (\moodle_exception $e) {
+                $this->assertSame('redirecterrordetected', $e->errorcode);
+            }
+        } finally {
+            $_POST = $post;
+            if ($method === null) {
+                unset($_SERVER['REQUEST_METHOD']);
+            } else {
+                $_SERVER['REQUEST_METHOD'] = $method;
+            }
+        }
+        $this->assertFalse($DB->record_exists('quizaccess_tagproctoring_scan', ['id' => $scanid]));
+        $this->assertFalse($DB->record_exists('quizaccess_tagproctoring_scanhist', ['id' => $historyid]));
+        $this->assertFalse($fs->file_exists($context->id, 'quizaccess_tagproctoring', 'roomscan', $user->id, '/', 'scan.webm'));
+        $this->assertTrue($DB->record_exists('quiz_attempts', ['id' => $attemptid]));
+        $this->assertTrue($DB->record_exists('quizaccess_tagproctoring_screenshots', ['id' => $shotid]));
+        $this->assertTrue($fs->file_exists($context->id, 'quizaccess_tagproctoring', 'screenshots', $user->id, '/', 'shot.jpg'));
+    }
+
+    /**
      * Submitting a practice attempt queues no alert email; a normal proctored quiz still does.
      * A queued email is dropped if the quiz became a practice exam before it was sent.
      */
@@ -181,5 +375,95 @@ final class observer_test extends \advanced_testcase {
         $task->execute();
         $this->assertSame(0, $sink->count(), 'Practice exam: queued email dropped.');
         $sink->close();
+    }
+    /**
+     * AI review is queued once only when enabled.
+     * @covers \quizaccess_tagproctoring\local\observer::attempt_submitted
+     */
+    public function test_ai_review_queue(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $course = $this->getDataGenerator()->create_course();
+        $quiz = $this->getDataGenerator()->create_module('quiz', ['course' => $course->id]);
+        $user = $this->getDataGenerator()->create_user();
+        $attemptid = $DB->insert_record('quiz_attempts', (object) [
+            'quiz' => $quiz->id, 'userid' => $user->id, 'attempt' => 1, 'uniqueid' => 900044, 'layout' => '',
+            'currentpage' => 0, 'preview' => 0, 'state' => 'finished', 'timestart' => time(), 'timefinish' => time(),
+            'timemodified' => time(), 'timemodifiedoffline' => 0,
+        ]);
+        $event = \mod_quiz\event\attempt_submitted::create([
+            'objectid' => $attemptid, 'relateduserid' => $user->id,
+            'context' => \context_module::instance($quiz->cmid), 'other' => ['quizid' => $quiz->id, 'submitterid' => $user->id],
+        ]);
+        set_config('emailalerts', 0, 'quizaccess_tagproctoring');
+        set_config('aireview_endpoint', 'http://127.0.0.1:11434', 'quizaccess_tagproctoring');
+        set_config('aireview_enabled', 0, 'quizaccess_tagproctoring');
+        \quizaccess_tagproctoring\local\observer::attempt_submitted($event);
+        $conditions = ['classname' => '\\quizaccess_tagproctoring\\task\\aireview_attempt'];
+        $this->assertSame(0, $DB->count_records('task_adhoc', $conditions));
+        set_config('aireview_enabled', 1, 'quizaccess_tagproctoring');
+        set_config('aireview_endpoint', 'https://example.com', 'quizaccess_tagproctoring');
+        set_config('aireview_external_ack', 0, 'quizaccess_tagproctoring');
+        \quizaccess_tagproctoring\local\observer::attempt_submitted($event);
+        $this->assertSame(0, $DB->count_records('task_adhoc', $conditions));
+        set_config('aireview_external_ack', 1, 'quizaccess_tagproctoring');
+        // Proctoring is off for this quiz (no settings row, then a row with it unticked): nothing to review.
+        $DB->delete_records('quizaccess_tagproctoring_settings', ['quizid' => $quiz->id]);
+        \quizaccess_tagproctoring\local\observer::attempt_submitted($event);
+        $this->assertSame(0, $DB->count_records('task_adhoc', $conditions));
+        $DB->insert_record('quizaccess_tagproctoring_settings', (object) ['quizid' => $quiz->id, 'enabled' => 0]);
+        \quizaccess_tagproctoring\local\observer::attempt_submitted($event);
+        $this->assertSame(0, $DB->count_records('task_adhoc', $conditions));
+        $this->assertSame(0, $DB->count_records('quizaccess_tagproctoring_aireview', ['attemptid' => $attemptid]));
+        $DB->set_field('quizaccess_tagproctoring_settings', 'enabled', 1, ['quizid' => $quiz->id]);
+        \quizaccess_tagproctoring\local\observer::attempt_submitted($event);
+        $this->assertSame(1, $DB->count_records('task_adhoc', $conditions));
+        $DB->delete_records('task_adhoc', $conditions);
+        $DB->delete_records('quizaccess_tagproctoring_aireview', ['attemptid' => $attemptid]);
+        set_config('aireview_external_ack', 0, 'quizaccess_tagproctoring');
+        set_config('aireview_endpoint', 'http://127.0.0.1:11434', 'quizaccess_tagproctoring');
+        \quizaccess_tagproctoring\local\observer::attempt_submitted($event);
+        \quizaccess_tagproctoring\local\observer::attempt_submitted($event);
+        $this->assertSame(1, $DB->count_records('task_adhoc', $conditions));
+        $this->assertEquals('queued', $DB->get_field(
+            'quizaccess_tagproctoring_aireview',
+            'status',
+            ['attemptid' => $attemptid, 'source' => 'run']
+        ));
+        set_config('aireview_enabled', 0, 'quizaccess_tagproctoring');
+        $task = new \quizaccess_tagproctoring\task\aireview_attempt();
+        $task->set_custom_data(['attemptid' => $attemptid]);
+        // Turned off after queueing: the task closes the marker and ends without an exception (no retries).
+        $task->execute();
+        $this->assertEquals('failed', $DB->get_field(
+            'quizaccess_tagproctoring_aireview',
+            'status',
+            ['attemptid' => $attemptid, 'source' => 'run']
+        ));
+    }
+
+    /**
+     * Deleting an attempt removes only its AI suggestions.
+     * @covers \quizaccess_tagproctoring\local\observer::attempt_deleted
+     */
+    public function test_attempt_deletion_removes_ai_review(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $course = $this->getDataGenerator()->create_course();
+        $quiz = $this->getDataGenerator()->create_module('quiz', ['course' => $course->id]);
+        $user = $this->getDataGenerator()->create_user();
+        foreach ([12345, 12346] as $id) {
+            $DB->insert_record('quizaccess_tagproctoring_aireview', (object) [
+                'quizid' => $quiz->id, 'userid' => $user->id, 'attemptid' => $id,
+                'source' => 'selfie', 'sourceref' => 'selfie.jpg', 'status' => 'done', 'timecreated' => time(),
+            ]);
+        }
+        $event = \mod_quiz\event\attempt_deleted::create([
+            'objectid' => 12345, 'relateduserid' => $user->id,
+            'context' => \context_module::instance($quiz->cmid), 'other' => ['quizid' => $quiz->id],
+        ]);
+        \quizaccess_tagproctoring\local\observer::attempt_deleted($event);
+        $this->assertSame(0, $DB->count_records('quizaccess_tagproctoring_aireview', ['attemptid' => 12345]));
+        $this->assertSame(1, $DB->count_records('quizaccess_tagproctoring_aireview', ['attemptid' => 12346]));
     }
 }

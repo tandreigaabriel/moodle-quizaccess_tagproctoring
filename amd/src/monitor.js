@@ -22,8 +22,9 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-define("quizaccess_tagproctoring/monitor", ["core/ajax", 'quizaccess_tagproctoring/strings', 'core/templates', 'core/notification'],
-function(Ajax, I18n, Templates, Notification) {
+define("quizaccess_tagproctoring/monitor", ["core/ajax", 'quizaccess_tagproctoring/strings', 'core/templates', 'core/notification',
+    'quizaccess_tagproctoring/ai_extensions', 'quizaccess_tagproctoring/summary'],
+function(Ajax, I18n, Templates, Notification, AiExtensions, Summary) {
 
     /**
      * Render the current overlay content, discarding superseded requests.
@@ -55,12 +56,28 @@ function(Ajax, I18n, Templates, Notification) {
 
     // Face-turn / face-away detection.
     var faceDetectModel = null;
+    var faceWorker = null; // Background worker running the face model off the page (null = runs on the page)
+    var faceWorkerReply = null; // {resolve, reject, timer} of the face check waiting for the worker
+    var faceFrameCanvas = null; // Canvas used to copy one webcam frame for the worker
+    var faceMonitorStarted = false;
     var noFaceCount = 0; // Consecutive 3-s polls with no face in frame
     var lastNoFaceShot = 0; // Date.now() of last face-away screenshot
     var multiFaceCount = 0; // Consecutive 3-s polls with more than one face
+    var faceRotation = 0; // Camera picture turned sideways: 0, 90 or 270 degrees (build 2026121218)
+    var faceRotationCandidate = -1; // Direction a face was last found in when it was not found the current way
+    var faceRotationHits = 0; // Checks in a row the face was found in that direction
+    var faceTurnCanvas = null; // Canvas for a turned copy of the webcam frame (face checks on the page)
     var lastMultiFaceShot = 0; // Date.now() of last multiple-faces event
     var faceTurnCount = 0; // Consecutive 3-s polls with the head turned to the side
     var lastFaceTurnShot = 0; // Date.now() of last face-turn event
+    // Build 2026121207: one look to the side is information only; a pattern is a violation.
+    var faceTurnRunPolls = 0; // Polls in the current run of a turned head (not reset by the event cooldown)
+    var faceTurnRunCounted = false; // The current run already counted as one turn
+    var faceTurnLongLogged = false; // The current run already logged as a long turn
+    var faceTurnTimes = []; // Date.now() of each counted turn inside the "repeat" window
+    // Build 2026121207: no face on camera = the exam is covered until the student is back.
+    var faceAwayOverlay = null;
+    var faceAwaySince = 0; // Date.now() of the first check without a face in the current absence
     var periodicShots = 0; // Periodic webcam captures uploaded in this session
 
     // Cached last-good frame so screenshots succeed even when live videos are paused.
@@ -69,12 +86,16 @@ function(Ajax, I18n, Templates, Notification) {
     var T = {}; // Admin "Timings and limits" (cfg.timings), filled in init()
     var TIMING_DEFAULTS = {faceCheckInterval: 3, faceAwaySeconds: 9, faceTurnSeconds: 9, multipleFacesSeconds: 6,
         faceAlertCooldown: 30, devtoolsCheckInterval: 10, devtoolsSizeThreshold: 160, multipleScreenWait: 300, screenshotWidth: 960,
-        webcamWidth: 480, screenshotQuality: 55, frameCacheMs: 2000, syncIntervalMs: 2000, eventShotGraceMs: 500};
+        webcamWidth: 480, screenshotQuality: 55, frameCacheMs: 2000, syncIntervalMs: 2000, eventShotGraceMs: 500,
+        faceTurnLongSeconds: 30, faceTurnRepeatCount: 4, faceTurnRepeatMinutes: 5, secondFaceMinPercent: 50, aliveSeconds: 30};
 
     // Set to true while we are requesting our own screen share so detectScreenShare()
     // does not log it as a student-initiated share event.
     var ownScreenShareActive = false;
     var multiScreenOverlay = null;
+    var multiScreenSince = 0;
+    var sidePanelOverlay = null;
+    var tabTrapAdded = false;
 
     // Set to true while the getDisplayMedia picker is open.
     // The picker causes fullscreen to exit and window to blur — both of which would
@@ -87,6 +108,10 @@ function(Ajax, I18n, Templates, Notification) {
     var screenshotInFlight = false; // A periodic upload is running
     var evidenceQueue = []; // Frames of stored events waiting for the minimum gap
     var evidenceSending = false; // An event-evidence upload is running
+    // Browser clock -> server clock (build 2026121208): learned from log_event answers, so each event and its
+    // picture keep the moment they happened even when the server answers late. Null until the first answer.
+    var serverOffsetMs = null;
+    var bestSyncRtt = Infinity;
 
     /**
      * Detect the current browser name and version from the user-agent string.
@@ -152,15 +177,49 @@ function(Ajax, I18n, Templates, Notification) {
      * @param {string} detail    Optional detail string.
      */
     function logEvent(eventtype, detail) {
+        var sentAt = Date.now();
         return Ajax.call([{
             methodname: "quizaccess_tagproctoring_log_event",
             args: {
                 cmid:      cfg.cmid,
                 attemptid: cfg.attemptid,
                 eventtype: eventtype,
-                detail:    detail || ""
+                detail:    detail || "",
+                eventtime: serverNow()
             }
-        }])[0];
+        }])[0].then(function(r) {
+            noteServerTime(r, sentAt);
+            return r;
+        });
+    }
+
+    /**
+     * Now on the server clock, in seconds; 0 while the clock difference is not known yet (the server
+     * then uses its own time).
+     *
+     * @returns {number}
+     */
+    function serverNow() {
+        return serverOffsetMs === null ? 0 : Math.round((Date.now() + serverOffsetMs) / 1000);
+    }
+
+    /**
+     * Learn the difference between the browser clock and the server clock from a log_event answer.
+     * The fastest answer so far wins: its middle is the closest to the moment the server read its clock.
+     *
+     * @param {Object} r      Answer of log_event (servertime in milliseconds).
+     * @param {number} sentAt Date.now() when the call was sent.
+     */
+    function noteServerTime(r, sentAt) {
+        if (!r || !r.servertime) {
+            return;
+        }
+        var now = Date.now();
+        var rtt = now - sentAt;
+        if (rtt < bestSyncRtt) {
+            bestSyncRtt = rtt;
+            serverOffsetMs = r.servertime - (sentAt + now) / 2;
+        }
     }
 
     /**
@@ -309,10 +368,10 @@ function(Ajax, I18n, Templates, Notification) {
     function showScreenShareStopOverlay() {
         var el = document.createElement('div');
         el.id = 'tagproctor-ss-stop-overlay';
+        el.className = 'tagproctor-blocker tagproctor-blocker-row';
         el.style.cssText = [
             'position:fixed;top:0;left:0;right:0;bottom:0;z-index:10000;',
-            'background:rgba(10,14,23,.97);display:flex;align-items:center;',
-            'justify-content:center;font-family:sans-serif;'
+            'background:rgba(var(--tp-accent-dk-rgb),.97);font-family:sans-serif;'
         ].join('');
         document.body.appendChild(el);
         renderInto('monitor_sharestop', OS, el).then(function() {
@@ -432,7 +491,8 @@ function(Ajax, I18n, Templates, Notification) {
         // Face events capture the webcam feed — invigilators need to see the student's face to
         // understand why the alert fired. All other events prefer the screen-share stream so the
         // invigilator can see what the student switched to.
-        var wantWebcam = ['faceaway', 'multiplefaces', 'faceturn', 'periodic', 'screensharestop'].indexOf(trigger) !== -1;
+        var wantWebcam = ['faceaway', 'multiplefaces', 'faceturn', 'faceturnrepeat', 'periodic',
+            'screensharestop'].indexOf(trigger) !== -1;
         if (!wantWebcam && screenVideo && screenVideo.readyState >= 2 && screenVideo.videoWidth > 0) {
             var w = screenVideo.videoWidth;
             var h = screenVideo.videoHeight;
@@ -459,6 +519,7 @@ function(Ajax, I18n, Templates, Notification) {
         } else {
             return null;
         }
+        canvas.tagTime = serverNow();
         return canvas;
     }
 
@@ -483,6 +544,9 @@ function(Ajax, I18n, Templates, Notification) {
             fd.append('source', trigger || 'screen');
             if (canvas.tagCamera) {
                 fd.append('camera', 1);
+            }
+            if (canvas.tagTime) {
+                fd.append('eventtime', canvas.tagTime);
             }
             fetch(M.cfg.wwwroot + '/mod/quiz/accessrule/tagproctoring/screenshot_upload.php', {
                 method: 'POST',
@@ -608,6 +672,265 @@ function(Ajax, I18n, Templates, Notification) {
     }
 
     /**
+     * Code of the background worker that loads TF.js + BlazeFace and checks the faces off the page's main thread.
+     * 1.0.24 build 2026121206: loading TF.js and the first face check on the page froze the exam page for 0.6-5 s,
+     * 6-10 s after it opened (Exam Telemetry on live, 12 Dec 2026). The worker gets one webcam frame (ImageData) at
+     * a time and sends back only the face landmarks. A first check on an empty frame at load time prepares the model.
+     */
+    var FACE_WORKER_CODE = [
+        'var model = null;',
+        'function fail(err) { self.postMessage({type: "error", message: String(err)}); }',
+        'self.onmessage = function(e) {',
+        '  var m = e.data || {};',
+        '  if (m.type === "init") {',
+        '    try { importScripts(m.tf, m.face); } catch (err) { fail(err); return; }',
+        '    var gl = typeof OffscreenCanvas !== "undefined" ? tf.setBackend("webgl") : Promise.resolve(false);',
+        '    gl.catch(function() { return false; }).then(function(ok) {',
+        '      return ok ? true : tf.setBackend("cpu");',
+        '    }).then(function() { return blazeface.load(); }).then(function(md) {',
+        '      model = md;',
+        '      return model.estimateFaces(new ImageData(m.w, m.h), false);',
+        '    }).then(function() {',
+        '      self.postMessage({type: "ready", backend: tf.getBackend()});',
+        '    }).catch(fail);',
+        '  } else if (m.type === "frame" && model) {',
+        '    model.estimateFaces(m.frame, false).then(function(faces) {',
+        '      self.postMessage({type: "faces", faces: (faces || []).map(function(f) {',
+        '        return {landmarks: f.landmarks, topLeft: f.topLeft, bottomRight: f.bottomRight};',
+        '      })});',
+        '    }).catch(function(err) { self.postMessage({type: "faces", error: String(err)}); });',
+        '  }',
+        '};'
+    ].join('\n');
+
+    /**
+     * Absolute URL (a worker made from a Blob cannot resolve relative URLs).
+     *
+     * @param {string} src URL, absolute or relative to the page.
+     * @returns {string} Absolute URL.
+     */
+    function absoluteUrl(src) {
+        try {
+            return new URL(src, window.location.href).href;
+        } catch (e) {
+            return src;
+        }
+    }
+
+    /**
+     * Answer the face check waiting for the worker (faces) or fail it (null).
+     *
+     * @param {Array|null} faces Faces from the worker, null when the check failed.
+     */
+    function answerFaceCheck(faces) {
+        var w = faceWorkerReply;
+        faceWorkerReply = null;
+        if (!w) {
+            return;
+        }
+        clearTimeout(w.timer);
+        if (faces) {
+            w.resolve(faces);
+        } else {
+            w.reject(new Error('face check failed'));
+        }
+    }
+
+    /**
+     * Start the face model in a background worker. When the browser cannot run it there (no worker, blocked, or
+     * the model failed to load), fall back to loading it on the page as before.
+     *
+     * @param {string} tfUrl TF.js URL.
+     * @param {string} faceUrl BlazeFace URL.
+     * @param {Function} fallback Loads the model on the page.
+     */
+    function startFaceWorker(tfUrl, faceUrl, fallback) {
+        var w = null;
+        var url = '';
+        var done = false;
+        var giveUp = function() {
+            if (done) {
+                return;
+            }
+            done = true;
+            if (w) {
+                w.terminate();
+            }
+            if (url) {
+                URL.revokeObjectURL(url);
+            }
+            faceWorker = null;
+            window.tagproctoringFaceWorker = false;
+            answerFaceCheck(null);
+            fallback();
+        };
+        try {
+            url = URL.createObjectURL(new Blob([FACE_WORKER_CODE], {type: 'text/javascript'}));
+            w = new Worker(url);
+        } catch (e) {
+            giveUp();
+            return;
+        }
+        w.onerror = giveUp;
+        w.onmessage = function(e) {
+            var m = e.data || {};
+            if (m.type === 'ready') {
+                faceWorker = w;
+                window.tagproctoringFaceWorker = m.backend || true;
+                startFaceMonitor();
+            } else if (m.type === 'error') {
+                giveUp();
+            } else if (m.type === 'faces') {
+                answerFaceCheck(m.error ? null : (m.faces || []));
+            }
+        };
+        w.postMessage({type: 'init', tf: absoluteUrl(tfUrl), face: absoluteUrl(faceUrl), w: 320, h: 240});
+    }
+
+    /**
+     * Check the faces in the current webcam frame: in the background worker when it runs, else on the page.
+     *
+     * @param {number} deg Degrees the frame is turned (0, 90 or 270).
+     * @returns {Promise} Resolves with the faces (each with landmarks).
+     */
+    function detectFaces(deg) {
+        if (!faceWorker) {
+            if (!deg) {
+                return faceDetectModel.estimateFaces(liveVideo, false);
+            }
+            if (!faceTurnCanvas) {
+                faceTurnCanvas = document.createElement('canvas');
+            }
+            return faceDetectModel.estimateFaces(drawTurnedFrame(faceTurnCanvas, deg), false);
+        }
+        // Inside the promise, so an error while copying the frame fails this check instead of stopping the checks.
+        return new Promise(function(resolve, reject) {
+            if (!faceFrameCanvas) {
+                faceFrameCanvas = document.createElement('canvas');
+            }
+            var c = drawTurnedFrame(faceFrameCanvas, deg);
+            var frame = c.getContext('2d', {willReadFrequently: true}).getImageData(0, 0, c.width, c.height);
+            answerFaceCheck(null);
+            faceWorkerReply = {resolve: resolve, reject: reject, timer: setTimeout(function() {
+                answerFaceCheck(null);
+            }, 20000)};
+            faceWorker.postMessage({type: 'frame', frame: frame}, [frame.data.buffer]);
+        });
+    }
+
+    /**
+     * Copy the current webcam frame onto a canvas, turned by the given degrees (0, 90 or 270).
+     *
+     * @param {HTMLCanvasElement} canvas Work canvas.
+     * @param {number} deg Degrees.
+     * @returns {HTMLCanvasElement}
+     */
+    function drawTurnedFrame(canvas, deg) {
+        var w = liveVideo.videoWidth || 320;
+        var h = liveVideo.videoHeight || 240;
+        var side = deg === 90 || deg === 270;
+        var cw = side ? h : w;
+        var ch = side ? w : h;
+        if (canvas.width !== cw || canvas.height !== ch) {
+            canvas.width = cw;
+            canvas.height = ch;
+        }
+        var ctx = canvas.getContext('2d', {willReadFrequently: true});
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        if (deg) {
+            ctx.translate(cw / 2, ch / 2);
+            ctx.rotate(deg * Math.PI / 180);
+            ctx.drawImage(liveVideo, -w / 2, -h / 2, w, h);
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+        } else {
+            ctx.drawImage(liveVideo, 0, 0, w, h);
+        }
+        return canvas;
+    }
+
+    /**
+     * Faces in the current webcam frame, looked at the way the camera picture is turned (build 2026121218). When no
+     * face is found, the picture is also tried turned the other ways (a camera that sends a sideways picture: live
+     * attempt 283052). A face found that way counts, and after two checks in a row the checks keep that direction.
+     *
+     * @returns {Promise} Resolves with the faces.
+     */
+    function findFaces() {
+        return detectFaces(faceRotation).then(function(faces) {
+            if (faces && faces.length) {
+                faceRotationCandidate = -1;
+                faceRotationHits = 0;
+                return faces;
+            }
+            return findTurnedFaces([0, 90, 270].filter(function(deg) {
+                return deg !== faceRotation;
+            }), faces);
+        });
+    }
+
+    /**
+     * Try the picture turned each way in the list until a face is found.
+     *
+     * @param {number[]} list Degrees still to try.
+     * @param {Array} none What to answer when no face is found.
+     * @returns {Promise} Resolves with the faces.
+     */
+    function findTurnedFaces(list, none) {
+        if (!list.length) {
+            faceRotationCandidate = -1;
+            faceRotationHits = 0;
+            return Promise.resolve(none);
+        }
+        var deg = list[0];
+        return detectFaces(deg).then(function(faces) {
+            if (!faces || !faces.length) {
+                return findTurnedFaces(list.slice(1), none);
+            }
+            faceRotationHits = deg === faceRotationCandidate ? faceRotationHits + 1 : 1;
+            faceRotationCandidate = deg;
+            if (faceRotationHits >= 2) {
+                faceRotation = deg;
+                faceRotationCandidate = -1;
+                faceRotationHits = 0;
+            }
+            return faces;
+        });
+    }
+
+    /**
+     * Faces that count as a person (build 2026121218): a face much smaller than the largest one (a photo or a
+     * poster behind the student, a face on a screen) is not counted. Admin "Second face minimum size" (% of the
+     * width of the largest face; 0 = every face counts).
+     *
+     * @param {Array} faces Faces of one check.
+     * @returns {number}
+     */
+    function countRealFaces(faces) {
+        var widths = faces.map(function(f) {
+            return (f.topLeft && f.bottomRight) ? Math.abs(f.bottomRight[0] - f.topLeft[0]) : 0;
+        });
+        var biggest = Math.max.apply(null, widths);
+        if (!T.secondFaceMinPercent || !biggest) {
+            return faces.length;
+        }
+        return widths.filter(function(w) {
+            return w >= biggest * T.secondFaceMinPercent / 100;
+        }).length;
+    }
+
+    /**
+     * Alive signal (build 2026121218): tell the server the monitor is running, with the camera and the screen share
+     * on or off. Never an event; the report shows the minutes of the attempt that were watched.
+     */
+    function sendAlive() {
+        var cam = liveVideo && liveVideo.readyState >= 2 ? 1 : 0;
+        var screen = screenVideo && screenVideo.readyState >= 2 && screenVideo.videoWidth > 0 ? 1 : 0;
+        logEvent('alive', JSON.stringify({c: cam, s: screen})).catch(function() {
+            // A lost signal shows as a gap in the report.
+        });
+    }
+
+    /**
      * Load TF.js + BlazeFace in the background and start periodic face-direction checks.
      * If the student's face turns significantly, log an event and capture a screenshot.
      */
@@ -632,17 +955,28 @@ function(Ajax, I18n, Templates, Notification) {
             ? cfg.vendorBase + '/js/blazeface.min.js'
             : 'https://cdn.jsdelivr.net/npm/@tensorflow-models/blazeface@0.0.7/dist/blazeface.min.js';
 
-        loadScript(TFJS, function(err) {
-            if (err || !window.tf) {
-                return;
-            }
-            loadScript(FACE, function(e2) {
-                if (e2 || !window.blazeface) {
+        /**
+         * Old way, on the page itself (browsers without workers).
+         */
+        function loadOnPage() {
+            loadScript(TFJS, function(err) {
+                if (err || !window.tf) {
                     return;
                 }
-                loadFaceDetectModel();
+                loadScript(FACE, function(e2) {
+                    if (e2 || !window.blazeface) {
+                        return;
+                    }
+                    loadFaceDetectModel();
+                });
             });
-        });
+        }
+
+        if (window.Worker && window.Blob && window.URL && URL.createObjectURL) {
+            startFaceWorker(TFJS, FACE, loadOnPage);
+        } else {
+            loadOnPage();
+        }
     }
 
     /**
@@ -651,24 +985,44 @@ function(Ajax, I18n, Templates, Notification) {
      * indicates the student is looking significantly to the side.
      */
     function startFaceMonitor() {
+        // Only one timer, also when the worker fails later and the model is then loaded on the page.
+        if (faceMonitorStarted) {
+            return;
+        }
+        faceMonitorStarted = true;
+        // Turns already counted on the earlier pages of this attempt (build 2026121208).
+        loadFaceTurnTimes();
         // Never start a check while the previous one is still running (slow computers).
         var faceCheckBusy = false;
         setInterval(function() {
-            if (faceCheckBusy || !faceDetectModel || !liveVideo || liveVideo.readyState < 2) {
+            if (faceCheckBusy || (!faceDetectModel && !faceWorker) || !liveVideo || liveVideo.readyState < 2) {
+                // No camera picture or no face model: the exam is never left covered by the face block.
+                if (!faceCheckBusy) {
+                    noFaceCount = 0;
+                    hideFaceAwayOverlay(false);
+                }
                 return;
             }
             faceCheckBusy = true;
-            faceDetectModel.estimateFaces(liveVideo, false).then(function(faces) {
+            findFaces().then(function(faces) {
                 faceCheckBusy = false;
-                // No face in frame — student may have left the camera. Flag after "Face away
-                // seconds" of consecutive no-face polls to avoid false positives.
+                // Count of finished checks and faces in the last one, read by the QA robots.
+                window.tagproctoringFaceChecks = (window.tagproctoringFaceChecks || 0) + 1;
+                window.tagproctoringFacesSeen = faces ? faces.length : 0;
+                // No face in frame: the student left the camera. After "Face away seconds" of checks in a
+                // row without a face the exam is covered until the face is back (build 2026121207), and a
+                // "faceaway" event with a webcam photo is logged (at most once per "Face alert cooldown").
                 if (!faces || faces.length === 0) {
+                    if (noFaceCount === 0) {
+                        faceAwaySince = Date.now();
+                    }
                     noFaceCount++;
-                    if (noFaceCount >= polls(T.faceAwaySeconds)) {
+                    endFaceTurnRun();
+                    if (noFaceCount >= polls(T.faceAwaySeconds) && !faceAwayOverlay) {
+                        showFaceAwayOverlay();
                         var nowAway = Date.now();
                         if (nowAway - lastNoFaceShot > T.faceAlertCooldown * 1000) {
                             lastNoFaceShot = nowAway;
-                            noFaceCount = 0;
                             logEventWithEvidence('faceaway', I18n.get('ui_face_not_visible_for_seconds', T.faceAwaySeconds));
                         }
                     }
@@ -676,8 +1030,10 @@ function(Ajax, I18n, Templates, Notification) {
                 }
 
                 noFaceCount = 0; // Reset when face is visible again
+                hideFaceAwayOverlay(true);
 
-                if (faces.length > 1) {
+                var people = countRealFaces(faces);
+                if (people > 1) {
                     // A second person in frame: flag after "Second person seconds", at most once
                     // per "Face alert cooldown", with a webcam screenshot as evidence.
                     multiFaceCount++;
@@ -685,7 +1041,7 @@ function(Ajax, I18n, Templates, Notification) {
                             Date.now() - lastMultiFaceShot > T.faceAlertCooldown * 1000) {
                         lastMultiFaceShot = Date.now();
                         multiFaceCount = 0;
-                        logEventWithEvidence('multiplefaces', I18n.get('ui_faces_visible_in_the_camera', faces.length));
+                        logEventWithEvidence('multiplefaces', I18n.get('ui_faces_visible_in_the_camera', people));
                     }
                     return;
                 }
@@ -703,21 +1059,160 @@ function(Ajax, I18n, Templates, Notification) {
                 var turnValue = Number(cfg.faceTurnSensitivity);
                 var turnThreshold = Number.isFinite(turnValue) && turnValue > 0 ? turnValue : 0.3;
                 if (turnRatio > turnThreshold) {
+                    // One look to the side ("faceturn") is information only: students look around while
+                    // they think. A pattern is a violation (build 2026121207), see noteFaceTurnRun().
                     faceTurnCount++;
+                    faceTurnRunPolls++;
                     if (faceTurnCount >= polls(T.faceTurnSeconds) &&
                             Date.now() - lastFaceTurnShot > T.faceAlertCooldown * 1000) {
                         lastFaceTurnShot = Date.now();
                         faceTurnCount = 0;
                         logEventWithEvidence('faceturn', I18n.get('ui_face_turned_away_for_seconds', T.faceTurnSeconds));
                     }
+                    noteFaceTurnRun();
                 } else {
                     faceTurnCount = 0;
+                    endFaceTurnRun();
                 }
                 return;
             }).catch(function() {
                 faceCheckBusy = false;
+                // The face model failed: never leave the exam covered because of it.
+                noFaceCount = 0;
+                hideFaceAwayOverlay(false);
             });
         }, T.faceCheckInterval * 1000);
+    }
+
+    /**
+     * Turned-head pattern (build 2026121207): a violation "faceturnrepeat" with a webcam photo when the head
+     * stays turned for "Face turned too long" seconds without a break, or turns away "Face turns before a
+     * violation" times within "Face turns window" minutes. Each run of a turned head counts once.
+     */
+    function noteFaceTurnRun() {
+        if (!faceTurnRunCounted && faceTurnRunPolls >= polls(T.faceTurnSeconds)) {
+            faceTurnRunCounted = true;
+            var now = Date.now();
+            var windowMs = T.faceTurnRepeatMinutes * 60000;
+            faceTurnTimes = faceTurnTimes.filter(function(t) {
+                return now - t < windowMs;
+            });
+            faceTurnTimes.push(now);
+            if (T.faceTurnRepeatCount > 0 && faceTurnTimes.length >= T.faceTurnRepeatCount) {
+                faceTurnTimes = [];
+                logEventWithEvidence('faceturnrepeat', I18n.get('ui_face_turned_repeatedly',
+                    {count: T.faceTurnRepeatCount, minutes: T.faceTurnRepeatMinutes}));
+            }
+            saveFaceTurnTimes();
+        }
+        if (!faceTurnLongLogged && T.faceTurnLongSeconds > 0 && faceTurnRunPolls >= polls(T.faceTurnLongSeconds)) {
+            faceTurnLongLogged = true;
+            faceTurnTimes = [];
+            saveFaceTurnTimes();
+            logEventWithEvidence('faceturnrepeat', I18n.get('ui_face_turned_long', T.faceTurnLongSeconds));
+        }
+    }
+
+    /**
+     * Key of this attempt's turn times in the tab's session storage.
+     *
+     * @returns {string}
+     */
+    function faceTurnKey() {
+        return 'tagproctoring_faceturns_' + cfg.attemptid;
+    }
+
+    /**
+     * Read the turns counted on earlier pages of this attempt (each quiz page is a new page load).
+     */
+    function loadFaceTurnTimes() {
+        try {
+            var saved = JSON.parse(window.sessionStorage.getItem(faceTurnKey()) || '[]');
+            faceTurnTimes = Array.isArray(saved) ? saved.filter(function(t) {
+                return typeof t === 'number';
+            }) : [];
+        } catch (e) {
+            faceTurnTimes = [];
+        }
+    }
+
+    /**
+     * Keep the counted turns for the next page of this attempt.
+     */
+    function saveFaceTurnTimes() {
+        try {
+            window.sessionStorage.setItem(faceTurnKey(), JSON.stringify(faceTurnTimes));
+        } catch (e) {
+            // Storage blocked or full: the count then starts again on the next page.
+        }
+    }
+
+    /**
+     * The head is straight again (or no face is seen): the next turn is a new run.
+     */
+    function endFaceTurnRun() {
+        faceTurnRunPolls = 0;
+        faceTurnRunCounted = false;
+        faceTurnLongLogged = false;
+    }
+
+    /**
+     * Cover the exam while no face is seen on the camera (build 2026121207). Same look and lock as the
+     * side-panel block; it closes by itself when the face is back (see hideFaceAwayOverlay()).
+     */
+    function showFaceAwayOverlay() {
+        var overlay = document.createElement('div');
+        overlay.id = 'tagproctor-face-overlay';
+        overlay.className = 'tagproctor-blocker';
+        // Under the full-screen panel (999999), so "Return to Full Screen" stays on top and clickable.
+        overlay.style.cssText = [
+            'position:fixed;inset:0;z-index:999997',
+            'background:rgba(var(--tp-accent-dk-rgb),.97)',
+            'color:#fff',
+            'font-family:sans-serif',
+            'text-align:center',
+            'padding:32px'
+        ].join(';');
+        renderInto('monitor_message', {
+            title: I18n.get('ui_face_away_title'),
+            message: I18n.get('ui_face_away_message'),
+            subtitle: I18n.get('ui_face_away_subtitle')
+        }, overlay).catch(Notification.exception);
+        overlay.setAttribute('role', 'alertdialog');
+        overlay.setAttribute('aria-modal', 'true');
+        overlay.tabIndex = -1;
+        faceAwayOverlay = overlay;
+        document.body.appendChild(overlay);
+        setPageInert(true);
+        overlay.focus();
+    }
+
+    /**
+     * Remove the face block, if it is shown.
+     *
+     * @param {boolean} faceSeen True when the face is back on the camera: the time away is logged for the
+     *     reviewer as "faceback" (information only, no points).
+     */
+    function hideFaceAwayOverlay(faceSeen) {
+        if (!faceAwayOverlay) {
+            return;
+        }
+        faceAwayOverlay.remove();
+        faceAwayOverlay = null;
+        releasePageIfFree();
+        if (faceSeen) {
+            var secondsAway = Math.max(1, Math.round((Date.now() - faceAwaySince) / 1000));
+            logEvent('faceback', 'away=' + secondsAway);
+        }
+    }
+
+    /**
+     * Unlock the exam page when no block (second screen, side panel, no face) is shown any more.
+     */
+    function releasePageIfFree() {
+        if (!multiScreenOverlay && !sidePanelOverlay && !faceAwayOverlay) {
+            setPageInert(false);
+        }
     }
 
     /**
@@ -749,10 +1244,10 @@ function(Ajax, I18n, Templates, Notification) {
         style.textContent = [
             '#tagproctor-statusbar{',
             'position:fixed;top:0;left:0;right:0;height:44px;z-index:9998;',
-            'background:rgba(10,14,23,.95);backdrop-filter:blur(12px);',
-            'border-bottom:1px solid rgba(255,255,255,.08);',
+            'background:rgba(var(--tp-accent-rgb),.97);backdrop-filter:blur(12px);',
+            'border-bottom:2px solid var(--tp-accent-lt);',
             'display:flex;align-items:center;justify-content:space-between;',
-            'padding:0 20px;font-family:sans-serif;font-size:13px;color:#94a3b8;',
+            'padding:0 20px;font-family:sans-serif;font-size:13px;color:#c3cde0;',
             'box-shadow:0 2px 16px rgba(0,0,0,.5)}',
             '#tagproctor-statusbar .tp-sb-left{display:flex;align-items:center;gap:6px;',
             'font-size:13px;font-weight:700;color:#e2e8f0;letter-spacing:.01em}',
@@ -760,11 +1255,11 @@ function(Ajax, I18n, Templates, Notification) {
             '#tagproctor-statusbar .tp-sb-item{display:flex;align-items:center;gap:6px}',
             '#tagproctor-statusbar .tp-sb-dot{width:8px;height:8px;border-radius:50%;',
             'background:#6b7280;flex-shrink:0}',
-            '#tagproctor-statusbar .tp-sb-dot.active{background:#22c55e;',
+            '#tagproctor-statusbar .tp-sb-dot.active{background:var(--tp-accent-lt);',
             'animation:tp-sb-pulse 2s ease-in-out infinite}',
-            '@keyframes tp-sb-pulse{0%,100%{box-shadow:0 0 0 0 rgba(34,197,94,.5)}',
-            '50%{box-shadow:0 0 0 4px rgba(34,197,94,0)}}',
-            '#tagproctor-statusbar .tp-sb-timer{font-size:13px;color:#94a3b8;',
+            '@keyframes tp-sb-pulse{0%,100%{box-shadow:0 0 0 0 rgba(var(--tp-accent-lt-rgb),.5)}',
+            '50%{box-shadow:0 0 0 4px rgba(var(--tp-accent-lt-rgb),0)}}',
+            '#tagproctor-statusbar .tp-sb-timer{font-size:13px;color:#c3cde0;',
             'font-variant-numeric:tabular-nums}'
         ].join('');
         document.head.appendChild(style);
@@ -814,7 +1309,7 @@ function(Ajax, I18n, Templates, Notification) {
         } else {
             statusBarWebcamDot.className = 'tp-sb-dot';
             if (lbl) {
-                lbl.style.color = '#6b7280'; lbl.textContent = I18n.get('ui_webcam_inactive');
+                lbl.style.color = '#fcd34d'; lbl.textContent = I18n.get('ui_webcam_inactive');
             }
         }
     }
@@ -837,7 +1332,7 @@ function(Ajax, I18n, Templates, Notification) {
         } else {
             statusBarScreenDot.className = 'tp-sb-dot';
             if (lbl) {
-                lbl.style.color = '#6b7280'; lbl.textContent = I18n.get('ui_screen_share_stopped');
+                lbl.style.color = '#fcd34d'; lbl.textContent = I18n.get('ui_screen_share_stopped');
             }
         }
     }
@@ -890,6 +1385,10 @@ function(Ajax, I18n, Templates, Notification) {
             } else if (multiScreenOverlay) {
                 multiScreenOverlay.remove();
                 multiScreenOverlay = null;
+                releasePageIfFree();
+                // Tell the reviewer the exam was blocked and for how long (information only, no points).
+                var blocked = Math.max(1, Math.round((Date.now() - multiScreenSince) / 1000));
+                logEvent('multiplescreenoff', 'blocked=' + blocked);
             }
         };
         sync();
@@ -917,13 +1416,10 @@ function(Ajax, I18n, Templates, Notification) {
 
         var overlay = document.createElement('div');
         overlay.id = 'tagproctor-ms-overlay';
+        overlay.className = 'tagproctor-blocker';
         overlay.style.cssText = [
             'position:fixed;inset:0;z-index:1000000',
-            'background:rgba(0,0,0,.95)',
-            'display:flex',
-            'flex-direction:column',
-            'align-items:center',
-            'justify-content:center',
+            'background:rgba(var(--tp-accent-dk-rgb),.97)',
             'color:#fff',
             'font-family:sans-serif',
             'text-align:center',
@@ -934,8 +1430,140 @@ function(Ajax, I18n, Templates, Notification) {
             message: I18n.get('ui_a_second_screen_has_been_detected_you_must_disconnect_it_before_continuing'),
             subtitle: I18n.get('ui_once_disconnected_this_message_closes_and_you_can_continue')
         }, overlay).catch(Notification.exception);
+        overlay.setAttribute('role', 'alertdialog');
+        overlay.setAttribute('aria-modal', 'true');
+        overlay.tabIndex = -1;
         multiScreenOverlay = overlay;
+        multiScreenSince = Date.now();
         document.body.appendChild(overlay);
+        // The keyboard must not reach the exam behind the overlay (Tab, Enter, Space).
+        setPageInert(true);
+        overlay.focus();
+    }
+
+    /**
+     * Make everything on the page except the second-monitor overlay unreachable (or reachable again).
+     *
+     * @param {boolean} on True to lock the page behind the overlay.
+     */
+    function setPageInert(on) {
+        Array.prototype.forEach.call(document.body.children, function(el) {
+            // The full-screen panel stays usable: its button is the way back to the exam.
+            if (el === multiScreenOverlay || el === sidePanelOverlay || el === faceAwayOverlay ||
+                    el.id === 'tagproctor-fs-overlay') {
+                return;
+            }
+            if (on && !el.inert) {
+                el.inert = true;
+                el.setAttribute('data-tagproctor-inert', '1');
+            } else if (!on && el.getAttribute('data-tagproctor-inert')) {
+                el.inert = false;
+                el.removeAttribute('data-tagproctor-inert');
+            }
+        });
+        if (on && !tabTrapAdded) {
+            // Tab would move the focus out of the locked page into the browser bar (= "left the exam window").
+            tabTrapAdded = true;
+            document.addEventListener('keydown', function(e) {
+                var blocker = multiScreenOverlay || sidePanelOverlay || faceAwayOverlay;
+                if (blocker && e.key === 'Tab') {
+                    e.preventDefault();
+                    blocker.focus();
+                }
+            }, true);
+        }
+        if (on && document.activeElement && document.activeElement !== document.body &&
+                !(multiScreenOverlay && multiScreenOverlay.contains(document.activeElement)) &&
+                !(sidePanelOverlay && sidePanelOverlay.contains(document.activeElement)) &&
+                !(faceAwayOverlay && faceAwayOverlay.contains(document.activeElement))) {
+            document.activeElement.blur();
+        }
+    }
+
+    /**
+     * Whether a side panel or side-docked developer tools take part of the full-screen exam page.
+     *
+     * In full screen the page should fill the screen. A browser side panel (Grammarly AI chat, Chrome's
+     * own side panel, an assistant extension) or DevTools docked at the side leave it narrower. Page zoom
+     * changes width and height together, so the page's width/height ratio is compared with the
+     * screen's: more than 5% NARROWER = something is open next to the exam (1.0.24 build 2026121201).
+     * A page that is only shorter (a browser bar at the top, the MacBook notch, DevTools at the bottom)
+     * does not count: it made the page look 5.5% "wider" in the robots' browser and blocked the exam
+     * (build 2026121202).
+     *
+     * @returns {boolean} True when a panel is open next to the exam in full screen.
+     */
+    function sidePanelOpen() {
+        if (!inFullscreen() || !window.screen || !window.screen.width || !window.screen.height ||
+                !window.innerWidth || !window.innerHeight) {
+            return false;
+        }
+        var ratio = (window.innerWidth / window.innerHeight) / (window.screen.width / window.screen.height);
+        return ratio < 0.95;
+    }
+
+    /**
+     * Block the exam while a side panel or DevTools is open next to it in full screen.
+     *
+     * Same behaviour as the second-screen block: the page is covered and locked, a "devtools" event
+     * with a screenshot is logged once each time the panel opens, and the block closes by itself when
+     * the panel is closed (or full screen is left: the full-screen panel then takes over).
+     * Two checks in a row are needed, so the short resize when entering full screen is not counted.
+     */
+    function detectSidePanel() {
+        var seen = 0;
+        var sync = function() {
+            if (sidePanelOpen()) {
+                seen++;
+                if (seen >= 2 && !sidePanelOverlay) {
+                    showSidePanelOverlay();
+                }
+            } else {
+                seen = 0;
+                if (sidePanelOverlay) {
+                    sidePanelOverlay.remove();
+                    sidePanelOverlay = null;
+                    releasePageIfFree();
+                }
+            }
+        };
+        window.addEventListener('resize', function() {
+            setTimeout(sync, 700);
+        });
+        setInterval(sync, 1000);
+    }
+
+    /**
+     * Render the blocking screen for an open side panel and log it (once per opening).
+     */
+    function showSidePanelOverlay() {
+        var detail = I18n.get('ui_side_panel_open_detail') + ' ' + window.innerWidth + 'x' + window.innerHeight +
+            ' / ' + window.screen.width + 'x' + window.screen.height;
+        logEventWithEvidence('devtools', detail);
+
+        var overlay = document.createElement('div');
+        overlay.id = 'tagproctor-sp-overlay';
+        overlay.className = 'tagproctor-blocker';
+        overlay.style.cssText = [
+            'position:fixed;inset:0;z-index:1000000',
+            'background:rgba(var(--tp-accent-dk-rgb),.97)',
+            'color:#fff',
+            'font-family:sans-serif',
+            'text-align:center',
+            'padding:32px'
+        ].join(';');
+        renderInto('monitor_message', {
+            title: I18n.get('ui_side_panel_title'),
+            message: I18n.get('ui_side_panel_message'),
+            subtitle: I18n.get('ui_side_panel_subtitle')
+        }, overlay).catch(Notification.exception);
+        overlay.setAttribute('role', 'alertdialog');
+        overlay.setAttribute('aria-modal', 'true');
+        overlay.tabIndex = -1;
+        sidePanelOverlay = overlay;
+        document.body.appendChild(overlay);
+        setPageInert(true);
+        overlay.focus();
     }
 
     /**
@@ -961,6 +1589,11 @@ function(Ajax, I18n, Templates, Notification) {
     var pageUnloading = false;
     var away = {open: false, type: '', timer: null, signals: {}, closedType: '', closedAt: 0};
     var awayCounts = {tabswitch: 0, windowblur: 0, fullscreenexit: 0};
+    // Build 2026121207: the full-screen panel names the real reason of the departure, with the same count
+    // as the report. lastAway = the departure logged since full screen was last on; fsOverlayRefresh redraws
+    // the panel once logAway() has decided the reason (about 1 s after the full-screen exit).
+    var lastAway = null;
+    var fsOverlayRefresh = null;
 
     /**
      * Note one away signal from the browser.
@@ -987,9 +1620,24 @@ function(Ajax, I18n, Templates, Notification) {
     }
 
     /**
-     * Decide what the student did by the page state now, or by the confirmed signals if the student is already back.
+     * Whether the exam page is in full screen now.
+     * @returns {boolean}
      */
-    function logAway() {
+    function inFullscreen() {
+        return !!(document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement);
+    }
+
+    /**
+     * Decide what the student did (by the page state now) and log it once.
+     *
+     * A click on Chrome's "sharing your screen" bar (a separate small browser window) takes the focus
+     * away from the exam while the page stays visible and in full screen. So a focus loss with the page
+     * visible and full screen kept gets a second look 1.5 s later (about 3 s after the click): focus back
+     * by then = a brief click outside the exam, logged as "briefblur" for information only (no points).
+     *
+     * @param {boolean} secondLook True on the second look at a short focus loss.
+     */
+    function logAway(secondLook) {
         var signals = away.signals;
         away.timer = null;
         away.signals = {};
@@ -1004,7 +1652,18 @@ function(Ajax, I18n, Templates, Notification) {
         } else if (signals.fsexit) {
             type = 'fullscreenexit';
         } else {
-            return; // No confirmed signal (a system dialog took the focus briefly): nothing to record.
+            if (secondLook === true) {
+                logEvent('briefblur', I18n.get('ui_brief_blur_detail'));
+            }
+            return; // Focus came straight back (system dialog): nothing to record.
+        }
+        if (type === 'windowblur' && secondLook !== true && !signals.fsexit && inFullscreen()) {
+            // Keep collecting signals (noteAway adds to them) and look again shortly.
+            away.signals = signals;
+            away.timer = setTimeout(function() {
+                logAway(true);
+            }, 1500);
+            return;
         }
         away.open = true;
         away.type = type;
@@ -1022,6 +1681,10 @@ function(Ajax, I18n, Templates, Notification) {
         }
         logEventWithEvidence(type, detail);
         backAtExam();
+        lastAway = {type: type, count: awayCounts[type]};
+        if (fsOverlayRefresh) {
+            fsOverlayRefresh();
+        }
     }
 
     /** The student is back: the next departure is a new violation. */
@@ -1035,6 +1698,9 @@ function(Ajax, I18n, Templates, Notification) {
             away.open = false;
             away.closedType = away.type;
             away.closedAt = Date.now();
+            if (fs) {
+                lastAway = null;
+            }
         }
     }
 
@@ -1082,27 +1748,546 @@ function(Ajax, I18n, Templates, Notification) {
         });
     }
 
+    // Browser-extension diagnostic (setting "extensiondiag", off by default; for TEST): lists what browser
+    // extensions add to the exam page (element names, ids, classes, page attributes; never page text), so AI
+    // side-panel extensions can be recognised later. Information only, no points, no screenshot.
+    var extDiagLast = '';
+    var EXT_DIAG_SKIP = {SCRIPT: 1, STYLE: 1, LINK: 1, NOSCRIPT: 1, TEMPLATE: 1, META: 1};
+
     /**
-     * Log copy, paste, and cut events.
+     * Short signature of an element: tag#id.class1.class2 (+ [shadow] when it hosts an open shadow root).
+     *
+     * @param {Element} el Element.
+     * @returns {string} Signature.
      */
-    function detectCopyPaste() {
-        document.addEventListener("copy", function() {
-            logEventWithEvidence('copypaste', I18n.get('ui_copy_event'));
+    function extDiagSig(el) {
+        var s = el.tagName.toLowerCase();
+        if (el.id) {
+            s += '#' + el.id;
+        }
+        var cls = typeof el.className === 'string' ? el.className.trim().split(/\s+/).slice(0, 3).join('.') : '';
+        if (cls) {
+            s += '.' + cls;
+        }
+        if (el.shadowRoot) {
+            s += '[shadow]';
+        }
+        return s.slice(0, 80);
+    }
+
+    /**
+     * What is on the exam page besides Moodle: page attributes, top-level elements, custom elements, extension frames.
+     *
+     * @returns {string} Snapshot text.
+     */
+    function extensionSnapshot() {
+        var root = document.documentElement;
+        var names = function(el, prefix) {
+            return Array.prototype.map.call(el.attributes, function(a) {
+                return prefix + a.name;
+            });
+        };
+        var top = [];
+        Array.prototype.forEach.call(root.children, function(el) {
+            if (el !== document.head && el !== document.body && !EXT_DIAG_SKIP[el.tagName]) {
+                top.push('html>' + extDiagSig(el));
+            }
         });
-        document.addEventListener("paste", function() {
-            logEventWithEvidence('copypaste', I18n.get('ui_paste_event'));
+        Array.prototype.forEach.call(document.body.children, function(el) {
+            if (!EXT_DIAG_SKIP[el.tagName] && !/^(tagproctor|tagwiz)/i.test(el.id || '')) {
+                top.push(extDiagSig(el));
+            }
         });
-        document.addEventListener("cut", function() {
-            logEventWithEvidence('copypaste', I18n.get('ui_cut_event'));
+        var custom = {};
+        Array.prototype.forEach.call(document.querySelectorAll('*'), function(el) {
+            var t = el.tagName.toLowerCase();
+            if (t.indexOf('-') !== -1) {
+                custom[t] = (custom[t] || 0) + 1;
+            }
+        });
+        var frames = [];
+        Array.prototype.forEach.call(document.querySelectorAll('iframe'), function(f) {
+            var src = f.getAttribute('src') || '';
+            if (/^[a-z-]*extension:/i.test(src)) {
+                frames.push(src.split('/').slice(0, 3).join('/'));
+            }
+        });
+        return ['page attributes: ' + names(root, 'html:').concat(names(document.body, 'body:')).join(', '),
+            'top elements: ' + top.join(', '),
+            'custom elements: ' + Object.keys(custom).map(function(t) {
+                return t + ' x' + custom[t];
+            }).join(', '),
+            'extension frames: ' + frames.join(', ')].join(' | ').slice(0, 4000);
+    }
+
+    /**
+     * Log the extension snapshot 8 s and 45 s after the page opens (the second only when it changed).
+     */
+    function runExtensionDiag() {
+        [8000, 45000].forEach(function(ms) {
+            setTimeout(function() {
+                var snap;
+                try {
+                    snap = extensionSnapshot();
+                } catch (e) {
+                    return;
+                }
+                if (snap !== extDiagLast) {
+                    extDiagLast = snap;
+                    logEvent('extdiag', snap);
+                }
+            }, ms);
+        });
+    }
+
+    // Paste control and writing tools (1.0.24).
+    // - Text copied on the exam page may be pasted back: allowed, logged as information ("pasteinexam").
+    // - A paste or drop from outside the exam is blocked and reported ("copypaste", screenshot, points).
+    // - Grammarly and similar writing tools are switched off in the answer boxes. Found in the browser =
+    //   information only ("writingtoolfound"); when one tries to change an answer, it is blocked and reported
+    //   ("writingtool", screenshot, points).
+    // Only short fingerprints of copied text are kept (sessionStorage, this attempt), never the text.
+    var COPIED_KEY = 'tagproctoring_copied_';
+    var WRITING_TOOL_KEY = 'tagproctoring_writingtool_';
+    var MAX_COPIED = 100;
+    var copiedPrints = null;
+    var dragFromExam = false;
+    var writingToolFound = false;
+    var noticeEl = null;
+    var noticeTimer = null;
+    // Grammarly honours these attributes on an editable element (or an ancestor) and stays off there.
+    var WRITING_TOOLS_OFF = ['data-gramm', 'data-gramm_editor', 'data-enable-grammarly'];
+    var EDITABLE_SELECTOR = 'textarea, input[type=text], [contenteditable], body';
+
+    /**
+     * Collapse white space so a paste can be compared with what was copied.
+     *
+     * @param {string} text Raw text.
+     * @returns {string} Normalised text.
+     */
+    function normText(text) {
+        return String(text || '').replace(/\s+/g, ' ').trim();
+    }
+
+    /**
+     * Short fingerprint (length + two polynomial hashes modulo primes) of a normalised text,
+     * so the text itself is never kept. All products stay below 2^53, so the numbers are exact.
+     *
+     * @param {string} text Normalised text.
+     * @returns {string} Fingerprint.
+     */
+    function textPrint(text) {
+        var a = 7;
+        var b = 11;
+        for (var i = 0; i < text.length; i++) {
+            var c = text.charCodeAt(i);
+            a = (a * 131 + c) % 2147483647;
+            b = (b * 257 + c) % 1000000007;
+        }
+        return text.length + ':' + a.toString(36) + ':' + b.toString(36);
+    }
+
+    /**
+     * Fingerprints of text copied on the exam pages of this attempt.
+     *
+     * @returns {string[]} Fingerprints.
+     */
+    function copiedList() {
+        if (copiedPrints === null) {
+            copiedPrints = [];
+            try {
+                var saved = JSON.parse(sessionStorage.getItem(COPIED_KEY + cfg.attemptid) || '[]');
+                if (Array.isArray(saved)) {
+                    copiedPrints = saved;
+                }
+            } catch (e) { /* SessionStorage blocked or damaged: start empty */ }
+        }
+        return copiedPrints;
+    }
+
+    /**
+     * Remember that this text was copied on the exam page (fingerprint only).
+     *
+     * @param {string} text Copied text.
+     */
+    function rememberCopied(text) {
+        var t = normText(text);
+        if (!t) {
+            return;
+        }
+        var list = copiedList();
+        var print = textPrint(t);
+        if (list.indexOf(print) !== -1) {
+            return;
+        }
+        list.push(print);
+        if (list.length > MAX_COPIED) {
+            list.shift();
+        }
+        try {
+            sessionStorage.setItem(COPIED_KEY + cfg.attemptid, JSON.stringify(list));
+        } catch (e) { /* SessionStorage blocked: this page still remembers it */ }
+    }
+
+    /**
+     * Text selected in a document, also inside a text box.
+     *
+     * @param {Document} doc Exam page or editor frame document.
+     * @returns {string} Selected text.
+     */
+    function selectedText(doc) {
+        var a = doc.activeElement;
+        if (a && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT') && typeof a.selectionStart === 'number') {
+            return String(a.value || '').substring(a.selectionStart, a.selectionEnd);
+        }
+        var sel = doc.getSelection ? doc.getSelection() : null;
+        return sel ? sel.toString() : '';
+    }
+
+    /**
+     * Whether pasted text comes from the exam itself: copied on an exam page of this attempt,
+     * or found word for word in the questions and answers on this page.
+     *
+     * @param {string} text Pasted text.
+     * @returns {boolean} True when it comes from the exam.
+     */
+    function fromExam(text) {
+        var t = normText(text);
+        if (!t) {
+            return false;
+        }
+        if (copiedList().indexOf(textPrint(t)) !== -1) {
+            return true;
+        }
+        var form = document.getElementById('responseform') || document.body;
+        return normText(form.textContent).indexOf(t) !== -1;
+    }
+
+    /**
+     * Stop a paste, drop or text insertion before the editor sees it.
+     *
+     * @param {Event} e Event.
+     */
+    function stopInput(e) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+    }
+
+    /**
+     * Short message to the student at the bottom of the exam page.
+     *
+     * @param {string} text Message.
+     */
+    function showNotice(text) {
+        if (!noticeEl) {
+            noticeEl = document.createElement('div');
+            noticeEl.id = 'tagproctor-paste-notice';
+            noticeEl.setAttribute('role', 'alert');
+            noticeEl.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:999998;' +
+                'max-width:90vw;background:#7f1d1d;color:#fff;padding:12px 18px;border-radius:6px;' +
+                'font:600 15px/1.4 sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.3)';
+            document.body.appendChild(noticeEl);
+        }
+        noticeEl.textContent = text;
+        noticeEl.style.display = 'block';
+        clearTimeout(noticeTimer);
+        noticeTimer = setTimeout(function() {
+            noticeEl.style.display = 'none';
+        }, 6000);
+    }
+
+    /**
+     * A writing tool tried to change an answer: block it, tell the student, report it.
+     *
+     * @param {string} detail Event detail.
+     */
+    function writingToolBlocked(detail) {
+        showNotice(I18n.get('ui_writing_tool_notice'));
+        logEventWithEvidence('writingtool', detail);
+    }
+
+    /**
+     * Switch Grammarly off on every editable element inside root (and root itself).
+     *
+     * @param {Node} root Element or document to scan.
+     */
+    function switchOffWritingTools(root) {
+        if (!root || !root.querySelectorAll) {
+            return;
+        }
+        var els = Array.prototype.slice.call(root.querySelectorAll(EDITABLE_SELECTOR));
+        if (root.nodeType === 1 && root.matches(EDITABLE_SELECTOR)) {
+            els.push(root);
+        }
+        els.forEach(function(el) {
+            WRITING_TOOLS_OFF.forEach(function(attr) {
+                if (el.getAttribute(attr) !== 'false') {
+                    el.setAttribute(attr, 'false');
+                }
+            });
         });
     }
 
     /**
-     * Prevent and log right-click context-menu events.
+     * Report once per attempt when Grammarly is present in this browser (it stays switched off).
+     *
+     * @param {Document} doc Exam page or editor frame document.
+     */
+    function checkWritingTools(doc) {
+        if (writingToolFound || !doc || !doc.querySelector) {
+            return;
+        }
+        if (doc.querySelector(AiExtensions.writingToolSelector)) {
+            writingToolFound = true;
+            // Every quiz page is a new page load: report it on the first page only (this attempt).
+            var key = WRITING_TOOL_KEY + cfg.attemptid;
+            try {
+                if (sessionStorage.getItem(key) === '1') {
+                    return;
+                }
+                sessionStorage.setItem(key, '1');
+            } catch (e) {
+                // Session storage blocked: report on this page.
+            }
+            // Build 2026121213 (Andrei): installed only = information, no screenshot, no points.
+            showNotice(I18n.get('ui_writing_tool_notice'));
+            logEvent('writingtoolfound', I18n.get('ui_writing_tool_found'));
+        }
+    }
+
+    /**
+     * AI browser extensions (Monica, Sider): the wizard does not let the exam start while one is switched on. If one
+     * shows up on an exam page anyway (switched on after the start), report it once per attempt with a screenshot.
+     */
+    function detectAiExtensions() {
+        var key = 'tagproctoring_aiextension_' + cfg.attemptid;
+        var look = setInterval(function() {
+            var names = AiExtensions.found(document);
+            if (!names.length) {
+                return;
+            }
+            clearInterval(look);
+            try {
+                // Every quiz page is a new page load: report it on the first page only (this attempt).
+                if (sessionStorage.getItem(key) === '1') {
+                    return;
+                }
+                sessionStorage.setItem(key, '1');
+            } catch (e) {
+                // Session storage blocked: report on this page.
+            }
+            var list = names.join(', ');
+            showNotice(I18n.get('ui_ai_extension_notice', list));
+            logEventWithEvidence('aiextension', I18n.get('ui_ai_extension_found', list));
+        }, 5000);
+    }
+
+    /**
+     * Copy or cut on the exam page: remember the text (fingerprint) and log it as information.
+     *
+     * @param {ClipboardEvent} e Event.
+     * @param {Document} doc Document the event happened in.
+     */
+    function onCopy(e, doc) {
+        // Keyboard focus can stay in an editor frame while the text is selected on the page around it.
+        var text = selectedText(doc) || (doc !== document ? selectedText(document) : '');
+        if (!normText(text)) {
+            return; // Ctrl+C with nothing selected.
+        }
+        rememberCopied(text);
+        logEvent('copyinexam', I18n.get(e.type === 'cut' ? 'ui_cut_in_exam' : 'ui_copied_in_exam', normText(text).length));
+    }
+
+    /**
+     * Paste: allowed when the text comes from the exam, otherwise blocked and reported.
+     *
+     * @param {ClipboardEvent} e Event.
+     */
+    function onPaste(e) {
+        var data = e.clipboardData;
+        var text = data ? data.getData('text/plain') : '';
+        var files = data && data.files ? data.files.length : 0;
+        var html = data ? data.getData('text/html') : '';
+        var len = normText(text).length;
+        if (!e.isTrusted) {
+            // A script or browser extension (for example Grammarly), not the student's keyboard.
+            stopInput(e);
+            writingToolBlocked(I18n.get('ui_writing_tool_insert_blocked', len));
+            return;
+        }
+        if (!len && !files && !html) {
+            return; // Empty clipboard: nothing gets pasted, nothing to report.
+        }
+        if (!files && len && fromExam(text)) {
+            logEvent('pasteinexam', I18n.get('ui_paste_in_exam', len));
+            return;
+        }
+        stopInput(e);
+        showNotice(I18n.get('ui_paste_blocked_notice'));
+        logEventWithEvidence('copypaste', I18n.get('ui_paste_outside_blocked', len));
+    }
+
+    /**
+     * Drag and drop of text or files: same rules as paste (a drag inside the exam page is allowed).
+     *
+     * @param {DragEvent} e Event.
+     */
+    function onDrop(e) {
+        var dt = e.dataTransfer;
+        var text = dt ? dt.getData('text/plain') : '';
+        var files = dt && dt.files ? dt.files.length : 0;
+        var len = normText(text).length;
+        if (!e.isTrusted) {
+            // A script or browser extension, not the student's mouse.
+            stopInput(e);
+            writingToolBlocked(I18n.get('ui_writing_tool_insert_blocked', len));
+            return;
+        }
+        if (dragFromExam || (!text && !files)) {
+            return;
+        }
+        if (!files && len && fromExam(text)) {
+            logEvent('pasteinexam', I18n.get('ui_paste_in_exam', len));
+            return;
+        }
+        stopInput(e);
+        showNotice(I18n.get('ui_paste_blocked_notice'));
+        logEventWithEvidence('copypaste', I18n.get('ui_drop_outside_blocked', len));
+    }
+
+    /**
+     * Text replaced by a writing tool (Grammarly suggestions, autocorrect) or input made up by a script:
+     * blocked and reported.
+     *
+     * @param {InputEvent} e Event.
+     */
+    function onBeforeInput(e) {
+        if (e.inputType === 'insertReplacementText') {
+            stopInput(e);
+            writingToolBlocked(I18n.get('ui_writing_tool_replace_blocked'));
+        } else if (!e.isTrusted) {
+            // Text input made up by a script or browser extension, not typed by the student.
+            stopInput(e);
+            writingToolBlocked(I18n.get('ui_writing_tool_insert_blocked', normText(e.data).length));
+        }
+    }
+
+    /**
+     * Watch one window (the exam page or an editor frame such as TinyMCE) for copy, paste and drop.
+     *
+     * @param {Window} win Window.
+     * @param {Document} doc Its document.
+     */
+    function watchClipboard(win, doc) {
+        win.addEventListener('copy', function(e) {
+            onCopy(e, doc);
+        }, true);
+        win.addEventListener('cut', function(e) {
+            onCopy(e, doc);
+        }, true);
+        win.addEventListener('paste', onPaste, true);
+        win.addEventListener('dragstart', function() {
+            dragFromExam = true;
+        }, true);
+        win.addEventListener('dragend', function() {
+            dragFromExam = false;
+        }, true);
+        win.addEventListener('drop', onDrop, true);
+        win.addEventListener('beforeinput', onBeforeInput, true);
+    }
+
+    /**
+     * Hook an editor frame (TinyMCE) once its document is ready; frames from other sites are skipped.
+     *
+     * @param {HTMLIFrameElement} frame Frame.
+     */
+    function watchFrame(frame) {
+        var hook = function() {
+            try {
+                var win = frame.contentWindow;
+                var doc = frame.contentDocument;
+                if (!win || !doc || !doc.body) {
+                    return;
+                }
+                switchOffWritingTools(doc);
+                checkWritingTools(doc);
+                if (win.tagproctoringWatched) {
+                    return;
+                }
+                win.tagproctoringWatched = true;
+                watchClipboard(win, doc);
+            } catch (e) { /* Frame from another site: not an answer box */ }
+        };
+        if (!frame.tagproctoringLoadHook) {
+            frame.tagproctoringLoadHook = true;
+            frame.addEventListener('load', hook);
+        }
+        hook();
+    }
+
+    /**
+     * Paste control and writing tools for the exam page, its editors and editors added later.
+     */
+    function detectCopyPaste() {
+        watchClipboard(window, document);
+        switchOffWritingTools(document);
+        document.querySelectorAll('iframe').forEach(watchFrame);
+        checkWritingTools(document);
+        if (window.MutationObserver) {
+            new MutationObserver(function(mutations) {
+                mutations.forEach(function(m) {
+                    m.addedNodes.forEach(function(node) {
+                        if (node.nodeType !== 1) {
+                            return;
+                        }
+                        switchOffWritingTools(node);
+                        if (node.tagName === 'IFRAME') {
+                            watchFrame(node);
+                        } else if (node.querySelectorAll) {
+                            node.querySelectorAll('iframe').forEach(watchFrame);
+                        }
+                    });
+                });
+            }).observe(document.documentElement, {childList: true, subtree: true});
+        }
+        // Grammarly marks the page a little after it loads; look again every few seconds until found.
+        var lookAgain = setInterval(function() {
+            if (writingToolFound) {
+                clearInterval(lookAgain);
+                return;
+            }
+            checkWritingTools(document);
+            document.querySelectorAll('iframe').forEach(function(frame) {
+                try {
+                    checkWritingTools(frame.contentDocument);
+                } catch (e) { /* Frame from another site */ }
+            });
+        }, 5000);
+    }
+
+    /**
+     * Whether an element is an answer box or a notes box (text area, text field or editor).
+     *
+     * @param {EventTarget} target Element that was clicked.
+     * @returns {boolean} True inside an answer or notes box.
+     */
+    function inAnswerBox(target) {
+        var el = target && target.nodeType === 1 ? target : (target && target.parentElement);
+        return !!(el && el.closest && el.closest('textarea, input, [contenteditable="true"], [contenteditable=""], ' +
+            '.editor_atto_content, .tox-edit-area'));
+    }
+
+    /**
+     * Prevent right-click menus. Build 2026121210 (Andrei): a right-click in an answer or notes box (usually the
+     * spelling suggestions) is information only, without a screenshot; elsewhere on the page it is reported as before.
      */
     function detectContextMenu() {
         document.addEventListener("contextmenu", function(e) {
             e.preventDefault();
+            if (inAnswerBox(e.target)) {
+                logEvent('rightclickanswer', I18n.get('ui_right_click_answer'));
+                return;
+            }
             logEventWithEvidence('contextmenu', I18n.get('ui_right_click_detected'));
         });
     }
@@ -1116,13 +2301,10 @@ function(Ajax, I18n, Templates, Notification) {
         var exitCount = 0;
         var overlay = document.createElement('div');
         overlay.id = 'tagproctor-fs-overlay';
+        overlay.className = 'tagproctor-blocker';
         overlay.style.cssText = [
             'position:fixed;inset:0;z-index:999999',
-            'background:rgba(0,0,0,.92)',
-            'display:flex',
-            'flex-direction:column',
-            'align-items:center',
-            'justify-content:center',
+            'background:rgba(var(--tp-accent-dk-rgb),.97)',
             'color:#fff',
             'font-family:sans-serif',
             'text-align:center',
@@ -1192,35 +2374,37 @@ function(Ajax, I18n, Templates, Notification) {
                 msg = I18n.get('ui_this_exam_must_be_taken_in_full_screen_with_screen_sharing_active');
                 sub = I18n.get('monitor_select_screen');
                 btnText = I18n.get('ui_enter_full_screen');
-                btnBg = '#334155';
-                borderCol = 'rgba(51,65,85,.55)';
-                panelBg = 'rgba(51,65,85,.18)';
-            } else if (exitCount === 1) {
-                title = I18n.get('ui_exam_monitoring_alert');
-                msg = I18n.get('ui_you_exited_fullscreen_this_has_been_recorded_as_a_violation');
-                sub = I18n.get('ui_please_return_to_fullscreen_immediately_to_continue_your_exam');
-                btnText = I18n.get('ui_return_to_full_screen');
-                btnBg = '#b45309';
-                borderCol = 'rgba(234,179,8,.60)';
-                panelBg = 'rgba(234,179,8,.10)';
-            } else if (exitCount === 2) {
-                title = I18n.get('ui_repeated_violation_recorded');
-                msg = I18n.get('monitor_repeated', exitCount);
-                sub = I18n.get('ui_return_to_fullscreen_immediately_to_continue_your_exam');
-                btnText = I18n.get('ui_return_to_full_screen_now');
-                btnBg = '#c2410c';
-                borderCol = 'rgba(249,115,22,.65)';
-                panelBg = 'rgba(249,115,22,.12)';
+                btnBg = 'var(--tp-accent-ink)';
+                borderCol = 'rgba(var(--tp-accent-lt-rgb),.55)';
+                panelBg = 'rgba(var(--tp-accent-lt-rgb),.10)';
+                countLine = I18n.get('monitor_begin');
             } else {
-                title = I18n.get('ui_critical_multiple_violations');
-                msg = I18n.get('monitor_critical', exitCount);
-                sub = I18n.get('ui_further_violations_will_result_in_your_exam_being_flagged_for_review');
-                btnText = I18n.get('ui_return_to_full_screen_now');
-                btnBg = '#b91c1c';
-                borderCol = 'rgba(239,68,68,.70)';
-                panelBg = 'rgba(239,68,68,.14)';
+                // Departures recorded so far (left the page, clicked away, left full screen): the same
+                // numbers the report shows. The current one may still be on its way (logAway, ~1 s).
+                var total = Math.max(1, awayCounts.tabswitch + awayCounts.windowblur + awayCounts.fullscreenexit);
+                var level = Math.min(total, 3) - 1;
+                title = I18n.get(['ui_exam_monitoring_alert', 'ui_repeated_violation_recorded',
+                    'ui_critical_multiple_violations'][level]);
+                msg = lastAway ? I18n.get('monitor_away_' + lastAway.type, lastAway.count) :
+                    I18n.get('monitor_away_fullscreen_now');
+                sub = I18n.get(['monitor_level_recorded', 'monitor_level_review', 'monitor_level_flagged'][level]) +
+                    ' ' + I18n.get('monitor_away_hint');
+                btnText = I18n.get(total >= 2 ? 'ui_return_to_full_screen_now' : 'ui_return_to_full_screen');
+                if (total >= 3) {
+                    btnBg = '#b91c1c';
+                    borderCol = 'rgba(239,68,68,.70)';
+                    panelBg = 'rgba(239,68,68,.14)';
+                } else if (total === 2) {
+                    btnBg = '#c2410c';
+                    borderCol = 'rgba(249,115,22,.65)';
+                    panelBg = 'rgba(249,115,22,.12)';
+                } else {
+                    btnBg = '#b45309';
+                    borderCol = 'rgba(234,179,8,.60)';
+                    panelBg = 'rgba(234,179,8,.10)';
+                }
+                countLine = I18n.get('monitor_departures_count', total);
             }
-            countLine = exitCount > 0 ? I18n.get('monitor_violation_count', exitCount) : I18n.get('monitor_begin');
             renderInto('monitor_fullscreen', {
                 title: title, message: msg, subtitle: sub, count: countLine,
                 button: btnText, buttonbg: btnBg, border: borderCol, panelbg: panelBg
@@ -1246,6 +2430,7 @@ function(Ajax, I18n, Templates, Notification) {
                           document.mozFullScreenElement);
             if (isFs) {
                 enteredFullscreen = true;
+                lastAway = null;
                 overlay.style.display = 'none';
             } else {
                 if (awaitingScreenShare) {
@@ -1274,6 +2459,13 @@ function(Ajax, I18n, Templates, Notification) {
             renderOverlay();
             overlay.style.display = 'flex';
         });
+
+        // Redraw the panel with the real reason once the departure is logged (logAway()).
+        fsOverlayRefresh = function() {
+            if (overlay.style.display !== 'none' && exitCount > 0) {
+                renderOverlay();
+            }
+        };
 
         // Show the overlay immediately on load.
         onFsChange();
@@ -1357,10 +2549,10 @@ function(Ajax, I18n, Templates, Notification) {
         logEvent('capabilitywarning', title + ': ' + detectBrowser() + (mobile ? '' : ' - ' + caps.missing.join(', ')));
 
         var overlay = document.createElement('div');
+        overlay.className = 'tagproctor-blocker';
         overlay.style.cssText = [
             'position:fixed;inset:0;z-index:1000001',
-            'background:rgba(0,0,0,.96)',
-            'display:flex;flex-direction:column;align-items:center;justify-content:center',
+            'background:rgba(var(--tp-accent-dk-rgb),.97)',
             'color:#fff;font-family:sans-serif;text-align:center;padding:32px'
         ].join(';');
         renderInto('monitor_message', {title: title, message: msg, subtitle: sub}, overlay)
@@ -1376,6 +2568,9 @@ function(Ajax, I18n, Templates, Notification) {
         var threshold = T.devtoolsSizeThreshold;
         var devToolsOpen = false;
         setInterval(function() {
+            if (inFullscreen()) {
+                return; // Checked by detectSidePanel(), which also blocks the exam.
+            }
             var widthDiff = window.outerWidth - window.innerWidth;
             var heightDiff = window.outerHeight - window.innerHeight;
             if (widthDiff > threshold || heightDiff > threshold) {
@@ -1408,16 +2603,30 @@ function(Ajax, I18n, Templates, Notification) {
                 return;
             }
 
-            // Admin "Timings and limits"; a missing or non-positive value falls back to the default.
+            // Admin "Timings and limits"; a missing or non-positive value falls back to the default,
+            // except the turned-head pattern limits, where 0 switches that check off.
+            var zeroMeansOff = ['faceTurnLongSeconds', 'faceTurnRepeatCount', 'secondFaceMinPercent', 'aliveSeconds'];
             Object.keys(TIMING_DEFAULTS).forEach(function(k) {
                 var v = cfg.timings ? parseInt(cfg.timings[k], 10) : NaN;
-                T[k] = Number.isFinite(v) && (v > 0 || (v === 0 && k === 'eventShotGraceMs'))
-                    ? v : TIMING_DEFAULTS[k];
+                T[k] = Number.isFinite(v) && (v > 0 || (v === 0 && (k === 'eventShotGraceMs'
+                    || zeroMeansOff.indexOf(k) !== -1))) ? v : TIMING_DEFAULTS[k];
             });
 
             // Log browser and OS info once at session start so invigilators can
             // see what environment the student used without reading raw user-agent strings.
             logEvent('sessionstart', detectBrowser() + ' / ' + detectOS());
+
+            // Selfie and ID photo checks from the setup steps (recorder.js): refused tries and whether the photo
+            // was accepted only after them. Information for the reviewer, no points.
+            try {
+                ['selfie', 'idphoto'].forEach(function(kind) {
+                    var photoCheck = sessionStorage.getItem('tagproctoring_' + kind);
+                    if (photoCheck) {
+                        sessionStorage.removeItem('tagproctoring_' + kind);
+                        logEvent(kind + 'quality', photoCheck);
+                    }
+                });
+            } catch (e) { /* SessionStorage blocked */ }
 
             // Optional periodic webcam evidence: admin "Screenshot interval" (seconds; 0 = off,
             // minimum 10 when on) capped by "Max screenshots per attempt". Event-triggered captures
@@ -1431,6 +2640,13 @@ function(Ajax, I18n, Templates, Notification) {
                         capturePeriodic();
                     }
                 }, Math.max(periodicEvery, 10) * 1000);
+            }
+
+            // Alive signal (build 2026121218): every "Alive signal" seconds (10 to 60; 0 = off), the first one a few
+            // seconds after the page opened, when the camera is on.
+            if (T.aliveSeconds > 0) {
+                setTimeout(sendAlive, 5000);
+                setInterval(sendAlive, Math.min(60, Math.max(10, T.aliveSeconds)) * 1000);
             }
 
             // Reset quiz timer if the student just completed the pre-exam wizard.
@@ -1458,18 +2674,24 @@ function(Ajax, I18n, Templates, Notification) {
 
             createStatusBar();
             startWebcam();
-            // A screen-share stream cannot survive a page load, so every quiz page would ask the
-            // student to pick the screen again. The summary page ("Submit all and finish") keeps
-            // the webcam and event logging but does not re-ask for full screen + screen share.
-            if (document.body.id !== 'page-mod-quiz-summary') {
-                enforceFullscreen();
-            }
+            // A screen-share stream cannot survive a page load, so every quiz page asks the student to pick the
+            // screen again. Build 2026121216 (Andrei's TEST attempt 493): the summary page ("Submit all and
+            // finish") asks too. Without it a student could look at another tab there, with webcam pictures only,
+            // and then go back to the answers. From the exam page the summary opens in the same page (summary.js), so
+            // the share goes on and nothing is asked again.
+            enforceFullscreen();
+            Summary.init();
             detectMultipleScreens();
             detectScreenShare();
             detectTabSwitch();
             detectCopyPaste();
             detectContextMenu();
             detectDevTools();
+            detectSidePanel();
+            detectAiExtensions();
+            if (cfg.extensionDiag) {
+                runExtensionDiag();
+            }
 
             // Stop streams and remove hidden video elements when quiz is submitted.
             window.addEventListener("beforeunload", function() {

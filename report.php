@@ -153,6 +153,24 @@ if ($attemptids) {
     }
 }
 
+// Alive signal of the exam monitor per attempt (build 2026121218). Attempts started before it existed, or while
+// it is switched off, are not judged.
+$alivebyattempt = [];
+if ($attemptids) {
+    $aliverows = $DB->get_records_select(
+        'quizaccess_tagproctoring_alive',
+        "attemptid $insql2",
+        $inparams2,
+        '',
+        'id, attemptid, minutes'
+    );
+    foreach ($aliverows as $al) {
+        $alivebyattempt[(int) $al->attemptid] = (string) $al->minutes;
+    }
+}
+$alivesince = (int) get_config('quizaccess_tagproctoring', 'alivesince');
+$aliveon = quizaccess_tagproctoring_timing('alive_seconds') > 0;
+
 $setoverrideurl  = (new moodle_url('/mod/quiz/accessrule/tagproctoring/set_override.php'))->out(false);
 $deleteshotsurl  = (new moodle_url('/mod/quiz/accessrule/tagproctoring/delete_screenshots.php'))->out(false);
 $deleteeventsurl = (new moodle_url('/mod/quiz/accessrule/tagproctoring/delete_events.php'))->out(false);
@@ -245,10 +263,7 @@ foreach ($attempts as $attempt) {
 
     $earlierjs = [];
     foreach ($earlierbyuser[$uid] ?? [] as $old) {
-        $oldobjects = $old->scan_objects ? array_filter(
-            json_decode($old->scan_objects, true) ?: [],
-            static fn($count): bool => (int) $count >= $mindetections
-        ) : [];
+        $oldobjects = \quizaccess_tagproctoring\local\scan_record::shown_objects($old->scan_objects, $mindetections);
         $earlierjs[] = [
             'video_url' => quizaccess_tagproctoring_pluginfile_url($context, 'roomscan', $uid, $old->filename),
             'time' => (int) $old->timecreated,
@@ -281,10 +296,10 @@ foreach ($attempts as $attempt) {
         ),
         // Only objects seen in at least "ai_min_detections" intervals (the same threshold that
         // marks the scan suspicious); single-frame misdetections are not shown to the teacher.
-        'objects'             => $scan->scan_objects ? array_filter(
-            json_decode($scan->scan_objects, true) ?: [],
-            static fn($count): bool => (int) $count >= $mindetections
-        ) : [],
+        'objects'             => \quizaccess_tagproctoring\local\scan_record::shown_objects(
+            $scan->scan_objects,
+            $mindetections
+        ),
         'suspicious'          => !empty($scan->scan_suspicious),
         'face_match_verified' => isset($scan->face_match_verified) ? (int) $scan->face_match_verified : null,
         'face_match_distance' => isset($scan->face_match_distance) ? (float) $scan->face_match_distance : null,
@@ -314,6 +329,12 @@ foreach ($attempts as $attempt) {
     'risk_level'     => $risklevel,
     'override_valid' => $overridesbyattempt[(int) $attempt->id] ?? false,
     'reviewed'       => $reviewedbyattempt[(int) $attempt->id] ?? false,
+    'alive'          => quizaccess_tagproctoring_alive_summary(
+        $alivebyattempt[(int) $attempt->id] ?? (($aliveon && (int) $attempt->timestart >= $alivesince) ? '{}' : null),
+        (int) $attempt->timestart,
+        (int) $attempt->timefinish,
+        time()
+    ),
     'review_url' => (new moodle_url('/mod/quiz/review.php', ['attempt' => $attempt->id]))->out(),
     'scan' => $scanjs,
     'events' => $eventlist,
@@ -374,6 +395,7 @@ $templatectx = [
     'statreview'    => $statreview,
     'statvalid'     => $statvalid,
     'csvexporturl'  => $csvexporturl,
+    'paperallowed'  => quizaccess_tagproctoring_paper_allowed((int) $quiz->id),
 ];
 
 echo $OUTPUT->render_from_template('quizaccess_tagproctoring/report', $templatectx);

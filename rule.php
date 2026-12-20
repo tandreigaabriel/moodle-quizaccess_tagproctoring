@@ -139,7 +139,9 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
             'tagproctoring_rescanperattempt',
             get_string('rescanperattempt', 'quizaccess_tagproctoring')
         );
-        $mform->setDefault('tagproctoring_rescanperattempt', $existing ? (int) $existing->rescanperattempt : 0);
+        $mform->addHelpButton('tagproctoring_rescanperattempt', 'rescanperattempt', 'quizaccess_tagproctoring');
+        $mform->setDefault('tagproctoring_rescanperattempt', $existing
+            ? (int) $existing->rescanperattempt : quizaccess_tagproctoring_site_rescan_default());
         $mform->disabledIf('tagproctoring_rescanperattempt', 'tagproctoring_enabled', 'notchecked');
         $mform->disabledIf('tagproctoring_rescanperattempt', 'tagproctoring_enableroomscan', 'notchecked');
 
@@ -148,6 +150,34 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
         $mform->setDefault('tagproctoring_practicemode', $existing ? (int) $existing->practicemode : 0);
         $mform->disabledIf('tagproctoring_practicemode', 'tagproctoring_enabled', 'notchecked');
 
+        // ID photo step (on by default; some exams do not ask for an ID document).
+        $mform->addElement(
+            'advcheckbox',
+            'tagproctoring_requireidphoto',
+            get_string('requireidphoto', 'quizaccess_tagproctoring')
+        );
+        $mform->addHelpButton('tagproctoring_requireidphoto', 'requireidphoto', 'quizaccess_tagproctoring');
+        $mform->setDefault('tagproctoring_requireidphoto', $existing ? (int) $existing->requireidphoto : 1);
+        $mform->disabledIf('tagproctoring_requireidphoto', 'tagproctoring_enabled', 'notchecked');
+        $siteidphoto = get_config('quizaccess_tagproctoring', 'requireidphoto');
+        if ($siteidphoto !== false && !(int) $siteidphoto) {
+            // Site master switch is off: this checkbox has no effect until an administrator turns it on.
+            $mform->addElement(
+                'static',
+                'tagproctoring_idphotositeoff',
+                '',
+                get_string('requireidphoto_siteoff', 'quizaccess_tagproctoring')
+            );
+        }
+
+        // Blank sheet of paper for working out (build 2026121218): it depends on the exam; new exams follow the
+        // site default.
+        $mform->addElement('advcheckbox', 'tagproctoring_allowpaper', get_string('allowpaper', 'quizaccess_tagproctoring'));
+        $mform->addHelpButton('tagproctoring_allowpaper', 'allowpaper', 'quizaccess_tagproctoring');
+        $mform->setDefault('tagproctoring_allowpaper', ($existing && isset($existing->allowpaper))
+            ? (int) $existing->allowpaper : (int) get_config('quizaccess_tagproctoring', 'allowpaper'));
+        $mform->disabledIf('tagproctoring_allowpaper', 'tagproctoring_enabled', 'notchecked');
+
         if (!$licensed) {
             $mform->freeze([
                 'tagproctoring_practicemode',
@@ -155,6 +185,8 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
                 'tagproctoring_enableroomscan',
                 'tagproctoring_durationsec',
                 'tagproctoring_rescanperattempt',
+                'tagproctoring_requireidphoto',
+                'tagproctoring_allowpaper',
             ]);
         }
     }
@@ -176,14 +208,31 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
             $durationsec = $record ? (int) $record->durationsec : 0;
         }
 
+        // Not submitted while proctoring is off: keep what was saved before (new exam: the site setting), so the
+        // site setting still counts when proctoring is switched on later. Without a room scan there is none to redo.
+        if (isset($quiz->tagproctoring_rescanperattempt) || !empty($quiz->tagproctoring_enabled)) {
+            $rescan = !empty($quiz->tagproctoring_rescanperattempt) ? 1 : 0;
+        } else {
+            $rescan = $record ? (int) $record->rescanperattempt : quizaccess_tagproctoring_site_rescan_default();
+        }
+
         $data = (object) [
         'quizid'            => $quiz->id,
         'enabled'           => !empty($quiz->tagproctoring_enabled) ? 1 : 0,
         'enableroomscan'    => !empty($quiz->tagproctoring_enableroomscan) ? 1 : 0,
         'durationsec'       => $durationsec,
-        'rescanperattempt'  => !empty($quiz->tagproctoring_rescanperattempt) ? 1 : 0,
+        'rescanperattempt'  => $rescan,
         'practicemode'      => isset($quiz->tagproctoring_practicemode) ? (int) !empty($quiz->tagproctoring_practicemode)
             : ($record ? (int) $record->practicemode : 0),
+        // A disabled field is not submitted: keep what was saved before (default: ask for the ID photo).
+        'requireidphoto'    => isset($quiz->tagproctoring_requireidphoto)
+            ? (!empty($quiz->tagproctoring_requireidphoto) ? 1 : 0)
+            : ($record ? (int) $record->requireidphoto : 1),
+        // A disabled field is not submitted: keep what was saved before (default: the site setting).
+        'allowpaper'        => isset($quiz->tagproctoring_allowpaper)
+            ? (!empty($quiz->tagproctoring_allowpaper) ? 1 : 0)
+            : (($record && isset($record->allowpaper)) ? (int) $record->allowpaper
+                : (int) get_config('quizaccess_tagproctoring', 'allowpaper')),
         ];
 
         if ($record) {
@@ -305,7 +354,10 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
             return true;
         }
 
-        if ($scan && $scanok && !empty($scan->selfie_filename) && !empty($scan->idphoto_filename)) {
+        // The ID photo counts only when it is asked for (site switch + quiz setting).
+        $idok = !empty($scan->idphoto_filename)
+            || !\quizaccess_tagproctoring\local\scan_record::id_photo_required($quizid);
+        if ($scan && $scanok && !empty($scan->selfie_filename) && $idok) {
             return false;
         }
 
@@ -335,12 +387,25 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
         $quiz = $this->quizobj->get_quiz();
 
         // Render the wizard from the Mustache template.
-        $practice = \quizaccess_tagproctoring\local\scan_record::is_practice((int) $quiz->id);
-        $wizardhtml = $OUTPUT->render_from_template('quizaccess_tagproctoring/wizard', [
-            'practice' => $practice,
-            'demovideo' => quizaccess_tagproctoring_demo_video_url(),
-            'practicehello' => $practice ? get_string('wizard_practice_hello', 'quizaccess_tagproctoring', $USER->firstname) : '',
-        ]);
+        // Practice exam: a short welcome at the top of step 1.
+        $wizardcontext = ['practice' => false, 'aireviewnotice' => quizaccess_tagproctoring_aireview_studentnotice()];
+        $requireidphoto = \quizaccess_tagproctoring\local\scan_record::id_photo_required((int) $quiz->id);
+        $wizardcontext['noid'] = !$requireidphoto;
+        $wizardcontext['paperallowed'] = quizaccess_tagproctoring_paper_allowed((int) $quiz->id);
+        if (\quizaccess_tagproctoring\local\scan_record::is_practice((int) $quiz->id)) {
+            $wizardcontext['practice'] = true;
+            $wizardcontext['practicehello'] = get_string(
+                'wizard_practice_hello',
+                'quizaccess_tagproctoring',
+                $USER->firstname
+            );
+        }
+        // Room scan demonstration film uploaded in the plugin settings (none: the animated drawing is shown).
+        $demovideo = quizaccess_tagproctoring_demo_video_url();
+        if ($demovideo !== '') {
+            $wizardcontext['demovideo'] = $demovideo;
+        }
+        $wizardhtml = $OUTPUT->render_from_template('quizaccess_tagproctoring/wizard', $wizardcontext);
 
         $mform->addElement('html', $wizardhtml);
 
@@ -353,6 +418,7 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
         $enableroomscan = \quizaccess_tagproctoring\local\scan_record::room_scan_required($quizsetting) ? 1 : 0;
 
         $scanduration = quizaccess_tagproctoring_scan_duration($quizsetting ? (int) $quizsetting->durationsec : 0);
+        $scanvideo = quizaccess_tagproctoring_scan_video_settings();
 
         $aiconfidence = get_config('quizaccess_tagproctoring', 'ai_confidence_threshold');
         $aiconfidence = ($aiconfidence === false || $aiconfidence === '' || (float) $aiconfidence <= 0)
@@ -378,9 +444,17 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
                 ))->out(false),
                 'enableRoomScan'  => $enableroomscan,
                 'scanDuration'    => $scanduration,
+                'scanVideoKbps'   => $scanvideo['videokbps'],
+                'scanMaxBytes'    => $scanvideo['maxbytes'],
+                'scanFastRedo'    => $scanvideo['fastredo'],
+                'scanSlowLimit'   => $scanvideo['slowlimit'],
+                'scanRoomTurn'    => $scanvideo['roomturn'],
+                'scanConsecutive' => quizaccess_tagproctoring_scan_consecutive(),
+                'scanClearPhone'  => quizaccess_tagproctoring_clear_phone_confidence(),
                 'aiConfidence'    => $aiconfidence,
                 'flaggedObjects'  => $flaggedobjects,
                 'timings'         => quizaccess_tagproctoring_monitor_timings(),
+                'requireIdPhoto'  => $requireidphoto ? 1 : 0,
                 'behat'           => defined('BEHAT_SITE_RUNNING') ? 1 : 0,
         ];
         $mform->addElement('html', quizaccess_tagproctoring_json_config('recorder', $config));
@@ -434,7 +508,7 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
             return $errors;
         }
 
-        if (empty($scan->idphoto_filename)) {
+        if (empty($scan->idphoto_filename) && \quizaccess_tagproctoring\local\scan_record::id_photo_required($quizid)) {
             $errors['tagproctoring_complete'] =
             get_string('idphotorequired', 'quizaccess_tagproctoring');
             return $errors;
@@ -471,7 +545,7 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
      * @param moodle_page $page
      */
     public function setup_attempt_page($page) {
-        global $USER;
+        global $DB, $USER;
 
         if (is_siteadmin($USER)) {
             return;
@@ -486,6 +560,22 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
         if (empty($attemptid)) {
             return;
         }
+
+        // Moodle calls this on the review page too: monitor the exam only, never a student reading the results.
+        $state = $DB->get_field('quiz_attempts', 'state', [
+            'id' => (int) $attemptid,
+            'quiz' => (int) $this->quizobj->get_quiz()->id,
+            'userid' => (int) $USER->id,
+        ]);
+        if (!in_array($state, ['inprogress', 'overdue'], true)) {
+            return;
+        }
+
+        \quizaccess_tagproctoring\local\scan_record::link_unused(
+            (int) $this->quizobj->get_quiz()->id,
+            (int) $USER->id,
+            (int) $attemptid
+        );
 
         // Periodic captures are off (0) unless the admin sets an interval.
         $rawinterval = get_config('quizaccess_tagproctoring', 'screenshotinterval');
@@ -519,6 +609,7 @@ class quizaccess_tagproctoring extends quizaccess_tagproctoring_parent_class_ali
             'enableevents'        => $enableevents,
             'faceTurnSensitivity' => $faceturnsensitivity,
             'screenshotEvents'    => quizaccess_tagproctoring_screenshot_events(),
+            'extensionDiag'       => (int) get_config('quizaccess_tagproctoring', 'extensiondiag'),
             'screenshotMinGap'    => quizaccess_tagproctoring_screenshot_min_gap(),
             'timings'             => quizaccess_tagproctoring_monitor_timings(),
             'vendorBase'          => (new moodle_url(

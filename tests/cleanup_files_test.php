@@ -125,7 +125,7 @@ final class cleanup_files_test extends \advanced_testcase {
         global $DB;
         $this->resetAfterTest();
         $this->setAdminUser();
-        set_config('retentiondays', 30, 'quizaccess_tagproctoring');
+        set_config('retentiondays', 0, 'quizaccess_tagproctoring');
 
         $course = $this->getDataGenerator()->create_course();
         $quiz = $this->getDataGenerator()->create_module('quiz', ['course' => $course->id]);
@@ -146,6 +146,12 @@ final class cleanup_files_test extends \advanced_testcase {
             'quizid' => $quiz->id, 'userid' => $user->id, 'attemptid' => $missingattempt,
             'timecreated' => time(), 'eventtype' => 'tabswitch', 'detail' => '',
         ]);
+        $DB->insert_record('quizaccess_tagproctoring_overrides', (object) [
+            'attemptid' => $missingattempt, 'overriddenby' => $user->id, 'timecreated' => time(),
+        ]);
+        $DB->insert_record('quizaccess_tagproctoring_time', (object) [
+            'attemptid' => $missingattempt, 'quizid' => $quiz->id, 'userid' => $user->id, 'timecreated' => time(),
+        ]);
         // A fresh scan record without an attempt (student is still before the quiz) must survive.
         $scanid = $DB->insert_record('quizaccess_tagproctoring_scan', (object) [
             'quizid' => $quiz->id, 'userid' => $user->id, 'attemptid' => 0, 'timecreated' => time(),
@@ -158,6 +164,8 @@ final class cleanup_files_test extends \advanced_testcase {
 
         $this->assertSame(0, $DB->count_records('quizaccess_tagproctoring_screenshots'));
         $this->assertSame(0, $DB->count_records('quizaccess_tagproctoring_events'));
+        $this->assertSame(0, $DB->count_records('quizaccess_tagproctoring_overrides'));
+        $this->assertSame(0, $DB->count_records('quizaccess_tagproctoring_time'));
         $this->assertFalse($fs->file_exists($context->id, 'quizaccess_tagproctoring', 'screenshots', $user->id, '/', 'orphan.jpg'));
         $this->assertTrue($DB->record_exists('quizaccess_tagproctoring_scan', ['id' => $scanid]));
     }

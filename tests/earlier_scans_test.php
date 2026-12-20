@@ -51,7 +51,7 @@ final class earlier_scans_test extends \advanced_testcase {
             'scan_parts' => '{"room":0,"desk":15,"under":23}']);
         $this->assertTrue(local\scan_record::keep_earlier_roomscan($quizid, $userid));
         $this->assertFalse(local\scan_record::keep_earlier_roomscan($quizid, $userid));
-        $this->assertCount(1, local\scan_record::earlier_roomscans($quizid, $userid));
+        $this->assertCount(1, self::earlier($quizid, $userid));
         local\scan_record::upsert($quizid, $userid, ['filename' => 'roomscan_501_7_2000.webm', 'timecreated' => 2000,
             'scan_objects' => '', 'scan_suspicious' => 0, 'attemptid' => 0]);
 
@@ -59,7 +59,7 @@ final class earlier_scans_test extends \advanced_testcase {
         $this->assertTrue(local\scan_record::keep_earlier_roomscan($quizid, $userid));
         local\scan_record::upsert($quizid, $userid, ['filename' => 'roomscan_501_7_3000.webm', 'timecreated' => 3000]);
 
-        $earlier = local\scan_record::earlier_roomscans($quizid, $userid);
+        $earlier = self::earlier($quizid, $userid);
         $this->assertCount(2, $earlier);
         $this->assertSame('roomscan_501_7_1000.webm', $earlier[0]->filename);
         $this->assertEquals(1, $earlier[0]->scan_suspicious);
@@ -73,7 +73,7 @@ final class earlier_scans_test extends \advanced_testcase {
         // The current scan is the newest one; only one current row per student and quiz.
         $current = $DB->get_field('quizaccess_tagproctoring_scan', 'filename', ['quizid' => $quizid, 'userid' => $userid]);
         $this->assertSame('roomscan_501_7_3000.webm', $current);
-        $this->assertSame([], local\scan_record::earlier_roomscans($quizid, 8));
+        $this->assertSame([], self::earlier($quizid, 8));
     }
 
     /**
@@ -83,7 +83,23 @@ final class earlier_scans_test extends \advanced_testcase {
         $this->resetAfterTest();
         local\scan_record::upsert(502, 7, ['filename' => local\scan_record::PRACTICE_FILENAME]);
         $this->assertFalse(local\scan_record::keep_earlier_roomscan(502, 7));
-        $this->assertSame([], local\scan_record::earlier_roomscans(502, 7));
+        $this->assertSame([], self::earlier(502, 7));
+    }
+
+    /**
+     * Earlier room scans of a student on a quiz, oldest first.
+     *
+     * @param int $quizid Quiz id.
+     * @param int $userid Student id.
+     * @return \stdClass[]
+     */
+    private static function earlier(int $quizid, int $userid): array {
+        global $DB;
+        return array_values($DB->get_records(
+            'quizaccess_tagproctoring_scanhist',
+            ['quizid' => $quizid, 'userid' => $userid],
+            'timecreated ASC, id ASC'
+        ));
     }
 
     /**
