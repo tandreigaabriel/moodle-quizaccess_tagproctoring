@@ -51,6 +51,18 @@ Feature: Proctoring access, report link and readiness wizard steps
     Then I should not see "Proctoring Report"
 
   @javascript
+  Scenario: Grammarly blocks the secure exam until its extension marker disappears
+    Given the following "activities" exist:
+      | activity | name   | course | tagproctoring_enabled |
+      | quiz     | Quiz 1 | C1     | 1                     |
+    And quiz "Quiz 1" contains the following questions:
+      | question | page |
+      | TF1      | 1    |
+    And I am on the "Quiz 1" "quiz activity" page logged in as "student1"
+    When I press "Attempt quiz"
+    Then the Grammarly marker blocks the secure exam and its removal unblocks it
+
+  @javascript
   Scenario: With the room scan switched off, the wizard goes from the rules straight to the selfie
     Given the following "activities" exist:
       | activity | name   | course | tagproctoring_enabled | tagproctoring_enableroomscan |

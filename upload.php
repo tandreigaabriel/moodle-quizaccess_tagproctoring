@@ -87,12 +87,16 @@ try {
     $filename = \quizaccess_tagproctoring\local\scan_record::store_upload(
         $quizid,
         $filename,
-        static function () use ($fs, $USER, $quizid, $filename, $fileinfo, &$store, &$key, &$stored) {
+        static function () use ($fs, $USER, $quizid, $filename, $fileinfo, $extension, &$store, &$key, &$stored) {
             $store = \quizaccess_tagproctoring\local\media_stores::from_config();
             $stored = false;
             if ($store) {
                 $key = $store->object_key($quizid, (int) $USER->id, 'roomscan', $filename);
-                $stored = $store->put_file($key, $_FILES['video']['tmp_name'], 'video/webm');
+                $stored = $store->put_file(
+                    $key,
+                    $_FILES['video']['tmp_name'],
+                    \quizaccess_tagproctoring\local\media_validator::mime_type($extension)
+                );
             }
             if (!$stored) {
                 $fs->create_file_from_pathname($fileinfo, $_FILES['video']['tmp_name']);
@@ -131,13 +135,56 @@ try {
                 ? array_values(array_filter(array_map('trim', explode("\n", $rawflagged))))
                 : ['cell phone', 'book', 'tablet', 'remote', 'extra_person', 'laptop'];
 
-            $flaggedfound = [];
-            foreach ($flaggedclasses as $cls) {
-                if (!empty($decoded[$cls]) && (int)$decoded[$cls] >= $minthreshold) {
-                    $flaggedfound[] = $cls;
-                    $scansuspicious = 1;
-                }
+            // Best confidence per class (0-1) and the take number, for "one clear phone sighting = new scan".
+            $best = json_decode(optional_param('scan_best', '{}', PARAM_TEXT), true);
+            $take = max(1, optional_param('scan_take', 1, PARAM_INT));
+            $clearphone = quizaccess_tagproctoring_clear_phone_confidence();
+            $verdict = \quizaccess_tagproctoring\local\scan_record::judge_scan(
+                $decoded,
+                is_array($best) ? $best : [],
+                $take,
+                $minthreshold,
+                $flaggedclasses,
+                $clearphone
+            );
+            $flaggedfound = $verdict['flagged'];
+            $scansuspicious = $verdict['suspicious'];
+            $scanredo = $verdict['redo'];
+            if ($verdict['clearphone']) {
+                // Shown to the reviewer (scan_record::shown_objects) with the best score as a note.
+                $decoded['clear_phone'] = 1;
+                $decoded['_phone_score'] = $verdict['clearphone'];
+                $scanobjects = json_encode($decoded);
             }
+        }
+
+        // What the detector did (checks and faces per part, best phone score, when it was ready). Stored with
+        // the objects under "_detector" (never shown as an object; see scan_record::shown_objects).
+        $scanstats = \quizaccess_tagproctoring\local\scan_record::clean_scan_stats(
+            optional_param('scan_stats', '', PARAM_RAW_TRIMMED)
+        );
+        if ($scanstats !== null) {
+            $withstats = $scanobjects !== '' ? (json_decode($scanobjects, true) ?: []) : [];
+            $withstats['_detector'] = $scanstats;
+            $scanobjects = json_encode($withstats);
+        }
+
+        // Archive the prior scan before inspecting history; keep archive and replacement atomic.
+        if ($DB->record_exists('quizaccess_tagproctoring_scan', ['quizid' => $quizid, 'userid' => $USER->id])) {
+            $transaction = $DB->start_delegated_transaction();
+            \quizaccess_tagproctoring\local\scan_record::keep_earlier_roomscan($quizid, (int) $USER->id);
+        }
+
+        // A phone in an earlier scan of this check (the student was asked to scan again): the attempt is rated
+        // at least Needs Review even when this scan is clean, and the reviewer is told to watch both scans.
+        $minforearlier = quizaccess_tagproctoring_min_detections();
+        $earlierphone = \quizaccess_tagproctoring\local\scan_record::earlier_phone($quizid, (int) $USER->id, $minforearlier);
+        if ($earlierphone > 0) {
+            $withnote = $scanobjects !== '' ? (json_decode($scanobjects, true) ?: []) : [];
+            $withnote['earlier_phone'] = 1;
+            $withnote['_earlier_phone_score'] = $earlierphone;
+            $scanobjects = json_encode($withnote);
+            $scansuspicious = 1;
         }
 
         $record->scan_objects    = $scanobjects;
@@ -151,16 +198,9 @@ try {
         // One row per quiz and student (unique key); safe when the selfie or ID upload runs at the same moment.
         $fields = (array) $record;
         unset($fields['quizid'], $fields['userid']);
-        if ($DB->record_exists('quizaccess_tagproctoring_scan', ['quizid' => $quizid, 'userid' => $USER->id])) {
-            // Archive the current scan and replace it together. The row exists, so upsert() only updates:
-            // no insert can fail inside the transaction (PostgreSQL aborts a transaction on any error).
-            $transaction = $DB->start_delegated_transaction();
-            \quizaccess_tagproctoring\local\scan_record::keep_earlier_roomscan($quizid, (int) $USER->id);
-            \quizaccess_tagproctoring\local\scan_record::upsert($quizid, (int) $USER->id, $fields);
+        \quizaccess_tagproctoring\local\scan_record::upsert($quizid, (int) $USER->id, $fields);
+        if (isset($transaction)) {
             $transaction->allow_commit();
-        } else {
-            // Nothing to archive; upsert() handles a concurrent insert from the selfie or ID upload.
-            \quizaccess_tagproctoring\local\scan_record::upsert($quizid, (int) $USER->id, $fields);
         }
     } catch (Throwable $e) {
         if (isset($transaction)) {
@@ -185,7 +225,8 @@ try {
 
     echo json_encode([
         'status' => 'ok',
-        'suspicious' => (bool) $scansuspicious,
+        // The "suspicious" flag tells the wizard to ask for a new scan.
+        'suspicious' => !empty($scanredo),
         'flagged' => $flaggedfound ?? [],
     ]);
 } catch (Throwable $e) {

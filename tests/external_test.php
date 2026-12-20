@@ -101,6 +101,36 @@ final class external_test extends \advanced_testcase {
     }
 
     /**
+     * The browser's moment of the event is kept when it is recent; otherwise the server time is used,
+     * and every answer carries the server clock (build 2026121208).
+     */
+    public function test_event_time_from_browser(): void {
+        global $DB;
+        [$student, $quiz, $attempt] = $this->fixture();
+        set_config('event_dedupe_seconds', 0, 'quizaccess_tagproctoring');
+        $now = time();
+
+        $r = log_event::execute($quiz->cmid, $attempt->id, 'faceaway', 'late answer', $now - 24);
+        $this->assertTrue($r['stored']);
+        $this->assertGreaterThanOrEqual($now * 1000, $r['servertime']);
+        log_event::execute($quiz->cmid, $attempt->id, 'faceback', 'too old', $now - 600);
+        log_event::execute($quiz->cmid, $attempt->id, 'tabswitch', 'future', $now + 600);
+
+        $times = [];
+        foreach ($DB->get_records('quizaccess_tagproctoring_events', ['attemptid' => $attempt->id]) as $row) {
+            $times[$row->eventtype] = (int) $row->timecreated;
+        }
+        $this->assertSame($now - 24, $times['faceaway']);
+        $this->assertGreaterThanOrEqual($now, $times['faceback']);
+        $this->assertLessThan($now + 600, $times['tabswitch']);
+
+        $this->assertSame(100, quizaccess_tagproctoring_event_time(100, 150));
+        $this->assertSame(500, quizaccess_tagproctoring_event_time(100, 500));
+        $this->assertSame(150, quizaccess_tagproctoring_event_time(0, 150));
+        $this->assertSame(150, quizaccess_tagproctoring_event_time(200, 150));
+    }
+
+    /**
      * Both external APIs reject an owned attempt paired with another quiz.
      */
     public function test_foreign_quiz_attempt(): void {

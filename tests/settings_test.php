@@ -49,9 +49,9 @@ final class settings_test extends \advanced_testcase {
         $component = 'quizaccess_tagproctoring';
         $names = [
             'devtools_size_threshold', 'frame_cache_ms', 'sync_interval_ms', 'event_shot_grace_ms',
-            'scan_countdown_seconds', 'scan_min_record_seconds', 'selfie_min_face_ratio', 'min_brightness',
+            'scan_countdown_seconds', 'selfie_min_face_ratio', 'min_brightness',
             'min_brightness_idphoto', 'idbox_change_threshold', 'idbox_changed_ratio', 'idbox_edge_min',
-            'selfie_max_face_y', 'scan_video_bitrate', 'report_shot_match_seconds',
+            'selfie_max_face_y', 'report_shot_match_seconds',
         ];
         $floats = ['selfie_min_face_ratio', 'idbox_changed_ratio', 'selfie_max_face_y'];
         $defaults = quizaccess_tagproctoring_timing_defaults();
@@ -73,7 +73,7 @@ final class settings_test extends \advanced_testcase {
             set_config($name, 123, $component);
             $this->assertSame(123, quizaccess_tagproctoring_limit($name), $name);
         }
-        $weights = ['multiplefaces' => 40, 'noface' => 20, 'faceaway' => 20, 'faceturn' => 10,
+        $weights = ['multiplefaces' => 40, 'noface' => 20, 'faceaway' => 20, 'faceturnrepeat' => 20,
             'capabilitywarning' => 20, 'facematch_mismatch' => 40, 'facematch_unknown' => 10];
         foreach ($weights as $suffix => $default) {
             $name = 'risk_score_' . $suffix;

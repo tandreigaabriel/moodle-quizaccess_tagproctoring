@@ -131,13 +131,13 @@ try {
         exit;
     }
 
-    \quizaccess_tagproctoring\local\media_validator::validate_image($_FILES['screenshot']);
+    $extension = \quizaccess_tagproctoring\local\media_validator::validate_image($_FILES['screenshot']);
 
     $fs = get_file_storage();
     // Append a short uniqid suffix so concurrent uploads in the same second never collide.
     $camera = optional_param('camera', 0, PARAM_BOOL);
-    $filename = $source . ($camera ? '_cam' : '') . '_' . $attemptid . '_' . $USER->id . '_' . time()
-        . '_' . substr(uniqid(), -8) . '.jpg';
+    $filename = $source . ($camera ? '_cam' : '') . '_' . $attemptid . '_' . $USER->id . '_' . time() . '_'
+        . substr(uniqid(), -8) . '.' . $extension;
 
     $fileinfo = [
         'contextid' => $context->id,
@@ -152,7 +152,11 @@ try {
     $stored = false;
     if ($store) {
         $key = $store->object_key($quizid, (int) $USER->id, 'screenshots', $filename);
-        $stored = $store->put_file($key, $_FILES['screenshot']['tmp_name'], 'image/jpeg');
+        $stored = $store->put_file(
+            $key,
+            $_FILES['screenshot']['tmp_name'],
+            \quizaccess_tagproctoring\local\media_validator::mime_type($extension)
+        );
     }
     if (!$stored) {
         $fs->create_file_from_pathname($fileinfo, $_FILES['screenshot']['tmp_name']);
@@ -162,7 +166,8 @@ try {
         'quizid' => $quizid,
         'userid' => $USER->id,
         'attemptid' => $attemptid,
-        'timecreated' => time(),
+        // The moment the picture was taken (build 2026121208), not when the upload arrived.
+        'timecreated' => quizaccess_tagproctoring_event_time(optional_param('eventtime', 0, PARAM_INT), time()),
         'filename' => $filename,
         'source' => $source,
     ]);

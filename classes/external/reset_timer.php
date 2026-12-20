@@ -100,7 +100,9 @@ class reset_timer extends external_api {
             $roomrequired = \quizaccess_tagproctoring\local\scan_record::room_scan_required($settings);
             if (
                 !$settings || empty($settings->enabled) || !$scan || !empty($scan->needs_rescan)
-                    || empty($scan->selfie_filename) || empty($scan->idphoto_filename)
+                    || empty($scan->selfie_filename)
+                    || (empty($scan->idphoto_filename)
+                        && \quizaccess_tagproctoring\local\scan_record::id_photo_required((int) $quiz->id))
                     || ($roomrequired && empty($scan->filename))
             ) {
                 throw new \moodle_exception('invalidparameter', 'error');

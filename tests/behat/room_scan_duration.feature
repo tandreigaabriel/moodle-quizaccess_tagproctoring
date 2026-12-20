@@ -79,8 +79,12 @@ Feature: Room scan duration
     And I accept the proctoring exam rules
     And I go straight to the proctoring room scan step
     Then I should see "Room and Desk Scan"
+    And I test the room scan sound
+    And the room scan voice "test" should have played
     And I click on "Start room scan" "button"
     And the room scan timer should show a total of "30" seconds
+    And the room scan voice "part1" should have played
+    And the room scan voice "part2" should have played
 
   @javascript
   Scenario: A quiz duration overrides the site setting for that quiz only

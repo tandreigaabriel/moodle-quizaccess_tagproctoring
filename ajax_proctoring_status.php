@@ -18,7 +18,8 @@
  * AJAX endpoint: returns proctoring risk data for all attempts in a quiz.
  *
  * Response: JSON object keyed by quiz_attempts.id
- *   { "<attemptid>": { "risk": "high"|"medium"|"low", "score": <int> }, ... }
+ *   { "<attemptid>": { "risk": "high"|"medium"|"low", "score": <int>, "reviewed": <bool> }, ... }
+ * The Grades page shows the verdict only for reviewed attempts (1.0.24).
  *
  * @package    quizaccess_tagproctoring
  * @copyright  2026 TAG Digital Solutions Ltd <https://tandreig.com>
@@ -38,15 +39,11 @@ try {
 
     $cmid = required_param('cmid', PARAM_INT);
 
-    global $DB;
-
     $cm = get_coursemodule_from_id('quiz', $cmid, 0, false, MUST_EXIST);
     $context = context_module::instance($cm->id, MUST_EXIST);
     require_capability('quizaccess/tagproctoring:viewreport', $context);
 
-    $quizid = (int) $cm->instance;
-
-    $result = quizaccess_tagproctoring_attempt_statuses($quizid);
+    $result = quizaccess_tagproctoring_grades_status((int) $cm->instance);
 
     ob_end_clean();
     echo json_encode($result);

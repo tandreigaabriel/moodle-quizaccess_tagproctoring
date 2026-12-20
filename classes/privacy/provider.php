@@ -128,6 +128,34 @@ class provider implements
             'privacy:metadata:quizaccess_tagproctoring_overrides'
         );
 
+        $collection->add_database_table('quizaccess_tagproctoring_alive', [
+            'userid' => 'privacy:metadata:quizaccess_tagproctoring_alive:userid',
+            'quizid' => 'privacy:metadata:quizaccess_tagproctoring_alive:quizid',
+            'attemptid' => 'privacy:metadata:quizaccess_tagproctoring_alive:attemptid',
+            'minutes' => 'privacy:metadata:quizaccess_tagproctoring_alive:minutes',
+            'timemodified' => 'privacy:metadata:quizaccess_tagproctoring_alive:timemodified',
+        ], 'privacy:metadata:quizaccess_tagproctoring_alive');
+
+        $collection->add_subsystem_link('core_message', [], 'privacy:metadata:aireviewmessage');
+        $collection->add_database_table('quizaccess_tagproctoring_aireview', [
+            'quizid' => 'privacy:metadata:quizaccess_tagproctoring_aireview:quizid',
+            'userid' => 'privacy:metadata:quizaccess_tagproctoring_aireview:userid',
+            'attemptid' => 'privacy:metadata:quizaccess_tagproctoring_aireview:attemptid',
+            'source' => 'privacy:metadata:quizaccess_tagproctoring_aireview:source',
+            'sourceref' => 'privacy:metadata:quizaccess_tagproctoring_aireview:sourceref',
+            'status' => 'privacy:metadata:quizaccess_tagproctoring_aireview:status',
+            'people' => 'privacy:metadata:quizaccess_tagproctoring_aireview:people',
+            'faces' => 'privacy:metadata:quizaccess_tagproctoring_aireview:faces',
+            'objects' => 'privacy:metadata:quizaccess_tagproctoring_aireview:objects',
+            'faceturned' => 'privacy:metadata:quizaccess_tagproctoring_aireview:faceturned',
+            'note' => 'privacy:metadata:quizaccess_tagproctoring_aireview:note',
+            'timecreated' => 'privacy:metadata:quizaccess_tagproctoring_aireview:timecreated',
+        ], 'privacy:metadata:quizaccess_tagproctoring_aireview');
+
+        $collection->add_external_location_link('aireview_endpoint', [
+            'images' => 'privacy:metadata:aireview_endpoint:images',
+        ], 'privacy:metadata:aireview_endpoint');
+
         $collection->add_subsystem_link('core_files', [], 'privacy:metadata:files');
         $collection->add_database_table('quizaccess_tagproctoring_time', [
             'userid' => 'privacy:metadata:quizaccess_tagproctoring_scan:userid',
@@ -225,6 +253,12 @@ class provider implements
                   JOIN {quizaccess_tagproctoring_time} t ON t.quizid = cm.instance
                  WHERE t.userid = :userid";
         $contextlist->add_from_sql($sql, ['contextlevel' => CONTEXT_MODULE, 'userid' => $userid]);
+        $sql = "SELECT ctx.id FROM {context} ctx
+                  JOIN {course_modules} cm ON cm.id = ctx.instanceid AND ctx.contextlevel = :contextlevel
+                  JOIN {modules} m ON m.id = cm.module AND m.name = 'quiz'
+                  JOIN {quizaccess_tagproctoring_aireview} ar ON ar.quizid = cm.instance
+                 WHERE ar.userid = :userid";
+        $contextlist->add_from_sql($sql, ['contextlevel' => CONTEXT_MODULE, 'userid' => $userid]);
         // Discover media even if a previous deletion left no corresponding plugin row.
         $sql = "SELECT ctx.id
                   FROM {context} ctx
@@ -283,6 +317,12 @@ class provider implements
                   FROM {quizaccess_tagproctoring_events} e
                   JOIN {quiz} q ON q.id = e.quizid
                   JOIN {course_modules} cm ON cm.instance = q.id
+                  JOIN {modules} m ON m.id = cm.module AND m.name = 'quiz'
+                  JOIN {context} ctx ON ctx.instanceid = cm.id AND ctx.contextlevel = :contextlevel
+                 WHERE ctx.id = :contextid";
+        $userlist->add_from_sql('userid', $sql, $params);
+        $sql = "SELECT ar.userid FROM {quizaccess_tagproctoring_aireview} ar
+                  JOIN {course_modules} cm ON cm.instance = ar.quizid
                   JOIN {modules} m ON m.id = cm.module AND m.name = 'quiz'
                   JOIN {context} ctx ON ctx.instanceid = cm.id AND ctx.contextlevel = :contextlevel
                  WHERE ctx.id = :contextid";
@@ -411,10 +451,22 @@ class provider implements
                     AND (a.userid = :student OR o.overriddenby = :author OR o.reviewedby = :reviewer)",
                 ['quizid' => $quizid, 'student' => $userid, 'author' => $userid, 'reviewer' => $userid]
             );
+            $aireviews = $DB->get_records('quizaccess_tagproctoring_aireview', ['quizid' => $quizid, 'userid' => $userid]);
+            if ($aireviews) {
+                foreach ($aireviews as $aireview) {
+                    unset($aireview->summarysent);
+                }
+                writer::with_context($context)->export_data(
+                    [get_string('privacy:path:aireview', 'quizaccess_tagproctoring')],
+                    (object) ['aireviews' => array_values($aireviews)]
+                );
+            }
             $timers = $DB->get_records('quizaccess_tagproctoring_time', ['quizid' => $quizid, 'userid' => $userid]);
+            $alive = $DB->get_records('quizaccess_tagproctoring_alive', ['quizid' => $quizid, 'userid' => $userid]);
             writer::with_context($context)->export_data(
                 [get_string('privacy:path:reviews', 'quizaccess_tagproctoring')],
-                (object) ['reviews' => array_values($overrides), 'timer_compensations' => array_values($timers)]
+                (object) ['reviews' => array_values($overrides), 'timer_compensations' => array_values($timers),
+                    'monitoring_minutes' => array_values($alive)]
             );
             if (!empty($scansbyquiz[$quizid]) || !empty($earlierbyquiz[$quizid])) {
                 writer::with_context($context)->export_data(
@@ -455,7 +507,7 @@ class provider implements
         }
         $quizid = $cm->instance;
 
-        foreach (['scan', 'scanhist', 'screenshots', 'events', 'time'] as $table) {
+        foreach (['scan', 'scanhist', 'screenshots', 'events', 'time', 'alive', 'aireview'] as $table) {
             $DB->delete_records('quizaccess_tagproctoring_' . $table, ['quizid' => $quizid]);
         }
         $DB->delete_records_select(
@@ -545,7 +597,7 @@ class provider implements
             // One call for the user's whole quiz folder, so Dropbox does not keep an empty folder named after the user.
             $store->delete_prefix($store->object_key($quizid, $userid, ''));
         }
-        foreach (['scan', 'scanhist', 'screenshots', 'events', 'time'] as $table) {
+        foreach (['scan', 'scanhist', 'screenshots', 'events', 'time', 'alive', 'aireview'] as $table) {
             $DB->delete_records('quizaccess_tagproctoring_' . $table, ['quizid' => $quizid, 'userid' => $userid]);
         }
         $attemptsql = 'SELECT id FROM {quiz_attempts} WHERE quiz = :quizid';

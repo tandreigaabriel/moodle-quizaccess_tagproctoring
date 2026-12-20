@@ -16,7 +16,7 @@ TAG Proctoring is a quiz access rule plugin for Moodle that enables lightweight 
 - Practice exams show a separate “Hi &lt;first name&gt;!” welcome and “Let's start” button; real exams begin with the rules. Practice attempts send no alert emails and store no media, only readiness markers.
 - Selfie capture with animated guide, auto-capture countdown, and blur/brightness/face validation.
 - Photo ID capture with alignment guide box and face detection; auto-capture requires an ID-like object inside the green box, and the camera button also works.
-- Room scan records one guided video in three parts: room (half the duration), desk surface (one quarter), then under the desk (one quarter). Parts advance automatically with a chime at each part and a different final chime; “Next” can advance after at least 3 seconds per part. A duration of at least 45 seconds is recommended.
+- Room scan records one guided video in three parts: room (half the duration), desk surface (one quarter), then under the desk (one quarter). Parts advance automatically and a recorded voice (English, in `sounds/`) announces each part, an accepted scan and a scan that must be redone; a chime plays if a voice file cannot be played; “Next” can advance after at least 3 seconds per part. A duration of at least 45 seconds is recommended.
 - Before recording, the optional “Room scan demonstration video” plays; otherwise an animated drawing is shown and respects reduced-motion preferences. Students can use “Test the sound”, “I'm ready, open my camera”, and “Watch the example again”.
 - Only camera permission is requested; room-scan recordings have no microphone audio.
 - On slower computers, object and face checks run sequentially with pauses, and the timer counts elapsed real seconds.
@@ -35,7 +35,7 @@ TAG Proctoring is a quiz access rule plugin for Moodle that enables lightweight 
 - Evidence is captured when something suspicious happens: tab switch, window focus loss, right click, copy/paste, developer tools, full-screen exit, screen sharing stopped (webcam), second screen, face not visible / turned, second person — capped by "Max event logs per attempt"
 - Optional periodic webcam evidence every "Screenshot interval" seconds (0 = off (the historical default); minimum 10 when on), capped by "Max screenshots per attempt"
 - Event logging: tab switch, window blur, copy/paste, DevTools open, context menu, fullscreen exit, multiple screens (with a screenshot of the shared screen once sharing starts), screen-share stop
-- Screen sharing is requested once per quiz page (a browser stream cannot survive a page load) and not again on the summary page; set "New page" to "Never, all questions on one page" so the student is asked only once
+- Screen sharing is requested once per quiz page (a browser stream cannot survive a page load); the attempt summary opens inside the exam page, so it is not requested again for the summary or when going back to the questions; set "New page" to "Never, all questions on one page" so the student is asked only once
 - Face presence via AI (BlazeFace, every "Face check interval" seconds): `faceaway` when no face is visible for "Face away after" seconds, `faceturn` when the head stays turned to the side (threshold = "Face-turn sensitivity"), `multiplefaces` when a second person is in front of the camera — all with a webcam screenshot, a risk score and a per-event cooldown
 - Nothing is hard-coded: every interval, delay, size and cap is an admin setting ("Timings and limits"); caps scale with the quiz time limit ("per exam hour" values), so a 3-hour exam keeps all its evidence
 - Status bar showing webcam dot, screen-share dot, and elapsed timer
@@ -94,8 +94,8 @@ using it on a site requires a licence key for that site.
 - **AI models:** the TensorFlow.js libraries are bundled with the plugin, but the student's browser
   downloads the COCO-SSD and BlazeFace model files from Google's TensorFlow model hosting when the
   pre-exam check starts. Webcam images are analysed inside the browser and are never sent there.
-- Terms: [tandreig.com/terms-and-conditions](https://tandreig.com/terms-and-conditions) ·
-  Privacy: [tandreig.com/privacy-policy](https://tandreig.com/privacy-policy)
+- Terms: [proctoring.tandreig.com/terms](https://proctoring.tandreig.com/terms) ·
+  Privacy: [proctoring.tandreig.com/privacy](https://proctoring.tandreig.com/privacy)
 
 ## Source and issue tracker
 
@@ -176,6 +176,8 @@ Nothing is hard-coded: the monitor stops **storing** evidence for an attempt onc
 
 ### Dropbox storage
 
+Your institution owns the Dropbox app and pays Dropbox directly. The TAG Proctoring licence does not include storage.
+
 Create an app at https://www.dropbox.com/developers/apps using Scoped access and App folder. Under Permissions enable `files.metadata.read`, `files.metadata.write`, `files.content.read`, and `files.content.write`, then submit the changes. Register the Redirect URI shown in the plugin settings; HTTP is permitted for localhost. Development mode supports up to 50 connected accounts; apply for production to connect more.
 
 Enter the app key and secret in the plugin settings, save, then connect Dropbox and select Dropbox as the storage backend. Use the connection test to check access. Media is stored under `<folder>/<quiz>/<user>/<area>/`. Temporary links last four hours; the S3 presigned link setting applies only to S3. Files larger than 150 MB use upload sessions; Dropbox rate limits also apply.
@@ -189,7 +191,7 @@ For GDPR purposes, media is stored on Dropbox servers in the account's region. P
 | Enable TAG Proctoring                  | Activates proctoring for this quiz                                         |
 | Require room scan                      | Forces the room scan step in the wizard                                    |
 | Room scan duration                     | Maximum recording time in seconds for this quiz (overrides global, within configured bounds) |
-| Require new room scan for each attempt | Student must re-scan before each attempt, not just the first               |
+| Require new room scan for each attempt | The whole readiness check is done again before each attempt, not just the first. The default for new exams is in the site settings |
 | Practice exam (do not keep videos and photos) | Students go through every step, but no video, photo or screenshot is kept and no alert email is sent; events are still logged |
 
 ## Author & Support
@@ -232,6 +234,16 @@ In site administration, TAG Proctoring settings provide a room-scan master switc
 
 Save the S3 settings and use **Test S3 connection** to check upload, listing, signed download and deletion. The test also works while S3 storage is disabled.
 
+Your institution owns the S3 bucket and pays its storage provider directly. The TAG Proctoring licence does not include storage.
+
+## Upgrading to 1.0.11
+
+Run the Moodle plugin upgrade, then purge caches. The upgrade adds the tables `quizaccess_tagproctoring_alive` and `quizaccess_tagproctoring_aireview`, the quiz settings for an optional ID photo and permitted paper, one scheduled task (AI review summaries, every 15 minutes) and one message provider. It adds no capabilities or web services.
+
+- AI review is a beta feature and is off by default. Nothing is sent to an AI service until an administrator turns it on.
+- The settings `scan_min_record_seconds`, `scan_video_bitrate` and `risk_score_faceturn` are removed; they are replaced or no longer needed.
+- Main and accent colours can be changed in the plugin settings.
+
 ## Upgrading to 1.0.9
 
 Run the Moodle plugin upgrade to create `quizaccess_tagproctoring_scanhist` and add `scan_parts` to the current and historical scan tables, then purge caches. Optionally upload a room scan demonstration video in the plugin's global settings. This release adds no capabilities, web services or scheduled tasks.
@@ -248,7 +260,7 @@ Site administration → Plugins → Activity modules → Quiz → TAG Proctoring
 | Score: multiple faces | `risk_score_multiplefaces` | 40 | 0–100 | Points once per attempt |
 | Score: no face | `risk_score_noface` | 20 | 0–100 | Points once per attempt |
 | Score: face away | `risk_score_faceaway` | 20 | 0–100 | Points once per attempt |
-| Score: face turned | `risk_score_faceturn` | 10 | 0–100 | Points per event, capped at three |
+| Score: head turned away repeatedly or for a long time | `risk_score_faceturnrepeat` | 20 | 0–100 | Points per event, capped at three; a single short turn scores nothing |
 | Score: capability warning | `risk_score_capabilitywarning` | 20 | 0–100 | Points per event, capped at three |
 | Score: face match mismatch | `risk_score_facematch_mismatch` | 40 | 0–100 | Points once per attempt |
 | Score: face match unknown | `risk_score_facematch_unknown` | 10 | 0–100 | Points once per attempt |
@@ -276,7 +288,6 @@ Site administration → Plugins → Activity modules → Quiz → TAG Proctoring
 | Sync interval ms | `sync_interval_ms` | 2000 | 500–10000 | Sync interval ms |
 | Event shot grace ms | `event_shot_grace_ms` | 500 | 0–5000 | Event shot grace ms |
 | Scan countdown seconds | `scan_countdown_seconds` | 5 | 0–30 | Scan countdown seconds |
-| Scan min record seconds | `scan_min_record_seconds` | 10 | 1–60 | Scan min record seconds |
 | Selfie min face ratio | `selfie_min_face_ratio` | 0.05 | 0.01–0.5 | Selfie min face ratio |
 | Min brightness | `min_brightness` | 30 | 0–128 | Min brightness |
 | Min brightness idphoto | `min_brightness_idphoto` | 25 | 0–128 | Min brightness idphoto |
@@ -284,7 +295,6 @@ Site administration → Plugins → Activity modules → Quiz → TAG Proctoring
 | Idbox changed ratio | `idbox_changed_ratio` | 0.35 | 0–1 | Idbox changed ratio |
 | Idbox edge min | `idbox_edge_min` | 6 | 0–255 | Idbox edge min |
 | Selfie max face y | `selfie_max_face_y` | 0.65 | 0.3–1 | Selfie max face y |
-| Scan video bitrate | `scan_video_bitrate` | 1000000 | 100000–8000000 | Scan video bitrate |
 | Report shot match seconds | `report_shot_match_seconds` | 90 | 5–600 | Report shot match seconds |
 
 ### Limits

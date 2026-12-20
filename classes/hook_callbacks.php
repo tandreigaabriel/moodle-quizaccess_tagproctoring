@@ -26,6 +26,7 @@
 namespace quizaccess_tagproctoring;
 
 use core\hook\output\before_footer_html_generation;
+use core\hook\output\before_standard_head_html_generation;
 
 /**
  * Hook callback class.
@@ -33,6 +34,24 @@ use core\hook\output\before_footer_html_generation;
 class hook_callbacks {
     /** @var array|null Configuration for the current attempt. */
     public static $monitorconfig = null;
+
+    /**
+     * Use the administrator's colours on the quiz pages (the plugin's own pages are there too).
+     *
+     * @param before_standard_head_html_generation $hook
+     */
+    public static function before_standard_head_html_generation(before_standard_head_html_generation $hook): void {
+        global $PAGE;
+
+        if (!$PAGE->has_set_url() || strpos($PAGE->url->get_path(), '/mod/quiz/') === false) {
+            return;
+        }
+        $css = local\brand_colours::css();
+        if ($css !== '') {
+            $hook->add_html(\html_writer::tag('style', $css, ['id' => 'tagproctoring-colours']));
+        }
+    }
+
     /**
      * Inject proctoring status column into quiz overview report.
      *
@@ -94,6 +113,7 @@ class hook_callbacks {
                     'high'   => get_string('grades_status_high', 'quizaccess_tagproctoring'),
                     'medium' => get_string('grades_status_medium', 'quizaccess_tagproctoring'),
                     'low'    => get_string('grades_status_low', 'quizaccess_tagproctoring'),
+                    'notreviewed' => get_string('grades_status_notreviewed', 'quizaccess_tagproctoring'),
                 ],
         ];
         $hook->add_html(quizaccess_tagproctoring_json_config('grades', $config));

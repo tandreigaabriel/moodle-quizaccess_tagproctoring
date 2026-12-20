@@ -24,8 +24,9 @@
 
 /* global cocoSsd, blazeface */
 
-define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctoring/strings', 'core/log'],
-function(Str, I18n, Log) {
+define("quizaccess_tagproctoring/recorder", ['core/str', 'quizaccess_tagproctoring/strings', 'core/log',
+    'quizaccess_tagproctoring/ai_extensions'],
+function(Str, I18n, Log, AiExtensions) {
     'use strict';
 
     var cfg = {};
@@ -51,8 +52,34 @@ function(Str, I18n, Log) {
 
     // AI detection state.
     var tfModel = null;
+    // Object model used for room scan checks.
+    var scanModelName = '';
     var faceModel = null;
     var detectedObjects = {};
+    // Best confidence (0-1) per flagged class in this take, and how many takes were uploaded.
+    var bestScores = {};
+    var scanTake = 0;
+    // What the room-scan detector did in this take (for the reviewer and for us): when it was ready,
+    // how many checks ran per part, in how many a face was seen (a face in the desk / under-desk part
+    // means the camera was not turned there), and the best "cell phone" score even below the limit.
+    var scanStats = null;
+    // Room-scan part being recorded now (1 room, 2 desk, 3 under the desk; 0 = not recording).
+    var scanPartNow = 0;
+    // Last face checks of the room part (true = a face was seen), newest last (build 2026121209).
+    var scanRoomFaces = [];
+    // Checks in a row each thing was seen in (build 2026121218): it counts only from "Checks in a row" on.
+    var scanRuns = {};
+    // Camera picture turned sideways (build 2026121218): 0, 90 or 270 degrees, found before recording from the way
+    // the student's face is upright; every check then looks at the picture turned upright.
+    var scanRotation = 0;
+    var scanRotationSettled = false;
+    var scanRotationCandidate = -1;
+    var scanRotationHits = 0;
+    var scanUprightCanvas = null;
+    var scanProbeCanvas = null;
+    // Time (ms) the detector models finished loading, and the time this take started recording.
+    var detectorReadyAt = 0;
+    var scanRecordStart = 0;
     var detectionInterval = null;
     /** True while a room-scan detection is still running (slow computers: never start a second one). */
     var scanDetectBusy = false;
@@ -338,30 +365,60 @@ function(Str, I18n, Log) {
             if (!window.tf) {
                 return;
             }
-            loadScript(COCO, function() {
-                loadScript(FACE, function() {
-                    loadScanModels(videoEl);
-                });
+            loadScript(FACE, function() {
+                loadCocoThenFaces(COCO, videoEl);
             });
         });
     }
 
     /**
-     * Load the object and face models, then check the room scan video once a second.
+     * Load COCO-SSD for the objects, then the face model.
+     *
+     * @param {string} cocoUrl COCO-SSD script URL.
+     * @param {HTMLVideoElement} videoEl Room scan video.
+     */
+    function loadCocoThenFaces(cocoUrl, videoEl) {
+        loadScript(cocoUrl, function() {
+            cocoSsd.load().then(function(model) {
+                tfModel = model;
+                scanModelName = 'coco-ssd';
+                loadScanModels(videoEl);
+                return;
+            }).catch(Log.error);
+        });
+    }
+
+    /**
+     * Load the face model, then check the room scan video once a second (the object model is loaded).
      *
      * @param {HTMLVideoElement} videoEl Room scan video.
      */
     function loadScanModels(videoEl) {
-        cocoSsd.load().then(function(model) {
-            tfModel = model;
-            return blazeface.load();
-        }).then(function(face) {
+        blazeface.load().then(function(face) {
             faceModel = face;
-            detectionInterval = setInterval(function() {
-                detectScanFrame(videoEl);
-            }, 1000);
+            detectorReadyAt = Date.now();
+            startScanChecks(videoEl);
             return;
         }).catch(Log.error);
+    }
+
+    /**
+     * Start the once-a-second room-scan checks (if the models are loaded and they are not running yet).
+     *
+     * Each upload stops the checks, so a redo must start them again: before build 2026120704 a redo was never
+     * checked at all (Andrei's TEST attempt 269: the phone made him redo the scan, the redo had 0 checks).
+     *
+     * @param {HTMLVideoElement} videoEl Room scan video.
+     */
+    function startScanChecks(videoEl) {
+        if (!tfModel || !faceModel || detectionInterval) {
+            return;
+        }
+        scanDetectBusy = false;
+        scanNextAllowed = 0;
+        detectionInterval = setInterval(function() {
+            detectScanFrame(videoEl);
+        }, 1000);
     }
 
     /**
@@ -381,17 +438,27 @@ function(Str, I18n, Log) {
         var checkStart = Date.now();
         // The two models run one after the other with a short break between them (a timer, not only a
         // promise chain), so clicks and the timer can be handled in between.
-        tfModel.detect(videoEl).then(function(objects) {
-            countScanObjects(objects);
+        var partNow = scanPartNow;
+        // The picture turned upright when the camera sends it sideways (build 2026121218).
+        if (!scanUprightCanvas) {
+            scanUprightCanvas = document.createElement('canvas');
+        }
+        var frame = turnedFrame(videoEl, scanRotation, scanUprightCanvas);
+        tfModel.detect(frame).then(function(objects) {
+            countScanObjects(objects, partNow);
+            noteScanCheck(partNow, objects, null);
             return new Promise(function(resolve) {
                 setTimeout(resolve, 0);
             });
         }).then(function() {
-            return faceModel ? faceModel.estimateFaces(videoEl, false) : null;
+            return faceModel ? faceModel.estimateFaces(frame, false) : null;
         }).then(function(faces) {
             if (faces) {
                 countScanFaces(faces);
+                noteScanCheck(partNow, null, faces);
             }
+            return findScanRotation(videoEl, faces);
+        }).then(function() {
             scanCheckFinished(checkStart);
             return;
         }).catch(function(err) {
@@ -411,32 +478,213 @@ function(Str, I18n, Log) {
     }
 
     /**
-     * Count flagged objects and extra people found by COCO-SSD in one frame.
+     * The video frame turned by the given degrees on a canvas, or the video itself for 0 (build 2026121218).
      *
-     * @param {Object[]} objects COCO-SSD detections.
+     * @param {HTMLVideoElement} videoEl Video.
+     * @param {number} deg 0, 90 or 270.
+     * @param {HTMLCanvasElement} canvas Work canvas.
+     * @return {HTMLVideoElement|HTMLCanvasElement}
      */
-    function countScanObjects(objects) {
+    function turnedFrame(videoEl, deg, canvas) {
+        if (!deg) {
+            return videoEl;
+        }
+        var vw = videoEl.videoWidth || 640;
+        var vh = videoEl.videoHeight || 480;
+        if (canvas.width !== vh || canvas.height !== vw) {
+            canvas.width = vh;
+            canvas.height = vw;
+        }
+        var ctx = canvas.getContext('2d');
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.translate(vh / 2, vw / 2);
+        ctx.rotate(deg * Math.PI / 180);
+        ctx.drawImage(videoEl, -vw / 2, -vh / 2, vw, vh);
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        return canvas;
+    }
+
+    /**
+     * Before recording, find whether the camera picture is sideways (build 2026121218; live attempt 283052: a
+     * sideways video made the detector see a phone and faces that were not there). When no face is found the way the
+     * picture is checked now, it is tried turned by the other directions; a direction is kept after two checks in a
+     * row, and once the face was found the same way twice nothing more is tried.
+     *
+     * @param {HTMLVideoElement} videoEl Room scan video.
+     * @param {Object[]|null} faces Faces found in the picture as it is checked now.
+     * @return {Promise}
+     */
+    function findScanRotation(videoEl, faces) {
+        if (scanRotationSettled || scanPartNow !== 0 || !faceModel) {
+            return Promise.resolve();
+        }
+        if (faces && faces.length) {
+            noteScanRotation(scanRotation);
+            return Promise.resolve();
+        }
+        if (!scanProbeCanvas) {
+            scanProbeCanvas = document.createElement('canvas');
+        }
+        return probeScanRotation(videoEl, [0, 90, 270].filter(function(deg) {
+            return deg !== scanRotation;
+        }));
+    }
+
+    /**
+     * Try the picture turned each way in the list until a face is found.
+     *
+     * @param {HTMLVideoElement} videoEl Room scan video.
+     * @param {number[]} list Degrees still to try.
+     * @return {Promise}
+     */
+    function probeScanRotation(videoEl, list) {
+        if (!list.length) {
+            scanRotationCandidate = -1;
+            scanRotationHits = 0;
+            return Promise.resolve();
+        }
+        return faceModel.estimateFaces(turnedFrame(videoEl, list[0], scanProbeCanvas), false).then(function(f) {
+            if (f && f.length) {
+                noteScanRotation(list[0]);
+                return null;
+            }
+            return probeScanRotation(videoEl, list.slice(1));
+        });
+    }
+
+    /**
+     * A face was found with the picture turned this way: keep the direction after two checks in a row.
+     *
+     * @param {number} deg Degrees.
+     */
+    function noteScanRotation(deg) {
+        scanRotationHits = deg === scanRotationCandidate ? scanRotationHits + 1 : 1;
+        scanRotationCandidate = deg;
+        if (scanRotationHits >= 2) {
+            scanRotation = deg;
+            scanRotationSettled = true;
+        }
+    }
+
+    /**
+     * One room-scan check for one thing (an object class, a second person, a second screen or a second face): it
+     * counts only once it was seen in "Checks in a row" checks one after the other (build 2026121218); then the
+     * checks of that run are counted, and every further check of the run. A phone seen with at least the "Clear phone
+     * sighting confidence" counts at once, even alone.
+     *
+     * @param {string} key What was looked for.
+     * @param {number} score Best score in this check (0 or undefined = not seen).
+     * @param {boolean} scored Keep the best score (object classes; the phone score decides a clear sighting).
+     */
+    function scanRun(key, score, scored) {
+        var need = Math.max(1, parseInt(cfg.scanConsecutive, 10) || 1);
+        if (!score) {
+            delete scanRuns[key];
+            return;
+        }
+        var clearPhone = parseFloat(cfg.scanClearPhone) || 0;
+        if (key === 'cell phone' && clearPhone > 0 && score >= clearPhone) {
+            need = 1;
+        }
+        var run = scanRuns[key] || {n: 0, waiting: 0, best: 0};
+        run.n++;
+        run.waiting++;
+        run.best = Math.max(run.best, score);
+        if (run.n >= need) {
+            detectedObjects[key] = (detectedObjects[key] || 0) + run.waiting;
+            if (scored) {
+                bestScores[key] = Math.max(bestScores[key] || 0, run.best);
+            }
+            run.waiting = 0;
+            run.best = 0;
+        }
+        scanRuns[key] = run;
+    }
+
+    /**
+     * Count flagged objects, extra people and a second screen found in one frame.
+     *
+     * In the room part, once the camera has turned away from the student (no face in the last checks), the
+     * student cannot be in the picture, so ONE person is already someone else.
+     *
+     * @param {Object[]} objects Object detections.
+     * @param {number} partNow Part being recorded when the check started (1 = room, 0 = not recording).
+     */
+    function countScanObjects(objects, partNow) {
+        var extraPerson = 'extra_person';
+        var secondScreen = 'second_screen';
+        var flagged = cfg.flaggedObjects || ["cell phone", "book", "laptop", "tablet", "remote"];
         var personBoxes = [];
+        var screenBoxes = [];
+        var seen = {};
         objects.forEach(function(o) {
             if (o.score < (Number.isFinite(Number(cfg.aiConfidence)) ? Number(cfg.aiConfidence) : 0.35)) {
                 return;
             }
             var cls = o.class;
-            var flagged = cfg.flaggedObjects || ["cell phone", "book", "laptop", "tablet", "remote"];
             if (flagged.includes(cls)) {
-                detectedObjects[cls] = (detectedObjects[cls] || 0) + 1;
+                seen[cls] = Math.max(seen[cls] || 0, Math.round(o.score * 100) / 100);
             }
             // A second person must be a confident, separate box: COCO-SSD often
             // returns two overlapping boxes for the same student.
             if (cls === "person" && o.score >= 0.5 && !overlapsAny(o.bbox, personBoxes)) {
                 personBoxes.push(o.bbox);
             }
+            // Screens (a monitor or TV, a laptop): two separate ones at the same time can be a second monitor.
+            if ((cls === 'tv' || cls === 'laptop') && !overlapsAny(o.bbox, screenBoxes)) {
+                screenBoxes.push(o.bbox);
+            }
         });
-        var persons = personBoxes.length;
-        if (persons > 1) {
-            // eslint-disable-next-line camelcase -- key read by the PHP side.
-            detectedObjects.extra_person = (detectedObjects.extra_person || 0) + 1;
+        flagged.forEach(function(cls) {
+            if (cls !== extraPerson && cls !== secondScreen) {
+                scanRun(cls, seen[cls], true);
+            }
+        });
+        var roomAway = partNow === 1 && scanRoomFaces.length >= 3 && !roomCameraOnFace();
+        var extra = personBoxes.length > 1 || (roomAway && personBoxes.length > 0);
+        scanRun(extraPerson, extra ? 1 : 0, false);
+        scanRun(secondScreen, screenBoxes.length > 1 ? 1 : 0, false);
+    }
+
+    /**
+     * Record what one room-scan check saw, per part (only while recording).
+     *
+     * @param {number} partNow Part being recorded when the check started (0 = not recording).
+     * @param {Object[]|null} objects COCO-SSD detections, or null for the face half of the check.
+     * @param {Object[]|null} faces BlazeFace detections, or null for the object half.
+     */
+    function noteScanCheck(partNow, objects, faces) {
+        var key = ['', 'room', 'desk', 'under'][partNow];
+        if (!key || !scanStats) {
+            return;
         }
+        if (objects) {
+            scanStats.checks[key]++;
+            objects.forEach(function(o) {
+                if (o.class === 'cell phone') {
+                    scanStats.phone = Math.max(scanStats.phone, Math.round(o.score * 100) / 100);
+                }
+            });
+        }
+        if (faces && faces.length > 0) {
+            scanStats.face[key]++;
+        }
+        if (faces && key === 'room') {
+            scanRoomFaces.push(faces.length > 0);
+            scanRoomFaces = scanRoomFaces.slice(-3);
+        }
+    }
+
+    /**
+     * Whether the camera is still on the student's face in the room part: a face in at least two of the
+     * last three checks (build 2026121209). False while the detector has not run yet.
+     *
+     * @returns {boolean}
+     */
+    function roomCameraOnFace() {
+        return scanRoomFaces.filter(function(f) {
+            return f;
+        }).length >= 2;
     }
 
     /**
@@ -448,10 +696,7 @@ function(Str, I18n, Log) {
      * @param {Object[]} faces BlazeFace detections.
      */
     function countScanFaces(faces) {
-        if (faces.length > 1) {
-            // eslint-disable-next-line camelcase -- key read by the PHP side.
-            detectedObjects.multiple_faces = (detectedObjects.multiple_faces || 0) + 1;
-        }
+        scanRun('multiple_faces', faces.length > 1 ? 1 : 0, false);
     }
 
     /**
@@ -464,6 +709,37 @@ function(Str, I18n, Log) {
         return navigator.mediaDevices.getUserMedia({video: true, audio: false}).catch(function(videoErr) {
             throw videoErr || err;
         });
+    }
+
+    /**
+     * Readable name of a flagged room-scan object. Known names come from the language
+     * file; a class an admin added to the flagged list is shown as it is, with spaces instead of "_".
+     * @param {string} key Object class, e.g. "cell phone" or "extra_person".
+     * @returns {string}
+     */
+    function scanObjectLabel(key) {
+        var known = ['book', 'cell_phone', 'extra_person', 'laptop', 'remote', 'second_screen', 'tablet'];
+        var id = String(key).toLowerCase().replace(/[^a-z0-9]+/g, '_');
+        return known.indexOf(id) !== -1 ? I18n.get('wizard_obj_' + id) : String(key).replace(/_/g, ' ');
+    }
+
+    /**
+     * Message for a room scan with flagged objects: readable names, and "make sure you are
+     * alone in the room" when another person was seen.
+     * @param {Array} flaggedList Flagged object classes from upload.php.
+     * @returns {string}
+     */
+    function scanFlaggedMessage(flaggedList) {
+        var list = Array.isArray(flaggedList) ? flaggedList : [];
+        if (list.length === 1 && list[0] === 'cell phone') {
+            return I18n.get('wizard_detected_phone');
+        }
+        var person = list.indexOf('extra_person') !== -1;
+        if (person && list.length === 1) {
+            return I18n.get('wizard_detected_person');
+        }
+        var names = list.length ? list.map(scanObjectLabel).join(', ') : I18n.get('ui_prohibited_item');
+        return I18n.get(person ? 'wizard_detected_person_items' : 'wizard_detected', names);
     }
 
     /**
@@ -667,6 +943,9 @@ function(Str, I18n, Log) {
         updateSlide();
 
         nextBtn.addEventListener('click', function() {
+            if (checkAiExtensions()) {
+                return;
+            }
             if (current < total - 1) {
                 current++;
                 updateSlide();
@@ -772,6 +1051,108 @@ function(Str, I18n, Log) {
     var roomScanInitialised = false;
 
     /**
+     * Recorded voice for the room scan: files in the plugin's sounds/ folder say each part,
+     * the end, the redo and the sound test. Each file starts with 0.8 s of quiet hiss, like the chime, so Bluetooth
+     * headphones and monitor speakers are awake when the words start. Only one plays at a time: a new part stops the
+     * one before. When a file cannot be played, the old chime plays instead.
+     */
+    var VOICE_FILES = {part1: 'part1', part2: 'part2', part3: 'part3', end: 'complete', redo: 'rescan', test: 'test'};
+
+    /**
+     * URL of one voice file.
+     *
+     * @param {string} name Key of VOICE_FILES.
+     * @returns {string}
+     */
+    function voiceUrl(name) {
+        return M.cfg.wwwroot + '/mod/quiz/accessrule/tagproctoring/sounds/' + VOICE_FILES[name] + '.mp3';
+    }
+
+    /**
+     * Download the voice files once (from a click), so each one starts straight away later.
+     */
+    function preloadVoice() {
+        if (preloadVoice.done) {
+            return;
+        }
+        preloadVoice.done = true;
+        Object.keys(VOICE_FILES).forEach(function(name) {
+            try {
+                var file = new Audio(voiceUrl(name));
+                file.preload = 'auto';
+                file.load();
+            } catch (e) {
+                // No sound support in this browser: the chime fallback handles it.
+            }
+        });
+    }
+
+    /**
+     * Play one voice file. Logged in window.tagproctoringChimes as "<name>:voice", or "<name>:chime" when the
+     * fallback played instead.
+     *
+     * @param {string} name Key of VOICE_FILES.
+     * @param {Function} fallback Called with the done callback when the file cannot be played.
+     * @param {Function} [done] Called with true when the voice played (or by the fallback).
+     * @param {boolean} [afterCurrent] Wait until the voice that is playing now ends, instead of stopping it.
+     */
+    function say(name, fallback, done, afterCurrent) {
+        var log = window.tagproctoringChimes = window.tagproctoringChimes || [];
+        var report = done || function() {
+            return;
+        };
+        var now = say.now;
+        say.seq = (say.seq || 0) + 1;
+        var seq = say.seq;
+        if (afterCurrent && now && !now.tagStopped && !now.ended && !now.paused) {
+            var next = function() {
+                if (say.seq === seq) {
+                    say(name, fallback, done);
+                }
+            };
+            now.addEventListener('ended', next);
+            now.addEventListener('error', next);
+            return;
+        }
+        if (now && !now.ended) {
+            now.tagStopped = true;
+            try {
+                now.pause();
+            } catch (e) {
+                // Already stopped.
+            }
+        }
+        var audio = new Audio(voiceUrl(name));
+        audio.volume = 1;
+        say.now = audio;
+        var failed = false;
+        var fail = function() {
+            if (failed || audio.tagStopped) {
+                return;
+            }
+            failed = true;
+            log.push(name + ':chime');
+            fallback(report);
+        };
+        audio.addEventListener('error', fail);
+        try {
+            var playing = audio.play();
+            if (playing && playing.then) {
+                playing.then(function() {
+                    log.push(name + ':voice');
+                    report(true);
+                    return;
+                }).catch(fail);
+                return;
+            }
+            log.push(name + ':voice');
+            report(true);
+        } catch (e) {
+            fail();
+        }
+    }
+
+    /**
      * Initialise the room-scan recording step.
      */
     function initRoomScan() {
@@ -816,6 +1197,7 @@ function(Str, I18n, Log) {
             readyBtn.dataset.bound = '1';
             readyBtn.addEventListener('click', function() {
                 unlockSound();
+                preloadVoice();
                 showRsPhase(false);
             });
         }
@@ -824,7 +1206,9 @@ function(Str, I18n, Log) {
             testSoundBtn.dataset.bound = '1';
             testSoundBtn.addEventListener('click', function() {
                 var msg = el('tagwiz-rs-soundmsg');
-                chime(false, function(ok) {
+                say('test', function(rep) {
+                    chime(false, rep);
+                }, function(ok) {
                     if (msg) {
                         msg.textContent = I18n.get(ok ? 'wizard_rs_sound_played' : 'wizard_rs_sound_blocked');
                     }
@@ -851,7 +1235,44 @@ function(Str, I18n, Log) {
         var MAX_SEC = (cfg && cfg.scanDuration && parseInt(cfg.scanDuration, 10) > 0)
             ? parseInt(cfg.scanDuration, 10)
             : 45;
-        var MIN_SEC = Math.min(T.scanMinRecordSeconds, MAX_SEC);
+        // Build 2026121209 (Andrei): at least 15 s for the room and 5 s for the desk before the button moves on.
+        // Build 2026121211 (Andrei): the scan always runs the full time and cannot be finished early; time left
+        // after an early "Next" goes to the last part.
+        var PART_MIN = [0, 15, 5, 5];
+        // Build 2026121211 (Andrei: "if it is too fast, make it slow"): camera speed, measured 4 times a second
+        // on a small grey copy of the picture (average change of the pixels since the last look, over 1 s).
+        // Calibrated on the live scans of quizzes 4425 and 4426: a normal scan is over 55 for 0-4 s in total,
+        // a hurried one for 7 s. Over FAST_REDO_SEC seconds the student is asked once for a new, slower scan.
+        // Build 2026121214 (Andrei: nothing fixed in the code): the number of seconds (0 = never ask) and the
+        // "Slow down" level come from the site settings. FAST_LIMIT stays: it is the measure the seconds count.
+        // The warning uses a 0.5 s average, so it shows sooner.
+        // Build 2026121215 (Andrei's very fast test scan showed nothing): the speed is now how far the picture
+        // moved in 0.25 s, in pixels of a 160 px wide copy (a blurred picture that cannot be matched counts as
+        // 54, the most). The pixel change used before stays low when the picture is blurred by fast movement.
+        // Live scans of 4425/4426: slow scans move about 15 px, hurried ones 35-40, Andrei's very fast one 41.
+        // FAST_LIMIT 30 = about three quarters of the picture width per second.
+        var FAST_LIMIT = 30;
+        var FAST_REDO_SEC = (cfg && cfg.scanFastRedo !== undefined && parseInt(cfg.scanFastRedo, 10) >= 0)
+            ? parseInt(cfg.scanFastRedo, 10)
+            : 25;
+        var SLOW_LIMIT = (cfg && parseInt(cfg.scanSlowLimit, 10) > 0) ? parseInt(cfg.scanSlowLimit, 10) : 30;
+        // Build 2026121216 (Andrei's TEST scan with the camera left still): how far the camera moved in the room
+        // part, in picture widths (site setting, 0 = not checked). Less: the button does not move on to the desk,
+        // and once the scan is uploaded the student is asked once for a new scan.
+        var ROOM_TURN = (cfg && cfg.scanRoomTurn !== undefined && parseInt(cfg.scanRoomTurn, 10) >= 0)
+            ? parseInt(cfg.scanRoomTurn, 10)
+            : 3;
+        var roomMoved = 0;
+        var roomRedoAsked = false;
+        var speedCanvas = null;
+        var speedPrev = null;
+        var speedLast = [];
+        var fastSamples = 0;
+        var slowShownUntil = 0;
+        var speedRedoAsked = false;
+        var speedInterval = null;
+        // Build 2026121212 (C): the first "Start" waits for the room check to be ready (once, up to 30 s).
+        var detectorWaitDone = false;
         var elapsed = 0;
         var recordStart = 0;
         var tickInterval = null;
@@ -859,8 +1280,9 @@ function(Str, I18n, Log) {
         var recordingFormat = getRecordingFormat();
         // Three guided parts in one recording: 1 the room, 2 the desk, 3 under the desk. partStart[n] = second
         // of the video where part n began (saved with the scan, so the reviewer can jump to each part).
-        var PART_MIN_SEC = 3;
         var part = 0;
+        // The room part shows "turn the camera away from your face" while the camera is on the face.
+        var faceHintShown = false;
         var partStart = [0, 0, 0, 0];
         var partEls = [null, el('tagwiz-rspart-1'), el('tagwiz-rspart-2'), el('tagwiz-rspart-3')];
         // 1.0.20 (Andrei): with a built-in laptop camera the student turns the whole laptop and cannot see or press
@@ -870,7 +1292,8 @@ function(Str, I18n, Log) {
         partLen[3] = MAX_SEC - partLen[1] - partLen[2];
 
         /**
-         * Soft chime, so the student knows the part changed even when the screen faces away (Andrei: no voice).
+         * Soft chime, so the student knows the part changed even when the screen faces away. It plays only when a
+         * recorded voice file (say()) cannot be played.
          * Next part = two rising notes; finished = three notes going down. Browsers only allow sound that a click
          * switched on, so unlockSound() runs on "I'm ready" and "Start room scan".
          *
@@ -951,6 +1374,7 @@ function(Str, I18n, Log) {
          */
         function setPart(n) {
             part = n;
+            scanPartNow = n;
             if (n > 0) {
                 partStart[n] = Math.max(0, (Date.now() - recordStart) / 1000);
             }
@@ -961,9 +1385,14 @@ function(Str, I18n, Log) {
                 }
             }
             if (n > 0) {
-                statusEl.textContent = I18n.get('wizard_rspart_now_' + n);
-                startBtn.textContent = n < 3 ? I18n.get('wizard_rspart_next_' + (n + 1)) : I18n.get('wizard_rspart_finish');
-                chime(false);
+                setStatus('tagwiz-rs-status', I18n.get('wizard_rspart_now_' + n), '');
+                slowShownUntil = 0;
+                startBtn.textContent = n < 3 ? I18n.get('wizard_rspart_next_' + (n + 1)) : I18n.get('wizard_rspart_autoend');
+                startBtn.disabled = n === 3;
+                // On a redo, "Part one" waits until the redo message has finished.
+                say('part' + n, function(rep) {
+                    chime(false, rep);
+                }, null, n === 1 && scanTake > 0);
             }
         }
 
@@ -973,7 +1402,8 @@ function(Str, I18n, Log) {
          * @returns {string}
          */
         function partTimer() {
-            var left = Math.max(0, Math.ceil(partStart[part] + partLen[part] - recSeconds()));
+            var end = part < 3 ? partStart[part] + partLen[part] : MAX_SEC;
+            var left = Math.max(0, Math.ceil(end - recSeconds()));
             return I18n.get(part < 3 ? 'wizard_rspart_timer_next' : 'wizard_rspart_timer_end',
                 {elapsed: elapsed, total: MAX_SEC, left: left});
         }
@@ -1006,9 +1436,9 @@ function(Str, I18n, Log) {
             startAI(video);
 
             try {
-                // Cap the bitrate: browsers default to ~2.5 Mbps, which pushes a
-                // 45-second scan past common PHP post_max_size limits (8 MB).
-                var recorderOptions = {videoBitsPerSecond: T.scanVideoBitrate};
+                // Build 2026121214: quality from the site setting, more for a larger camera picture, and always
+                // under the site upload limit (browsers default to ~2.5 Mbps).
+                var recorderOptions = {videoBitsPerSecond: scanBitrate(stream)};
                 if (recordingFormat.mimeType) {
                     recorderOptions.mimeType = recordingFormat.mimeType;
                 }
@@ -1041,11 +1471,28 @@ function(Str, I18n, Log) {
             startBtn.addEventListener('click', function() {
                 if (mediaRecorder.state === 'inactive' && !started) {
                     unlockSound();
+                    preloadVoice();
                     if (replayBtn) {
                         replayBtn.style.display = 'none';
                     }
-                    // 5-second get-ready countdown before recording begins.
                     startBtn.disabled = true;
+                    // Build 2026121212 (C): on 12 Dec 2 of 11 live scans were never checked because the room check
+                    // was not ready. Wait for it (up to 30 s) so the scan is checked from its first second; if it
+                    // is still not ready, the scan goes on and the reviewer is told it was not checked.
+                    if (!(tfModel && faceModel) && !detectorWaitDone) {
+                        detectorWaitDone = true;
+                        setStatus('tagwiz-rs-status', I18n.get('wizard_rs_detector_wait'), '');
+                        var waitStart = Date.now();
+                        var waitTimer = setInterval(function() {
+                            if ((tfModel && faceModel) || Date.now() - waitStart > 30000) {
+                                clearInterval(waitTimer);
+                                startBtn.disabled = false;
+                                startBtn.click();
+                            }
+                        }, 500);
+                        return;
+                    }
+                    // 5-second get-ready countdown before recording begins.
                     var countdown = T.scanCountdownSeconds;
                     statusEl.textContent = '';
                     timerEl.textContent = I18n.get('wizard_start_countdown', countdown);
@@ -1059,16 +1506,35 @@ function(Str, I18n, Log) {
                             elapsed = 0;
                             recordStart = Date.now();
                             partStart = [0, 0, 0, 0];
+                            scanRoomFaces = [];
+                            faceHintShown = false;
                             recordedChunks = [];
                             // A redo starts from zero: objects seen in the previous take must not carry over.
                             detectedObjects = {};
+                            bestScores = {};
+                            scanRuns = {};
+                            scanRecordStart = Date.now();
+                            scanStats = {checks: {room: 0, desk: 0, under: 0}, face: {room: 0, desk: 0, under: 0}, phone: 0};
+                            // A redo: the checks were stopped when the previous take was uploaded.
+                            startScanChecks(video);
                             mediaRecorder.start();
                             dot.classList.add('is-recording');
                             startBtn.disabled = false;
                             startBtn.classList.remove('tagwiz-btn--record');
                             startBtn.classList.add('tagwiz-btn--danger');
+                            speedPrev = null;
+                            speedLast = [];
+                            fastSamples = 0;
+                            roomMoved = 0;
+                            slowShownUntil = 0;
+                            clearInterval(speedInterval);
+                            speedInterval = setInterval(speedSample, 250);
                             setPart(1);
                             timerEl.textContent = partTimer();
+                            if (scanTake > 0) {
+                                // A redo (the previous scan was flagged) runs for the full time.
+                                setStatus('tagwiz-rs-status', I18n.get('wizard_rs_redo_fulltime'), '');
+                            }
 
                             tickInterval = setInterval(function() {
                                 // Real seconds, not timer ticks: a busy page fires the interval late.
@@ -1076,9 +1542,11 @@ function(Str, I18n, Log) {
                                 if (part > 0 && part < 3 && recSeconds() - partStart[part] >= partLen[part]) {
                                     setPart(part + 1);
                                 }
-                                var partDone = part === 3 && recSeconds() - partStart[3] >= partLen[3] && elapsed >= MIN_SEC;
-                                if (elapsed >= MAX_SEC || partDone) {
+                                showRoomFaceHint();
+                                if (elapsed >= MAX_SEC) {
                                     clearInterval(tickInterval);
+                                    // Only the end chime here. "Your room scan is complete" is
+                                    // said after the checks, when the scan is accepted.
                                     chime(true);
                                     stopRecording();
                                     return;
@@ -1091,37 +1559,266 @@ function(Str, I18n, Log) {
                     }, countdown > 0 ? 1000 : 0);
 
                 } else if (mediaRecorder.state === 'recording') {
+                    // A redo cannot be clicked through or stopped early: Andrei's TEST attempt 271 redid a flagged
+                    // scan in 11 s with the camera on his face. The parts move on by themselves with the voice.
+                    if (scanTake > 0) {
+                        setStatus('tagwiz-rs-status', I18n.get('wizard_rs_redo_fulltime'), '');
+                        return;
+                    }
+                    if (part === 1 && roomCameraOnFace()) {
+                        // The room was not shown yet: the button does not move on (build 2026121209).
+                        setStatus('tagwiz-rs-status', I18n.get('wizard_rspart_face_1'), 'warning');
+                        return;
+                    }
+                    if (part > 0 && recSeconds() - partStart[part] < PART_MIN[part]) {
+                        setStatus('tagwiz-rs-status', I18n.get('wizard_rspart_keep_' + part), '');
+                        return;
+                    }
+                    if (part === 1 && roomNotShown()) {
+                        // Build 2026121216: the camera has hardly moved; the room part still ends at its time.
+                        setStatus('tagwiz-rs-status', I18n.get('wizard_rspart_turn_1'), 'warning');
+                        return;
+                    }
                     if (part > 0 && part < 3) {
-                        if (recSeconds() - partStart[part] < PART_MIN_SEC) {
-                            setStatus('tagwiz-rs-status', I18n.get('wizard_rspart_keep_' + part), '');
-                            return;
-                        }
                         setPart(part + 1);
-                        return;
                     }
-                    if (elapsed < MIN_SEC) {
-                        setStatus('tagwiz-rs-status',
-                            I18n.get('wizard_scan_progress', {elapsed: elapsed, minimum: MIN_SEC}),
-                            '');
-                        return;
-                    }
-                    clearInterval(tickInterval);
-                    chime(true);
-                    stopRecording();
+                    // Part 3 has no button: the scan ends by itself at the full time (build 2026121211).
                 }
             });
         });
 
         /**
+         * In the room part, tell the student to turn the camera away while it is still on the face, and put the
+         * part text back once the room is shown (build 2026121209).
+         */
+        function showRoomFaceHint() {
+            var onFace = part === 1 && roomCameraOnFace();
+            if (onFace && !faceHintShown) {
+                faceHintShown = true;
+                setStatus('tagwiz-rs-status', I18n.get('wizard_rspart_face_1'), 'warning');
+            } else if (!onFace && faceHintShown) {
+                faceHintShown = false;
+                if (part === 1) {
+                    setStatus('tagwiz-rs-status', I18n.get('wizard_rspart_now_1'), '');
+                }
+            }
+        }
+
+        /**
+         * Room scan video quality (build 2026121214): the site setting is for a 640x480 camera; a larger camera
+         * picture gets proportionally more, and the whole scan stays under 80% of the site upload limit.
+         *
+         * @param {MediaStream} stream Camera stream.
+         * @returns {number} Bits per second.
+         */
+        function scanBitrate(stream) {
+            var kbps = (cfg && parseInt(cfg.scanVideoKbps, 10) > 0) ? parseInt(cfg.scanVideoKbps, 10) : 500;
+            try {
+                var s = stream.getVideoTracks()[0].getSettings();
+                if (s.width && s.height) {
+                    kbps = kbps * Math.max(1, (s.width * s.height) / (640 * 480));
+                }
+            } catch (e) {
+                // No camera details: keep the setting.
+            }
+            var maxBytes = (cfg && parseInt(cfg.scanMaxBytes, 10) > 0) ? parseInt(cfg.scanMaxBytes, 10) : 0;
+            if (maxBytes) {
+                kbps = Math.min(kbps, maxBytes * 0.8 * 8 / 1000 / MAX_SEC);
+            }
+            return Math.max(150, Math.round(kbps)) * 1000;
+        }
+
+        /**
+         * Measure how fast the camera moves (build 2026121211, measure changed in 2026121215): how far a small
+         * grey copy of the picture moved since 0.25 s before. The 1 s average counts towards a new scan
+         * (FAST_LIMIT); the 0.5 s average shows "Slow down" (SLOW_LIMIT, site setting).
+         */
+        function speedSample() {
+            if (part === 0 || !video || video.readyState < 2) {
+                return;
+            }
+            if (!speedCanvas) {
+                speedCanvas = document.createElement('canvas');
+                speedCanvas.width = 160;
+                speedCanvas.height = 120;
+            }
+            var px;
+            try {
+                var ctx = speedCanvas.getContext('2d', {willReadFrequently: true});
+                ctx.drawImage(video, 0, 0, 160, 120);
+                px = ctx.getImageData(0, 0, 160, 120).data;
+            } catch (e) {
+                return;
+            }
+            var grey = new Float32Array(160 * 120);
+            for (var i = 0, j = 0; j < grey.length; i += 4, j++) {
+                grey[j] = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+            }
+            var half = halveImage(grey, 160, 120);
+            var cur = {half: half, quarter: halveImage(half, 80, 60)};
+            if (speedPrev) {
+                var moved = pictureShift(speedPrev, cur);
+                speedLast.push(moved);
+                if (part === 1) {
+                    // Pixels of the 160 px wide copy: 160 = one picture width.
+                    roomMoved += moved;
+                }
+                speedLast = speedLast.slice(-4);
+                var avg = speedLast.reduce(function(a, b) {
+                    return a + b;
+                }, 0) / speedLast.length;
+                var fast = speedLast.length === 4 && avg > FAST_LIMIT;
+                if (fast) {
+                    fastSamples++;
+                }
+                var recent = speedLast.slice(-2);
+                var avg2 = (recent[0] + recent[recent.length - 1]) / 2;
+                showSlowDown(fast || (speedLast.length >= 2 && avg2 > SLOW_LIMIT));
+            }
+            speedPrev = cur;
+        }
+
+        /**
+         * Half-size copy of a grey picture (average of each 2x2 block).
+         *
+         * @param {Float32Array} a Grey picture.
+         * @param {number} w Width.
+         * @param {number} h Height.
+         * @returns {Float32Array} Picture of w/2 x h/2.
+         */
+        function halveImage(a, w, h) {
+            var w2 = Math.floor(w / 2);
+            var h2 = Math.floor(h / 2);
+            var out = new Float32Array(w2 * h2);
+            for (var y = 0; y < h2; y++) {
+                for (var x = 0; x < w2; x++) {
+                    var p = 2 * y * w + 2 * x;
+                    out[y * w2 + x] = (a[p] + a[p + 1] + a[p + w] + a[p + w + 1]) / 4;
+                }
+            }
+            return out;
+        }
+
+        /**
+         * Average difference between two pictures when the new one is moved by (dx, dy).
+         *
+         * @param {Float32Array} p Earlier picture.
+         * @param {Float32Array} c New picture.
+         * @param {number} w Width.
+         * @param {number} h Height.
+         * @param {number} dx Horizontal move.
+         * @param {number} dy Vertical move.
+         * @returns {number} Mean absolute difference over the overlapping part.
+         */
+        function pictureDiff(p, c, w, h, dx, dy) {
+            var x0 = Math.max(0, -dx);
+            var x1 = Math.min(w, w - dx);
+            var y0 = Math.max(0, -dy);
+            var y1 = Math.min(h, h - dy);
+            var sum = 0;
+            for (var y = y0; y < y1; y++) {
+                var rp = y * w;
+                var rc = (y + dy) * w + dx;
+                for (var x = x0; x < x1; x++) {
+                    sum += Math.abs(p[rp + x] - c[rc + x]);
+                }
+            }
+            return sum / Math.max(1, (x1 - x0) * (y1 - y0));
+        }
+
+        /**
+         * How far the camera picture moved since the last look (build 2026121215), in pixels of a 160 px wide
+         * copy: a rough search on a 40x30 copy, then a finer one on 80x60. When even the best match is poor
+         * (the picture is blurred or changed completely), the move counts as 54, the most.
+         *
+         * @param {Object} prev Earlier picture {half, quarter}.
+         * @param {Object} cur New picture {half, quarter}.
+         * @returns {number} Pixels.
+         */
+        function pictureShift(prev, cur) {
+            var best = null;
+            var dx;
+            var dy;
+            var e;
+            for (dy = -7; dy <= 7; dy++) {
+                for (dx = -10; dx <= 10; dx++) {
+                    e = pictureDiff(prev.quarter, cur.quarter, 40, 30, dx, dy);
+                    if (best === null || e < best.e) {
+                        best = {e: e, dx: dx, dy: dy};
+                    }
+                }
+            }
+            var cx = 2 * best.dx;
+            var cy = 2 * best.dy;
+            best = null;
+            for (dy = cy - 2; dy <= cy + 2; dy++) {
+                for (dx = cx - 2; dx <= cx + 2; dx++) {
+                    if (Math.abs(dx) > 22 || Math.abs(dy) > 16) {
+                        continue;
+                    }
+                    e = pictureDiff(prev.half, cur.half, 80, 60, dx, dy);
+                    if (best === null || e < best.e) {
+                        best = {e: e, dx: dx, dy: dy};
+                    }
+                }
+            }
+            if (!best || best.e > 18) {
+                return 54;
+            }
+            return 2 * Math.sqrt(best.dx * best.dx + best.dy * best.dy);
+        }
+
+        /**
+         * Whether the camera has moved less than the site setting in the room part (build 2026121216).
+         *
+         * @returns {boolean}
+         */
+        function roomNotShown() {
+            return ROOM_TURN > 0 && roomMoved / 160 < ROOM_TURN;
+        }
+
+        /**
+         * Show "slow down" while the camera moves too fast (at least 2 s), then put the part text back.
+         * The room part's "camera on your face" message goes first.
+         *
+         * @param {boolean} fast True when the camera moves too fast now.
+         */
+        function showSlowDown(fast) {
+            if (fast) {
+                if (!(part === 1 && faceHintShown)) {
+                    setStatus('tagwiz-rs-status', I18n.get('wizard_rs_slow_down'), 'warning');
+                    slowShownUntil = Date.now() + 2000;
+                }
+            } else if (slowShownUntil && Date.now() > slowShownUntil) {
+                slowShownUntil = 0;
+                if (part > 0) {
+                    setStatus('tagwiz-rs-status', I18n.get('wizard_rspart_now_' + part), '');
+                }
+            }
+        }
+
+        /**
          * Stop the active room-scan recording and trigger upload.
          */
         function stopRecording() {
+            clearInterval(speedInterval);
+            speedInterval = null;
             setPart(0);
             dot.classList.remove('is-recording');
             startBtn.disabled = true;
             startBtn.textContent = I18n.get('ui_uploading');
             timerEl.textContent = '';
             mediaRecorder.stop();
+        }
+
+        /**
+         * Say that the scan must be done again: the rescan voice plays when a new scan
+         * is asked for, after the checks, and no longer when the student presses Redo Room Scan.
+         */
+        function sayRedo() {
+            say('redo', function(rep) {
+                rep(false);
+            });
         }
 
         /**
@@ -1135,6 +1832,10 @@ function(Str, I18n, Log) {
             fd.append('video', blob, 'roomscan.' + recordingFormat.extension);
             fd.append('video_mime', recordingFormat.mimeType || blob.type || '');
             fd.append('scan_objects', JSON.stringify(detectedObjects));
+            // One clear phone sighting asks for a new scan (upload.php decides, see scan_record::judge_scan).
+            scanTake++;
+            fd.append('scan_best', JSON.stringify(bestScores));
+            fd.append('scan_take', String(scanTake));
             // Where each part starts in the video (seconds); a part never reached is left out.
             var parts = {room: 0};
             if (partStart[2] > 0) {
@@ -1144,6 +1845,19 @@ function(Str, I18n, Log) {
                 parts.under = Math.round(partStart[3] * 10) / 10;
             }
             fd.append('scan_parts', JSON.stringify(parts));
+            if (scanStats) {
+                // Seconds after recording started that the detector was ready (0 = before; -1 = never).
+                scanStats.ready = !detectorReadyAt ? -1
+                    : Math.max(0, Math.round((detectorReadyAt - scanRecordStart) / 100) / 10);
+                scanStats.model = scanModelName || 'none';
+                scanStats.fast = Math.round(fastSamples / 4 * 10) / 10;
+                // Picture widths the camera moved in the room part, and the site minimum (build 2026121216).
+                scanStats.roomturn = Math.round(roomMoved / 160 * 10) / 10;
+                scanStats.roommin = ROOM_TURN;
+                // Degrees the picture was turned for the checks (build 2026121218: a sideways camera).
+                scanStats.rot = scanRotation;
+                fd.append('scan_stats', JSON.stringify(scanStats));
+            }
             fd.append('quizid', cfg.quizid);
             fd.append('sesskey', M.cfg.sesskey);
 
@@ -1152,12 +1866,30 @@ function(Str, I18n, Log) {
                 .then(function(data) {
                     if (data && data.status === 'ok') {
                         if (data.suspicious) {
-                            var flagged = Array.isArray(data.flagged) && data.flagged.length
-                                ? data.flagged.join(', ')
-                                : I18n.get('ui_prohibited_item');
-                            setStatus('tagwiz-rs-status',
-                                I18n.get('wizard_detected', flagged),
-                                'danger');
+                            setStatus('tagwiz-rs-status', scanFlaggedMessage(data.flagged), 'danger');
+                            sayRedo();
+                            startBtn.disabled = false;
+                            startBtn.textContent = I18n.get('ui_redo_room_scan');
+                            startBtn.classList.remove('tagwiz-btn--danger');
+                            startBtn.classList.add('tagwiz-btn--record');
+                            started = false;
+                        } else if (!roomRedoAsked && roomNotShown()) {
+                            // Build 2026121216: the room was not shown. One new scan; this one is kept for the
+                            // reviewer.
+                            roomRedoAsked = true;
+                            setStatus('tagwiz-rs-status', I18n.get('wizard_rs_room_not_shown_redo'), 'warning');
+                            sayRedo();
+                            startBtn.disabled = false;
+                            startBtn.textContent = I18n.get('ui_redo_room_scan');
+                            startBtn.classList.remove('tagwiz-btn--danger');
+                            startBtn.classList.add('tagwiz-btn--record');
+                            started = false;
+                        } else if (FAST_REDO_SEC > 0 && !speedRedoAsked && fastSamples / 4 >= FAST_REDO_SEC) {
+                            // Build 2026121211: the camera moved too fast. One new scan, slowly; it runs for the
+                            // full time. This one is kept as an earlier scan for the reviewer.
+                            speedRedoAsked = true;
+                            setStatus('tagwiz-rs-status', I18n.get('wizard_rs_too_fast_redo'), 'warning');
+                            sayRedo();
                             startBtn.disabled = false;
                             startBtn.textContent = I18n.get('ui_redo_room_scan');
                             startBtn.classList.remove('tagwiz-btn--danger');
@@ -1172,6 +1904,9 @@ function(Str, I18n, Log) {
                             startBtn.classList.add('tagwiz-btn--record');
                             nextBtn.disabled = false;
                             markDone(1);
+                            say('end', function(rep) {
+                                rep(false);
+                            });
                         }
                     } else {
                         setStatus('tagwiz-rs-status',
@@ -1209,6 +1944,29 @@ function(Str, I18n, Log) {
     // ── Step 2 — Selfie ───────────────────────────────────────────────
 
     /**
+     * Remember how a photo check went, for the reviewer. monitor.js logs it as an information event
+     * (selfiequality / idphotoquality, no points) once the attempt has started; events need an attempt.
+     *
+     * @param {string} kind 'selfie' or 'idphoto'.
+     * @param {string[]} refusals Reason codes of the refused photos ('blurry', 'dark').
+     * @param {boolean} low True when the photo was accepted although it failed the check.
+     * @param {number} sharp Sharpness of the accepted photo.
+     */
+    function rememberPhotoCheck(kind, refusals, low, sharp) {
+        try {
+            if (!refusals.length) {
+                sessionStorage.removeItem('tagproctoring_' + kind);
+                return;
+            }
+            var reasons = refusals.filter(function(c, i) {
+                return refusals.indexOf(c) === i;
+            });
+            sessionStorage.setItem('tagproctoring_' + kind, 'refused=' + refusals.length +
+                ';reasons=' + reasons.join(',') + ';low=' + (low ? 1 : 0) + ';sharp=' + sharp.toFixed(1));
+        } catch (e) { /* SessionStorage blocked */ }
+    }
+
+    /**
      * Initialise the selfie capture step with real-time face detection and auto-capture.
      */
     function initSelfie() {
@@ -1235,6 +1993,16 @@ function(Str, I18n, Log) {
         var captureActive = false;
         var faceScanInterval = null;
         var faceScanActive = false;
+
+        // Photo check results. A refused photo keeps its reason on screen for a few seconds (the face loop
+        // used to overwrite it within 0.5 s and restart the countdown, so students saw an endless loop).
+        // After SELFIE_MAX_REFUSALS refusals the next photo is accepted and marked for the reviewer:
+        // identity is checked by a person, so a soft webcam must never block the student.
+        var SELFIE_MAX_REFUSALS = 2;
+        var SELFIE_PAUSE_MS = 6000;
+        var refusals = [];
+        var pauseUntil = 0;
+        var lastFaceBox = null;
 
         /**
          * Render one frame: blurred background, dark tint, clear oval, colour-coded border.
@@ -1339,7 +2107,7 @@ function(Str, I18n, Log) {
          * @param {Array} faces BlazeFace detection results array.
          */
         function updateFaceGuide(faces) {
-            if (captureActive) {
+            if (captureActive || Date.now() < pauseUntil) {
                 return;
             }
             if (faces.length === 0) {
@@ -1360,6 +2128,10 @@ function(Str, I18n, Log) {
             var tl = face.topLeft;
             var br = face.bottomRight;
             var faceArea = (br[0] - tl[0]) * (br[1] - tl[1]);
+            // Face box in the 640x480 snapshot, for the sharpness check (BlazeFace answers in video pixels).
+            var sx = 640 / (video.videoWidth || 640);
+            var sy = 480 / (video.videoHeight || 480);
+            lastFaceBox = {x0: tl[0] * sx, y0: tl[1] * sy, x1: br[0] * sx, y1: br[1] * sy};
             if (faceArea / (640 * 480) < T.selfieMinFaceRatio) {
                 ovalColor = 'rgba(249,115,22,0.85)';
                 ovalDash = [8, 4];
@@ -1428,13 +2200,30 @@ function(Str, I18n, Log) {
          * @param {CanvasRenderingContext2D} ctx Canvas context to sample.
          * @param {number} W Canvas width in pixels.
          * @param {number} H Canvas height in pixels.
-         * @returns {{ok: boolean, reason: string}} Validation result.
+         * @param {Object|null} box Face box {x0, y0, x1, y1} in canvas pixels, or null for the centre of the oval.
+         * @returns {{ok: boolean, reason: string, code: string, sharp: number}} Validation result.
          */
-        function validateSelfieImage(ctx, W, H) {
+        function validateSelfieImage(ctx, W, H, box) {
             var imageData = ctx.getImageData(0, 0, W, H);
             var pixels = imageData.data;
             var bi, lumaSum, lumaCount, avgLuma;
-            var ly, lx, idx, g, gU, gD, gL, gR, lapSum, lapCount;
+            var ly, lx, idx, g, gU, gD, gL, gR, lapSum, lapCount, sharp;
+            // Sharpness is measured on the face only: a plain wall behind the student has no detail and
+            // used to pull a sharp face below the limit (live selfies scored 2.1-5.6 whole frame against
+            // the limit of 2.0, and about 1.5 times more on the face).
+            var r = box || {x0: W * 0.3, y0: H * 0.15, x1: W * 0.7, y1: H * 0.75};
+            var padX = (r.x1 - r.x0) * 0.1;
+            var padY = (r.y1 - r.y0) * 0.1;
+            var x0 = Math.max(1, Math.floor(r.x0 - padX));
+            var x1 = Math.min(W - 1, Math.ceil(r.x1 + padX));
+            var y0 = Math.max(1, Math.floor(r.y0 - padY));
+            var y1 = Math.min(H - 1, Math.ceil(r.y1 + padY));
+            if (x1 - x0 < 40 || y1 - y0 < 40) {
+                x0 = 1;
+                x1 = W - 1;
+                y0 = 1;
+                y1 = H - 1;
+            }
 
             lumaSum = 0;
             lumaCount = 0;
@@ -1444,13 +2233,13 @@ function(Str, I18n, Log) {
             }
             avgLuma = lumaCount > 0 ? lumaSum / lumaCount : 128;
             if (avgLuma < T.minBrightness) {
-                return {ok: false, reason: I18n.get('ui_lighting_too_dark_move_to_a_brighter_spot')};
+                return {ok: false, reason: I18n.get('ui_lighting_too_dark_move_to_a_brighter_spot'), code: 'dark', sharp: 0};
             }
 
             lapSum = 0;
             lapCount = 0;
-            for (ly = 1; ly < H - 1; ly += 4) {
-                for (lx = 1; lx < W - 1; lx += 4) {
+            for (ly = y0; ly < y1; ly += 4) {
+                for (lx = x0; lx < x1; lx += 4) {
                     idx = (ly * W + lx) * 4;
                     g = 0.299 * pixels[idx] + 0.587 * pixels[idx + 1] + 0.114 * pixels[idx + 2];
                     gU = 0.299 * pixels[idx - W * 4] + 0.587 * pixels[idx - W * 4 + 1] + 0.114 * pixels[idx - W * 4 + 2];
@@ -1461,11 +2250,12 @@ function(Str, I18n, Log) {
                     lapCount++;
                 }
             }
-            if (lapCount > 0 && lapSum / lapCount < 2.0) {
-                return {ok: false, reason: I18n.get('ui_image_too_blurry_hold_the_camera_steady')};
+            sharp = lapCount > 0 ? lapSum / lapCount : 99;
+            if (sharp < 2.0) {
+                return {ok: false, reason: I18n.get('ui_image_too_blurry_hold_the_camera_steady'), code: 'blurry', sharp: sharp};
             }
 
-            return {ok: true, reason: ''};
+            return {ok: true, reason: '', code: '', sharp: sharp};
         }
 
         /**
@@ -1483,10 +2273,17 @@ function(Str, I18n, Log) {
             var snapCtx = snapCanvas.getContext('2d');
             snapCtx.drawImage(video, 0, 0, 640, 480);
 
-            var validation = validateSelfieImage(snapCtx, 640, 480);
-            if (!validation.ok) {
+            var validation = validateSelfieImage(snapCtx, 640, 480, faceModel ? lastFaceBox : null);
+            var lowQuality = false;
+            if (!validation.ok && refusals.length >= SELFIE_MAX_REFUSALS) {
+                // Third try: accept it and let the reviewer judge the photo.
+                lowQuality = true;
+            } else if (!validation.ok) {
+                refusals.push(validation.code);
+                pauseUntil = Date.now() + SELFIE_PAUSE_MS;
                 setStatus('tagwiz-selfie-status',
-                    I18n.get('wizard_photo_rejected', validation.reason), 'danger');
+                    I18n.get('wizard_photo_rejected', validation.reason) + ' ' +
+                    I18n.get('ui_selfie_retry_tip'), 'danger');
                 ovalColor = 'rgba(156,163,175,0.85)';
                 ovalDash = [10, 6];
                 stableFrames = 0;
@@ -1513,7 +2310,8 @@ function(Str, I18n, Log) {
                 }
                 captureBtn.style.display = 'none';
                 retakeBtn.style.display = 'inline-block';
-                uploadSelfie(blob);
+                rememberPhotoCheck('selfie', refusals, lowQuality, validation.sharp);
+                uploadSelfie(blob, lowQuality);
             }, 'image/jpeg', 0.88);
         }
 
@@ -1538,6 +2336,7 @@ function(Str, I18n, Log) {
             ovalColor = 'rgba(156,163,175,0.85)';
             ovalDash = [10, 6];
             stableFrames = 0;
+            pauseUntil = 0;
             setStatus('tagwiz-selfie-status', I18n.get('ui_centre_your_face_in_the_oval'), '');
             if (selfieCtx && !blurAnimId) {
                 drawBlurFrame();
@@ -1551,8 +2350,9 @@ function(Str, I18n, Log) {
          * Upload a selfie blob.
          *
          * @param {Blob} blob JPEG image blob.
+         * @param {boolean} lowQuality True when the photo was accepted after repeated refusals.
          */
-        function uploadSelfie(blob) {
+        function uploadSelfie(blob, lowQuality) {
             setStatus('tagwiz-selfie-status', I18n.get('ui_uploading_selfie'), '');
             var fd = new FormData();
             fd.append('selfie', blob, 'selfie.jpg');
@@ -1565,7 +2365,8 @@ function(Str, I18n, Log) {
                 })
                 .then(function(data) {
                     if (data && data.status === 'ok') {
-                        setStatus('tagwiz-selfie-status', I18n.get('ui_selfie_saved_you_can_continue'), 'success');
+                        setStatus('tagwiz-selfie-status', I18n.get(lowQuality ?
+                            'ui_selfie_saved_low_quality' : 'ui_selfie_saved_you_can_continue'), 'success');
                         nextBtn.disabled = false;
                         markDone(2);
                     } else {
@@ -1583,6 +2384,12 @@ function(Str, I18n, Log) {
                 return;
             }
             stopFaceScan();
+            if (cfg && cfg.requireIdPhoto === 0) {
+                // This quiz does not ask for an ID document: straight on to the room scan.
+                markDone(3);
+                goToRoomScanOrReady();
+                return;
+            }
             showStep(3);
             initIdPhoto();
         });
@@ -1610,6 +2417,13 @@ function(Str, I18n, Log) {
         var captureActive = false;
         var scanInterval = null;
         var scanActive = false;
+
+        // Photo check results, as for the selfie: the reason stays on screen for a few seconds, and after
+        // ID_MAX_REFUSALS refusals the next photo is accepted and marked for the reviewer.
+        var ID_MAX_REFUSALS = 2;
+        var ID_PAUSE_MS = 6000;
+        var idRefusals = [];
+        var idPauseUntil = 0;
 
         /* Small canvas for quick per-frame brightness sampling */
         var sampleCanvas = document.createElement('canvas');
@@ -1761,7 +2575,7 @@ function(Str, I18n, Log) {
          * @param {Array} faces BlazeFace prediction array (returnTensors = false).
          */
         function updateGuide(faces) {
-            if (captureActive) {
+            if (captureActive || Date.now() < idPauseUntil) {
                 return;
             }
 
@@ -1880,9 +2694,14 @@ function(Str, I18n, Log) {
          * @param {CanvasRenderingContext2D} ctx Canvas 2D context with the snapshot.
          * @param {number} W Canvas width in pixels.
          * @param {number} H Canvas height in pixels.
-         * @returns {{ok: boolean, reason: string}} Validation result.
+         * @returns {{ok: boolean, reason: string, code: string, sharp: number}} Validation result.
          */
         function validateImage(ctx, W, H) {
+            // Sharpness is measured inside the green ID box (where the card is), not over the whole frame.
+            var ix0 = Math.max(1, Math.round(W * 0.16));
+            var ix1 = Math.min(W - 1, Math.round(W * 0.84));
+            var iy1 = Math.min(H - 1, Math.round(H * 0.92));
+            var iy0 = Math.max(1, iy1 - Math.round((ix1 - ix0) * 54 / 85.6));
             var pixels = ctx.getImageData(0, 0, W, H).data;
             lumaSum = 0; lumaCount = 0;
             for (bi = 0; bi < pixels.length; bi += 4) {
@@ -1891,12 +2710,12 @@ function(Str, I18n, Log) {
             }
             avgLuma = lumaCount > 0 ? lumaSum / lumaCount : 128;
             if (avgLuma < T.minBrightness) {
-                return {ok: false, reason: I18n.get('ui_lighting_too_dark')};
+                return {ok: false, reason: I18n.get('ui_lighting_too_dark'), code: 'dark', sharp: 0};
             }
 
             lapSum = 0; lapCount = 0;
-            for (ly = 1; ly < H - 1; ly += 4) {
-                for (lx = 1; lx < W - 1; lx += 4) {
+            for (ly = iy0; ly < iy1; ly += 4) {
+                for (lx = ix0; lx < ix1; lx += 4) {
                     idx = (ly * W + lx) * 4;
                     g = 0.299 * pixels[idx] + 0.587 * pixels[idx + 1] + 0.114 * pixels[idx + 2];
                     gU = 0.299 * pixels[idx - W * 4] + 0.587 * pixels[idx - W * 4 + 1] + 0.114 * pixels[idx - W * 4 + 2];
@@ -1909,10 +2728,10 @@ function(Str, I18n, Log) {
             }
             var lapMean = lapCount > 0 ? lapSum / lapCount : 0;
             if (lapMean < 2.0) {
-                return {ok: false, reason: I18n.get('ui_please_hold_the_id_steady')};
+                return {ok: false, reason: I18n.get('ui_please_hold_the_id_steady'), code: 'blurry', sharp: lapMean};
             }
 
-            return {ok: true, reason: ''};
+            return {ok: true, reason: '', code: '', sharp: lapMean};
         }
 
         /**
@@ -1931,12 +2750,18 @@ function(Str, I18n, Log) {
             snapCtx.drawImage(video, 0, 0, 640, 480);
 
             var validation = validateImage(snapCtx, 640, 480);
-            if (!validation.ok) {
+            var lowQuality = false;
+            if (!validation.ok && idRefusals.length >= ID_MAX_REFUSALS) {
+                // Third try: accept it and let the reviewer judge the photo.
+                lowQuality = true;
+            } else if (!validation.ok) {
+                idRefusals.push(validation.code);
+                idPauseUntil = Date.now() + ID_PAUSE_MS;
                 captureActive = false;
                 stableFrames = 0;
                 setGuide('rgba(156,163,175,.80)', I18n.get('ui_place_your_id_inside_the_green_box'));
                 setStatus('tagwiz-id-status',
-                    I18n.get('wizard_id_unreadable', validation.reason), 'danger');
+                    I18n.get('wizard_id_unreadable', validation.reason) + ' ' + I18n.get('ui_id_retry_tip'), 'danger');
                 ensureFaceModel(startScan);
                 return;
             }
@@ -1961,7 +2786,8 @@ function(Str, I18n, Log) {
                 if (countdownEl) {
                     countdownEl.style.display = 'none';
                 }
-                uploadIdPhoto(blob);
+                rememberPhotoCheck('idphoto', idRefusals, lowQuality, validation.sharp);
+                uploadIdPhoto(blob, lowQuality);
             }, 'image/jpeg', 0.88);
         }
 
@@ -1985,6 +2811,7 @@ function(Str, I18n, Log) {
             done[3] = false;
             captureActive = false;
             stableFrames = 0;
+            idPauseUntil = 0;
             if (guideEl) {
                 guideEl.style.display = '';
                 guideEl.style.removeProperty('--id-guide-color');
@@ -1999,8 +2826,9 @@ function(Str, I18n, Log) {
          * Identity verification is done manually by the invigilator.
          *
          * @param {Blob} blob JPEG image blob.
+         * @param {boolean} lowQuality True when the photo was accepted after repeated refusals.
          */
-        function uploadIdPhoto(blob) {
+        function uploadIdPhoto(blob, lowQuality) {
             setStatus('tagwiz-id-status', I18n.get('ui_uploading_id_photo'), '');
             var fd = new FormData();
             fd.append('idphoto', blob, 'idphoto.jpg');
@@ -2013,9 +2841,8 @@ function(Str, I18n, Log) {
                 })
                 .then(function(data) {
                     if (data && data.status === 'ok') {
-                        setStatus('tagwiz-id-status',
-                            I18n.get('ui_id_photo_saved_your_invigilator_will_verify_your_identity'),
-                            'success');
+                        setStatus('tagwiz-id-status', I18n.get(lowQuality ? 'ui_id_photo_saved_low_quality' :
+                            'ui_id_photo_saved_your_invigilator_will_verify_your_identity'), 'success');
                         nextBtn.disabled = false;
                         markDone(3);
                     } else {
@@ -2050,6 +2877,50 @@ function(Str, I18n, Log) {
         }
         showStep(1);
         initRoomScan();
+    }
+
+    // ── AI browser extensions (1.0.24) ───────────────────────────────────────
+
+    var aiExtBlocked = false;
+
+    /**
+     * Show or hide the "switch off Monica / Sider" notices and lock the wizard while one is found: the rules step and
+     * the room scan cannot be passed, nor "Start Secure Exam". Switching an extension off needs a page reload, which
+     * starts the check again, so the student must hear about it before recording anything.
+     *
+     * @returns {boolean} True when an AI extension that is not allowed is switched on.
+     */
+    function checkAiExtensions() {
+        var names = AiExtensions.found(document);
+        var blocked = names.length > 0;
+        var text = blocked ? I18n.get('wizard_ai_extension_block', names.join(', ')) : '';
+        // On the last step the notice next to "Start Secure Exam" is enough: hide the one at the top there.
+        var checklist = el('tagwiz-checklist');
+        var lastStep = !!(checklist && checklist.offsetParent !== null);
+        document.querySelectorAll('.tagwiz-aiext-block').forEach(function(notice) {
+            var inChecklist = !!(checklist && checklist.contains(notice));
+            notice.textContent = text;
+            notice.style.display = blocked && (inChecklist || !lastStep) ? 'block' : 'none';
+        });
+        if (blocked !== aiExtBlocked) {
+            ['tagwiz-rules-next', 'tagwiz-rs-ready', 'tagwiz-start-quiz'].forEach(function(id) {
+                var btn = el(id);
+                if (btn) {
+                    btn.disabled = blocked;
+                }
+            });
+        }
+        aiExtBlocked = blocked;
+        return blocked;
+    }
+
+    /**
+     * Look for AI extensions now and every few seconds while the wizard is open (they add their marks a little after
+     * the page loads).
+     */
+    function watchAiExtensions() {
+        checkAiExtensions();
+        setInterval(checkAiExtensions, 3000);
     }
 
     // ── Step 4 — Screen Share ────────────────────────────────────────────────
@@ -2089,7 +2960,7 @@ function(Str, I18n, Log) {
 
         if (startBtn) {
             startBtn.addEventListener('click', function() {
-                if (!screenStepReady) {
+                if (!screenStepReady || checkAiExtensions()) {
                     return;
                 }
                 startBtn.disabled = true;
@@ -2175,6 +3046,7 @@ function(Str, I18n, Log) {
         showStep(0);
         initRules();
         initScreenShare(); // Attach listener upfront; step panel is hidden until reached
+        watchAiExtensions();
         if (cfg && cfg.behat) {
             // Behat only (the test browser's fake camera shows no face, so the selfie step cannot be passed):
             // open the room scan step directly to test it.

@@ -87,6 +87,7 @@
         <div>
           <h4 class="tagrep-title">&#x1f3a5; {{quizname}}</h4>
           <p class="tagrep-subtitle">{{#str}} report_student_count, quizaccess_tagproctoring, {{totalstudents}} {{/str}} &nbsp;&middot;&nbsp; {{#str}} report_attempt_count, quizaccess_tagproctoring, {{totalattempts}} {{/str}}</p>
+          <p class="tagrep-subtitle">&#x1f4c4; {{#paperallowed}}{{#str}} report_paper_allowed, quizaccess_tagproctoring {{/str}}{{/paperallowed}}{{^paperallowed}}{{#str}} report_paper_not_allowed, quizaccess_tagproctoring {{/str}}{{/paperallowed}}</p>
         </div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
           <input type="text" class="tagrep-search"
@@ -144,7 +145,7 @@
             <div class="tagrep-section-hd" style="margin-top:0;border-top:1px solid #f0f0f0;">
               {{#str}} report_room_scan_video, quizaccess_tagproctoring {{/str}}
             </div>
-            <video id="tagrep-scan-video" controls muted preload="none" class="tagrep-scan-video"></video>
+            <video id="tagrep-scan-video" controls muted playsinline preload="metadata" class="tagrep-scan-video"></video>
             <div id="tagrep-scan-parts" class="tagrep-scan-parts" style="display:none"></div>
             <div id="tagrep-scan-earlier" class="tagrep-scan-earlier" style="display:none"></div>
           </div>
@@ -162,6 +163,20 @@
               <span style="font-size:48px;display:block;margin-bottom:12px;">&#x1f4f7;</span>
               {{#str}} report_carousel_empty_default, quizaccess_tagproctoring {{/str}}
             </div>
+            <div class="tagrep-stage" id="tagrep-stage" style="display:none">
+              <img id="tagrep-stage-img" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
+                   alt="{{#str}} mmr_screenshot, quizaccess_tagproctoring {{/str}}"
+                   title="{{#str}} report_picture_open, quizaccess_tagproctoring {{/str}}" onclick="tagRepOpenLightbox()">
+              <button type="button" class="tagrep-stage-nav tagrep-stage-nav--prev" onclick="tagRepStep(-1)"
+                      aria-label="{{#str}} report_picture_prev, quizaccess_tagproctoring {{/str}}">&#x2039;</button>
+              <button type="button" class="tagrep-stage-nav tagrep-stage-nav--next" onclick="tagRepStep(1)"
+                      aria-label="{{#str}} report_picture_next, quizaccess_tagproctoring {{/str}}">&#x203A;</button>
+              <span class="tagrep-stage-pos" id="tagrep-stage-pos"></span>
+              <div class="tagrep-stage-caption">
+                <div class="tagrep-stage-what" id="tagrep-stage-what"></div>
+                <div class="tagrep-stage-meta" id="tagrep-stage-meta"></div>
+              </div>
+            </div>
             <div class="tagrep-carousel" id="tagrep-carousel" style="display:none"></div>
           </div>
         </div>
@@ -175,9 +190,17 @@
     <div class="tagrep-lightbox-inner" onclick="event.stopPropagation()">
       <img id="tagrep-lightbox-img" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Screenshot">
       <p id="tagrep-lightbox-caption"></p>
-      <button class="tagrep-nav-btn" style="margin-top:4px;" onclick="tagRepCloseLightbox()">
-        &#x2715; {{#str}} report_close, quizaccess_tagproctoring {{/str}}
-      </button>
+      <div class="tagrep-lightbox-nav">
+        <button type="button" class="tagrep-nav-btn" onclick="tagRepStep(-1)">
+          &#x2039; {{#str}} report_picture_prev, quizaccess_tagproctoring {{/str}}
+        </button>
+        <button type="button" class="tagrep-nav-btn" onclick="tagRepCloseLightbox()">
+          &#x2715; {{#str}} report_close, quizaccess_tagproctoring {{/str}}
+        </button>
+        <button type="button" class="tagrep-nav-btn" onclick="tagRepStep(1)">
+          {{#str}} report_picture_next, quizaccess_tagproctoring {{/str}} &#x203A;
+        </button>
+      </div>
     </div>
   </div>
 

@@ -348,5 +348,164 @@ function xmldb_quizaccess_tagproctoring_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026121100, 'quizaccess', 'tagproctoring');
     }
 
+    // Per-quiz switch for the ID photo step (on for every existing quiz).
+    if ($oldversion < 2026121401) {
+        $table = new xmldb_table('quizaccess_tagproctoring_settings');
+        $field = new xmldb_field('requireidphoto', XMLDB_TYPE_INTEGER, '1', null, XMLDB_NOTNULL, null, '1', 'practicemode');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+        upgrade_plugin_savepoint(true, 2026121401, 'quizaccess', 'tagproctoring');
+    }
+
+    // 1.0.24: new "writingtool" event (Grammarly found or blocked) takes a screenshot like the others.
+    if ($oldversion < 2026121402) {
+        $raw = get_config('quizaccess_tagproctoring', 'screenshotevents');
+        if ($raw !== false && $raw !== '') {
+            $events = array_filter(explode(',', (string) $raw));
+            if (!in_array('writingtool', $events, true)) {
+                $events[] = 'writingtool';
+                set_config('screenshotevents', implode(',', $events), 'quizaccess_tagproctoring');
+            }
+        }
+        upgrade_plugin_savepoint(true, 2026121402, 'quizaccess', 'tagproctoring');
+    }
+
+    // 1.0.24 build 2026121202: screen screenshots 1920 px wide instead of 960 (taskbar icons readable).
+    // A width an admin chose (anything other than the old default) is kept.
+    if ($oldversion < 2026121403) {
+        $width = get_config('quizaccess_tagproctoring', 'screenshot_width');
+        if ($width === false || $width === '' || (int) $width === 960) {
+            set_config('screenshot_width', 1920, 'quizaccess_tagproctoring');
+        }
+        upgrade_plugin_savepoint(true, 2026121403, 'quizaccess', 'tagproctoring');
+    }
+
+    // 1.0.24 build 2026121204: new "aiextension" event (Monica or Sider found) takes a screenshot like the others.
+    if ($oldversion < 2026121404) {
+        $raw = get_config('quizaccess_tagproctoring', 'screenshotevents');
+        if ($raw !== false && $raw !== '') {
+            $events = array_filter(explode(',', (string) $raw));
+            if (!in_array('aiextension', $events, true)) {
+                $events[] = 'aiextension';
+                set_config('screenshotevents', implode(',', $events), 'quizaccess_tagproctoring');
+            }
+        }
+        upgrade_plugin_savepoint(true, 2026121404, 'quizaccess', 'tagproctoring');
+    }
+
+    // 1.0.24 build 2026121207: new "faceturnrepeat" event (head turned away too long or too often) takes a
+    // webcam photo like the other face events.
+    if ($oldversion < 2026121405) {
+        $raw = get_config('quizaccess_tagproctoring', 'screenshotevents');
+        if ($raw !== false && $raw !== '') {
+            $events = array_filter(explode(',', (string) $raw));
+            if (!in_array('faceturnrepeat', $events, true)) {
+                $events[] = 'faceturnrepeat';
+                set_config('screenshotevents', implode(',', $events), 'quizaccess_tagproctoring');
+            }
+        }
+        upgrade_plugin_savepoint(true, 2026121405, 'quizaccess', 'tagproctoring');
+    }
+
+    // 1.0.24 build 2026121218: "Blank sheet of paper allowed" per exam, and the alive signal of the exam monitor.
+    if ($oldversion < 2026121406) {
+        $table = new xmldb_table('quizaccess_tagproctoring_settings');
+        $field = new xmldb_field('allowpaper', XMLDB_TYPE_INTEGER, '1', null, XMLDB_NOTNULL, null, '0', 'requireidphoto');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+
+        $table = new xmldb_table('quizaccess_tagproctoring_alive');
+        $table->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
+        $table->add_field('attemptid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, null);
+        $table->add_field('quizid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, null);
+        $table->add_field('userid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, null);
+        $table->add_field('minutes', XMLDB_TYPE_TEXT, null, null, null, null, null);
+        $table->add_field('timemodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+        $table->add_key('attemptid', XMLDB_KEY_UNIQUE, ['attemptid']);
+        $table->add_index('quizid_userid', XMLDB_INDEX_NOTUNIQUE, ['quizid', 'userid']);
+        if (!$dbman->table_exists($table)) {
+            $dbman->create_table($table);
+        }
+
+        // Attempts started from now on are expected to send the alive signal; older attempts are not judged.
+        set_config('alivesince', time(), 'quizaccess_tagproctoring');
+        upgrade_plugin_savepoint(true, 2026121406, 'quizaccess', 'tagproctoring');
+    }
+
+    // A single head turn is now information only; the score moved to the face-turn pattern (faceturnrepeat).
+    // An administrator who had switched the old weight off keeps face turns out of the score.
+    if ($oldversion < 2026121407) {
+        $plugin = 'quizaccess_tagproctoring';
+        $old = get_config($plugin, 'risk_score_faceturn');
+        if ($old !== false && $old !== '' && (int) $old === 0 && get_config($plugin, 'risk_score_faceturnrepeat') === false) {
+            set_config('risk_score_faceturnrepeat', 0, $plugin);
+        }
+        unset_config('risk_score_faceturn', $plugin);
+        upgrade_plugin_savepoint(true, 2026121407, 'quizaccess', 'tagproctoring');
+    }
+
+    if ($oldversion < 2026121408) {
+        // The guided room scan sets its own length and bitrate; these settings no longer did anything.
+        unset_config('scan_min_record_seconds', 'quizaccess_tagproctoring');
+        unset_config('scan_video_bitrate', 'quizaccess_tagproctoring');
+        upgrade_plugin_savepoint(true, 2026121408, 'quizaccess', 'tagproctoring');
+    }
+
+    // 1.0.11-dev: AI review suggestions (beta, off by default). Sites that ran the earlier AI review
+    // development builds (2026121301/2026121302) already have the table; the faces column is added if missing.
+    if ($oldversion < 2026121410) {
+        $table = new xmldb_table('quizaccess_tagproctoring_aireview');
+        $table->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE);
+        $table->add_field('quizid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null);
+        $table->add_field('userid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null);
+        $table->add_field('attemptid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null);
+        $table->add_field('source', XMLDB_TYPE_CHAR, '20', null, XMLDB_NOTNULL, null);
+        $table->add_field('sourceref', XMLDB_TYPE_CHAR, '255', null, XMLDB_NOTNULL, null);
+        $table->add_field('status', XMLDB_TYPE_CHAR, '20', null, XMLDB_NOTNULL, null);
+        $table->add_field('people', XMLDB_TYPE_INTEGER, '10', null, null, null);
+        $table->add_field('faces', XMLDB_TYPE_INTEGER, '10', null, null, null);
+        $table->add_field('objects', XMLDB_TYPE_TEXT, null, null, null, null);
+        $table->add_field('faceturned', XMLDB_TYPE_INTEGER, '1', null, null, null);
+        $table->add_field('note', XMLDB_TYPE_TEXT, null, null, null, null);
+        $table->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null);
+        $table->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+        $table->add_index('attemptid', XMLDB_INDEX_NOTUNIQUE, ['attemptid']);
+        $table->add_index('quizid_userid', XMLDB_INDEX_NOTUNIQUE, ['quizid', 'userid']);
+        if (!$dbman->table_exists($table)) {
+            $dbman->create_table($table);
+        } else {
+            $field = new xmldb_field('faces', XMLDB_TYPE_INTEGER, '10', null, null, null, null, 'people');
+            if (!$dbman->field_exists($table, $field)) {
+                $dbman->add_field($table, $field);
+            }
+        }
+        upgrade_plugin_savepoint(true, 2026121410, 'quizaccess', 'tagproctoring');
+    }
+
+    if ($oldversion < 2026121411) {
+        $table = new xmldb_table('quizaccess_tagproctoring_aireview');
+        $field = new xmldb_field('summarysent', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0', 'timecreated');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+            // Reviews finished before this version were never part of a summary: mark them sent so the
+            // first run does not email teachers about old exams.
+            $DB->set_field_select(
+                'quizaccess_tagproctoring_aireview',
+                'summarysent',
+                time(),
+                'status IN (:done, :failed)',
+                ['done' => 'done', 'failed' => 'failed']
+            );
+        }
+        $index = new xmldb_index('source_summarysent', XMLDB_INDEX_NOTUNIQUE, ['source', 'summarysent']);
+        if (!$dbman->index_exists($table, $index)) {
+            $dbman->add_index($table, $index);
+        }
+        upgrade_plugin_savepoint(true, 2026121411, 'quizaccess', 'tagproctoring');
+    }
+
     return true;
 }

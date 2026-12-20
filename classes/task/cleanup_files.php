@@ -52,6 +52,27 @@ class cleanup_files extends \core\task\scheduled_task
     public function execute(): void {
         global $DB;
 
+        // Deleted attempts are cleaned independently of the age-based retention setting.
+        $store = \quizaccess_tagproctoring\local\media_stores::from_config();
+        $orphans = $DB->get_records_sql(
+            "SELECT s.* FROM {quizaccess_tagproctoring_screenshots} s
+          LEFT JOIN {quiz_attempts} a ON a.id = s.attemptid
+              WHERE a.id IS NULL"
+        );
+        $orphancount = 0;
+        foreach ($orphans as $shot) {
+            if (\quizaccess_tagproctoring\local\screenshot_cleanup::delete($shot, $store)) {
+                $orphancount++;
+            }
+        }
+        foreach (['events', 'overrides', 'time'] as $table) {
+            $DB->delete_records_select(
+                'quizaccess_tagproctoring_' . $table,
+                'attemptid > 0 AND attemptid NOT IN (SELECT id FROM {quiz_attempts})'
+            );
+        }
+        mtrace("TAG Proctoring cleanup: deleted $orphancount orphan screenshot record(s).");
+
         $retentiondays = (int) get_config('quizaccess_tagproctoring', 'retentiondays');
 
         if ($retentiondays <= 0) {
@@ -144,7 +165,7 @@ class cleanup_files extends \core\task\scheduled_task
         mtrace("TAG Proctoring cleanup: deleted $scancount scan record(s) older than $retentiondays days.");
 
         // Delete old screenshots and files.
-        $sql = "SELECT s.id, s.attemptid, s.userid, s.filename, a.quiz
+        $sql = "SELECT s.id, s.attemptid, s.userid, s.filename, s.quizid
                   FROM {quizaccess_tagproctoring_screenshots} s
                   JOIN {quiz_attempts} a ON a.id = s.attemptid
                  WHERE a.timefinish < :cutoff AND a.timefinish > 0";
@@ -154,65 +175,33 @@ class cleanup_files extends \core\task\scheduled_task
         $shotcount = 0;
 
         foreach ($shots as $shot) {
-            if ($store) {
-                $store->delete($store->object_key((int) $shot->quiz, (int) $shot->userid, 'screenshots', $shot->filename));
+            if (\quizaccess_tagproctoring\local\screenshot_cleanup::delete($shot, $store)) {
+                $shotcount++;
             }
-            $cm = get_coursemodule_from_instance('quiz', $shot->quiz, 0, false, IGNORE_MISSING);
-
-            if ($cm) {
-                $context = \context_module::instance($cm->id);
-                $file = $fs->get_file(
-                    $context->id,
-                    'quizaccess_tagproctoring',
-                    'screenshots',
-                    $shot->userid,
-                    '/',
-                    $shot->filename
-                );
-                if ($file) {
-                    $file->delete();
-                }
-            }
-
-            $DB->delete_records('quizaccess_tagproctoring_screenshots', ['id' => $shot->id]);
-            $shotcount++;
         }
 
         mtrace("TAG Proctoring cleanup: deleted $shotcount screenshot record(s) older than $retentiondays days.");
 
-        // Rows and files left behind when a quiz attempt was deleted in Moodle (there is no
-        // attempt-deleted observer): remove them regardless of age, otherwise they live forever.
-        $orphans = $DB->get_records_sql(
-            "SELECT s.id, s.quizid, s.userid, s.filename
-               FROM {quizaccess_tagproctoring_screenshots} s
-          LEFT JOIN {quiz_attempts} a ON a.id = s.attemptid
-              WHERE a.id IS NULL"
-        );
-        $orphancount = 0;
-        foreach ($orphans as $shot) {
-            if ($store) {
-                $store->delete($store->object_key((int) $shot->quizid, (int) $shot->userid, 'screenshots', $shot->filename));
-            }
-            $cm = get_coursemodule_from_instance('quiz', $shot->quizid, 0, false, IGNORE_MISSING);
-            if ($cm) {
-                $context = \context_module::instance($cm->id);
-                $file = $fs->get_file($context->id, 'quizaccess_tagproctoring', 'screenshots', $shot->userid, '/', $shot->filename);
-                if ($file) {
-                    $file->delete();
-                }
-            }
-            $DB->delete_records('quizaccess_tagproctoring_screenshots', ['id' => $shot->id]);
-            $orphancount++;
-        }
+        // AI results follow the same finished-attempt retention rule as screenshots.
         $DB->delete_records_select(
-            'quizaccess_tagproctoring_events',
-            'attemptid > 0 AND attemptid NOT IN (SELECT id FROM {quiz_attempts})'
+            'quizaccess_tagproctoring_aireview',
+            'attemptid IN (SELECT id FROM {quiz_attempts} WHERE timefinish > 0 AND timefinish < :cutoff)',
+            ['cutoff' => $cutoff]
         );
-        mtrace("TAG Proctoring cleanup: deleted $orphancount orphan screenshot record(s) and events of deleted attempts.");
+        $DB->delete_records_select(
+            'quizaccess_tagproctoring_aireview',
+            'attemptid NOT IN (SELECT id FROM {quiz_attempts})'
+        );
 
         $DB->delete_records_select(
             'quizaccess_tagproctoring_time',
             'attemptid IN (SELECT id FROM {quiz_attempts} WHERE timefinish > 0 AND timefinish < :cutoff)',
+            ['cutoff' => $cutoff]
+        );
+        $DB->delete_records_select(
+            'quizaccess_tagproctoring_alive',
+            'attemptid IN (SELECT id FROM {quiz_attempts} WHERE timefinish > 0 AND timefinish < :cutoff)
+             OR attemptid NOT IN (SELECT id FROM {quiz_attempts})',
             ['cutoff' => $cutoff]
         );
 

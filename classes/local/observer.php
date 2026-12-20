@@ -39,6 +39,30 @@ class observer {
      * @return void
      */
     public static function attempt_submitted(\mod_quiz\event\attempt_submitted $event): void {
+        global $CFG, $DB;
+        require_once($CFG->dirroot . '/mod/quiz/accessrule/tagproctoring/lib.php');
+        if (
+            quizaccess_tagproctoring_aireview_config() !== null
+                && ($attempt = $DB->get_record('quiz_attempts', ['id' => $event->objectid]))
+                && $DB->record_exists('quizaccess_tagproctoring_settings', ['quizid' => $attempt->quiz, 'enabled' => 1])
+                && !scan_record::is_practice((int) $attempt->quiz)
+        ) {
+            if (
+                !$DB->record_exists(
+                    'quizaccess_tagproctoring_aireview',
+                    ['attemptid' => $attempt->id, 'source' => 'run']
+                )
+            ) {
+                $DB->insert_record('quizaccess_tagproctoring_aireview', (object) [
+                'quizid' => $attempt->quiz, 'userid' => $attempt->userid, 'attemptid' => $attempt->id,
+                'source' => 'run', 'sourceref' => '', 'status' => 'queued', 'timecreated' => time(),
+                ]);
+            }
+            $task = new \quizaccess_tagproctoring\task\aireview_attempt();
+            $task->set_custom_data(['attemptid' => (int) $event->objectid]);
+            \core\task\manager::queue_adhoc_task($task, true);
+        }
+
         if (!get_config('quizaccess_tagproctoring', 'emailalerts')) {
             return;
         }
@@ -95,6 +119,16 @@ class observer {
      */
     public static function attempt_deleted(\mod_quiz\event\attempt_deleted $event): void {
         global $DB;
+
+        $attemptid = (int) $event->objectid;
+        $store = media_stores::from_config();
+        foreach ($DB->get_records('quizaccess_tagproctoring_screenshots', ['attemptid' => $attemptid]) as $shot) {
+            screenshot_cleanup::delete($shot, $store);
+        }
+        foreach (['events', 'overrides', 'time'] as $table) {
+            $DB->delete_records('quizaccess_tagproctoring_' . $table, ['attemptid' => $attemptid]);
+        }
+        $DB->delete_records('quizaccess_tagproctoring_aireview', ['attemptid' => (int) $event->objectid]);
 
         $quizid = (int) ($event->other['quizid'] ?? 0);
         $userid = (int) $event->relateduserid;

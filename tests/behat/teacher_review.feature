@@ -55,11 +55,11 @@ Feature: Review proctored quiz attempts
   @javascript
   Scenario: Grades reflects a teacher's valid override
     Given I am on the "Quiz" "mod_quiz > Grades report" page logged in as "teacher1"
-    # Five tab switches score 30 (medium threshold 20, high 50): "Needs Review". The badge arrives by AJAX.
-    And I wait until "Needs Review" "text" exists
-    Then I should see "Needs Review" in the "Sam Student" "table_row"
+    # Five tab switches score 30, but there is no verdict before a teacher reviews. The badge arrives by AJAX.
+    And I wait until "Not reviewed yet" "text" exists
+    Then I should see "Not reviewed yet" in the "Sam Student" "table_row"
     Given the proctoring attempt of "student1" at "Quiz" is marked valid
     When I reload the page
     And I wait until "Valid" "text" exists
     Then I should see "Valid" in the "Sam Student" "table_row"
-    And I should not see "Needs Review" in the "Sam Student" "table_row"
+    And I should not see "Not reviewed yet" in the "Sam Student" "table_row"

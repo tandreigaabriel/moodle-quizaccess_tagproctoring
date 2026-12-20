@@ -134,6 +134,71 @@ define('QUIZACCESS_TAGPROCTORING_MAX_SCAN_SECONDS', 180);
 /** @var int Room scan length used when the site setting has never been saved. */
 define('QUIZACCESS_TAGPROCTORING_DEFAULT_SCAN_SECONDS', 45);
 
+/** @var int Room scan video quality for a 640x480 camera, in kbps, when the setting has never been saved. */
+define('QUIZACCESS_TAGPROCTORING_DEFAULT_SCAN_KBPS', 500);
+
+/** @var int Lowest room scan video quality allowed, in kbps. */
+define('QUIZACCESS_TAGPROCTORING_MIN_SCAN_KBPS', 200);
+
+/** @var int Highest room scan video quality allowed, in kbps. */
+define('QUIZACCESS_TAGPROCTORING_MAX_SCAN_KBPS', 2000);
+
+/** @var int Seconds of very fast camera movement before a new scan is asked for (0 = never), when never saved. */
+define('QUIZACCESS_TAGPROCTORING_DEFAULT_FAST_REDO_SECONDS', 25);
+
+/** @var int Largest "ask for a new scan" value, in seconds. */
+define('QUIZACCESS_TAGPROCTORING_MAX_FAST_REDO_SECONDS', 60);
+
+/**
+ * @var int How far the camera must move in the room part of the scan, in picture widths (about 6 = one full turn),
+ * when never saved. Live scans of quizzes 4425 and 4426 moved 7 to 26 widths (4 or more in the first 15 s);
+ * a camera left still moves under 1.
+ */
+define('QUIZACCESS_TAGPROCTORING_DEFAULT_ROOM_TURN', 3);
+
+/** @var int Largest "room turn" value, in picture widths. */
+define('QUIZACCESS_TAGPROCTORING_MAX_ROOM_TURN', 10);
+
+/**
+ * @var array "Slow down" warning levels: how far the camera picture moves in 0.25 s (pixels of a 160 px wide copy,
+ * 0.5 s average) before the warning shows. Chosen on the live room scans of quizzes 4425 and 4426 and Andrei's
+ * very fast test scan (13 Dec 2026, build 2026121215).
+ */
+define('QUIZACCESS_TAGPROCTORING_SLOW_DOWN_LEVELS', ['low' => 40, 'medium' => 30, 'high' => 22]);
+
+/**
+ * Room scan video and camera-speed settings (build 2026121214), each within its allowed range.
+ *
+ * @return array videokbps: quality for a 640x480 camera (larger cameras get proportionally more in the browser);
+ *     maxbytes: largest upload the site accepts (the browser keeps the video under it); fastredo: seconds of very
+ *     fast movement before one new scan is asked for (0 = never); slowlimit: movement level that shows "Slow down";
+ *     roomturn: picture widths the camera must move in the room part (0 = not checked).
+ */
+function quizaccess_tagproctoring_scan_video_settings(): array {
+    global $CFG;
+    $plg = 'quizaccess_tagproctoring';
+    $kbps = get_config($plg, 'scanvideokbps');
+    $kbps = ($kbps === false || trim((string) $kbps) === '') ? QUIZACCESS_TAGPROCTORING_DEFAULT_SCAN_KBPS : (int) $kbps;
+    $kbps = min(QUIZACCESS_TAGPROCTORING_MAX_SCAN_KBPS, max(QUIZACCESS_TAGPROCTORING_MIN_SCAN_KBPS, $kbps));
+    $redo = get_config($plg, 'scanfastredo');
+    $redo = ($redo === false || trim((string) $redo) === '') ? QUIZACCESS_TAGPROCTORING_DEFAULT_FAST_REDO_SECONDS : (int) $redo;
+    $redo = min(QUIZACCESS_TAGPROCTORING_MAX_FAST_REDO_SECONDS, max(0, $redo));
+    $turn = get_config($plg, 'scanroomturn');
+    $turn = ($turn === false || trim((string) $turn) === '') ? QUIZACCESS_TAGPROCTORING_DEFAULT_ROOM_TURN : (int) $turn;
+    $turn = min(QUIZACCESS_TAGPROCTORING_MAX_ROOM_TURN, max(0, $turn));
+    $levels = QUIZACCESS_TAGPROCTORING_SLOW_DOWN_LEVELS;
+    $level = (string) get_config($plg, 'scanslowdown');
+    $videobytes = \quizaccess_tagproctoring\local\media_validator::VIDEO_BYTES;
+    $maxbytes = (int) get_max_upload_file_size((int) ($CFG->maxbytes ?? 0));
+    return [
+        'videokbps' => $kbps,
+        'maxbytes' => $maxbytes > 0 ? min($maxbytes, $videobytes) : $videobytes,
+        'fastredo' => $redo,
+        'slowlimit' => $levels[$level] ?? $levels['medium'],
+        'roomturn' => $turn,
+    ];
+}
+
 /**
  * Room scan length in seconds for a quiz.
  *
@@ -228,7 +293,8 @@ function quizaccess_tagproctoring_event_cap(int $quizid): int {
 function quizaccess_tagproctoring_screenshot_events(): array {
     $all = [
         'tabswitch', 'windowblur', 'contextmenu', 'copypaste', 'devtools', 'fullscreenexit',
-        'screensharestop', 'multiplescreen', 'faceaway', 'faceturn', 'multiplefaces',
+        'screensharestop', 'multiplescreen', 'faceaway', 'faceturn', 'multiplefaces', 'writingtool',
+        'aiextension', 'faceturnrepeat',
     ];
     $raw = get_config('quizaccess_tagproctoring', 'screenshotevents');
     if ($raw === false) {
@@ -247,13 +313,21 @@ function quizaccess_tagproctoring_timing_defaults(): array {
         'face_check_interval' => 3,
         'face_away_seconds' => 9,
         'face_turn_seconds' => 9,
+        // Build 2026121207: a turned head is a violation only as a pattern (long, or repeated).
+        'face_turn_long_seconds' => 30,
+        'face_turn_repeat_count' => 4,
+        'face_turn_repeat_minutes' => 5,
         'multiplefaces_seconds' => 6,
+        // Build 2026121218: a second face smaller than this % of the largest face is not another person (0 = off).
+        'second_face_min_percent' => 50,
+        // Build 2026121218: seconds between two alive signals of the exam monitor (0 = off).
+        'alive_seconds' => 30,
         'face_alert_cooldown' => 30,
         'devtools_check_interval' => 10,
         'devtools_size_threshold' => 160,
         'multiplescreen_wait' => 300,
         'event_dedupe_seconds' => 5,
-        'screenshot_width' => 960,
+        'screenshot_width' => 1920,
         'webcam_width' => 480,
         'screenshot_quality' => 55,
         'max_event_screenshots' => 0,
@@ -263,7 +337,6 @@ function quizaccess_tagproctoring_timing_defaults(): array {
         'sync_interval_ms' => 2000,
         'event_shot_grace_ms' => 500,
         'scan_countdown_seconds' => 5,
-        'scan_min_record_seconds' => 10,
         'selfie_min_face_ratio' => 0.05,
         'min_brightness' => 30,
         'min_brightness_idphoto' => 25,
@@ -271,7 +344,6 @@ function quizaccess_tagproctoring_timing_defaults(): array {
         'idbox_changed_ratio' => 0.35,
         'idbox_edge_min' => 6,
         'selfie_max_face_y' => 0.65,
-        'scan_video_bitrate' => 1000000,
         'report_shot_match_seconds' => 90,
     ];
 }
@@ -321,7 +393,8 @@ function quizaccess_tagproctoring_attempt_cap(
 function quizaccess_tagproctoring_timing(string $name): int {
     $defaults = quizaccess_tagproctoring_timing_defaults();
     $raw = get_config('quizaccess_tagproctoring', $name);
-    $zeroallowed = ['event_shot_grace_ms', 'scan_countdown_seconds',
+    $zeroallowed = ['face_turn_long_seconds', 'face_turn_repeat_count', 'face_turn_repeat_minutes',
+        'second_face_min_percent', 'alive_seconds', 'event_shot_grace_ms', 'scan_countdown_seconds',
         'min_brightness', 'min_brightness_idphoto', 'idbox_change_threshold', 'idbox_edge_min',
         'max_event_screenshots', 'maxevents_per_hour', 'maxscreenshots_per_hour', 'event_dedupe_seconds'];
     $default = $raw === false || $raw === '' || ((float) $raw == 0 && !in_array($name, $zeroallowed, true));
@@ -342,6 +415,22 @@ function quizaccess_tagproctoring_tuning(string $name): float {
 }
 
 /**
+ * Time to store for an event or its picture (build 2026121208): the moment the browser saw it, on the
+ * server clock, when that is at most two minutes ago; otherwise the server time. A slow server answer
+ * then no longer moves an event after the next one in the report.
+ *
+ * @param int $eventtime Browser time of the event on the server clock (seconds), 0 when unknown.
+ * @param int $now Server time now.
+ * @return int
+ */
+function quizaccess_tagproctoring_event_time(int $eventtime, int $now): int {
+    if ($eventtime <= 0 || $eventtime > $now || $now - $eventtime > 120) {
+        return $now;
+    }
+    return $eventtime;
+}
+
+/**
  * Timings passed to the in-exam monitor (amd/src/monitor.js), keyed as the JS expects them.
  *
  * @return array
@@ -351,7 +440,12 @@ function quizaccess_tagproctoring_monitor_timings(): array {
         'faceCheckInterval' => quizaccess_tagproctoring_timing('face_check_interval'),
         'faceAwaySeconds' => quizaccess_tagproctoring_timing('face_away_seconds'),
         'faceTurnSeconds' => quizaccess_tagproctoring_timing('face_turn_seconds'),
+        'faceTurnLongSeconds' => quizaccess_tagproctoring_timing('face_turn_long_seconds'),
+        'faceTurnRepeatCount' => quizaccess_tagproctoring_timing('face_turn_repeat_count'),
+        'faceTurnRepeatMinutes' => quizaccess_tagproctoring_timing('face_turn_repeat_minutes'),
         'multipleFacesSeconds' => quizaccess_tagproctoring_timing('multiplefaces_seconds'),
+        'secondFaceMinPercent' => min(100, quizaccess_tagproctoring_timing('second_face_min_percent')),
+        'aliveSeconds' => quizaccess_tagproctoring_timing('alive_seconds'),
         'faceAlertCooldown' => quizaccess_tagproctoring_timing('face_alert_cooldown'),
         'devtoolsCheckInterval' => quizaccess_tagproctoring_timing('devtools_check_interval'),
         'devtoolsSizeThreshold' => quizaccess_tagproctoring_timing('devtools_size_threshold'),
@@ -363,7 +457,6 @@ function quizaccess_tagproctoring_monitor_timings(): array {
         'syncIntervalMs' => quizaccess_tagproctoring_timing('sync_interval_ms'),
         'eventShotGraceMs' => quizaccess_tagproctoring_timing('event_shot_grace_ms'),
         'scan_countdown_seconds' => quizaccess_tagproctoring_timing('scan_countdown_seconds'),
-        'scan_min_record_seconds' => quizaccess_tagproctoring_timing('scan_min_record_seconds'),
         'selfie_min_face_ratio' => quizaccess_tagproctoring_tuning('selfie_min_face_ratio'),
         'min_brightness' => quizaccess_tagproctoring_timing('min_brightness'),
         'min_brightness_idphoto' => quizaccess_tagproctoring_timing('min_brightness_idphoto'),
@@ -371,7 +464,6 @@ function quizaccess_tagproctoring_monitor_timings(): array {
         'idbox_changed_ratio' => quizaccess_tagproctoring_tuning('idbox_changed_ratio'),
         'idbox_edge_min' => quizaccess_tagproctoring_timing('idbox_edge_min'),
         'selfie_max_face_y' => quizaccess_tagproctoring_tuning('selfie_max_face_y'),
-        'scan_video_bitrate' => quizaccess_tagproctoring_timing('scan_video_bitrate'),
         'report_shot_match_seconds' => quizaccess_tagproctoring_timing('report_shot_match_seconds'),
     ];
 }
@@ -421,6 +513,8 @@ function quizaccess_tagproctoring_calculate_attempt_risk(
         'multiplefaces'   => quizaccess_tagproctoring_risk_weight('risk_score_multiplefaces', 40),
         'noface'          => quizaccess_tagproctoring_risk_weight('risk_score_noface', 20),
         'faceaway'        => quizaccess_tagproctoring_risk_weight('risk_score_faceaway', 20),
+        'writingtool'     => quizaccess_tagproctoring_risk_weight('risk_score_writingtool', 20),
+        'aiextension'     => quizaccess_tagproctoring_risk_weight('risk_score_aiextension', 20),
     ];
     $medrisk = [
         'fullscreenexit'   => quizaccess_tagproctoring_risk_weight('risk_score_fullscreenexit', 20),
@@ -429,7 +523,7 @@ function quizaccess_tagproctoring_calculate_attempt_risk(
         'visibilityhidden' => quizaccess_tagproctoring_risk_weight('risk_score_visibilityhidden', 10),
         'copypaste'        => quizaccess_tagproctoring_risk_weight('risk_score_copypaste', 10),
         'devtools'         => quizaccess_tagproctoring_risk_weight('risk_score_devtools', 5),
-        'faceturn'         => quizaccess_tagproctoring_risk_weight('risk_score_faceturn', 10),
+        'faceturnrepeat'   => quizaccess_tagproctoring_risk_weight('risk_score_faceturnrepeat', 20),
         'capabilitywarning' => quizaccess_tagproctoring_risk_weight('risk_score_capabilitywarning', 20),
     ];
     $scanscore       = quizaccess_tagproctoring_risk_weight('risk_score_suspicious_scan', 30);
@@ -499,7 +593,7 @@ function quizaccess_tagproctoring_json_config(string $name, array $config): stri
  * @param int $quizid Quiz ID.
  * @return array Attempt statuses.
  */
-function quizaccess_tagproctoring_attempt_statuses(int $quizid): array {
+function quizaccess_tagproctoring_grades_status(int $quizid): array {
     global $DB;
 
     // Get all events for this quiz, grouped by attemptid and eventtype.
@@ -534,6 +628,7 @@ function quizaccess_tagproctoring_attempt_statuses(int $quizid): array {
     // Teacher decisions ("Mark as Valid" in the Proctoring Report) win over the automatic risk,
     // so the Grades page shows the same verdict as the report.
     $overrides = [];
+    $reviewed = [];
     if ($attempts) {
         [$insql, $inparams] = $DB->get_in_or_equal(array_keys($attempts));
         $ovrows = $DB->get_records_select(
@@ -541,10 +636,11 @@ function quizaccess_tagproctoring_attempt_statuses(int $quizid): array {
             "attemptid $insql",
             $inparams,
             '',
-            'id, attemptid, valid_override'
+            'id, attemptid, valid_override, reviewed'
         );
         foreach ($ovrows as $ov) {
             $overrides[(int) $ov->attemptid] = !empty($ov->valid_override);
+            $reviewed[(int) $ov->attemptid] = !empty($ov->reviewed);
         }
     }
 
@@ -557,10 +653,260 @@ function quizaccess_tagproctoring_attempt_statuses(int $quizid): array {
             $scansuspicious,
             $facematchbyuser[(int) $attempt->userid] ?? null
         );
+        $result[(string) $attempt->id]['reviewed'] = !empty($reviewed[(int) $attempt->id]);
         if (!empty($overrides[(int) $attempt->id])) {
+            // A teacher's "Valid" override is a review verdict: show it instead of "Not reviewed yet".
             $result[(string) $attempt->id]['risk'] = 'low';
+            $result[(string) $attempt->id]['reviewed'] = true;
         }
     }
 
     return $result;
+}
+/**
+ * Whether students may keep one blank sheet of paper on the desk in this exam (build 2026121218). An exam
+ * without saved proctoring settings follows the site default "Blank sheet of paper allowed".
+ *
+ * @param int $quizid Quiz id.
+ * @return bool
+ */
+function quizaccess_tagproctoring_paper_allowed(int $quizid): bool {
+    global $DB;
+
+    $value = $DB->get_field('quizaccess_tagproctoring_settings', 'allowpaper', ['quizid' => $quizid]);
+    if ($value === false || $value === null) {
+        return (bool) get_config('quizaccess_tagproctoring', 'allowpaper');
+    }
+    return (bool) $value;
+}
+
+/**
+ * Room scan "Checks in a row" (build 2026121218): an object, a second person, a second face or a second screen
+ * counts only when it is seen in this many checks one after the other. 1 to 5, default 2.
+ *
+ * @return int
+ */
+function quizaccess_tagproctoring_scan_consecutive(): int {
+    $raw = get_config('quizaccess_tagproctoring', 'ai_consecutive_checks');
+    $value = ($raw === false || $raw === '' || !is_numeric($raw)) ? 2 : (int) $raw;
+    return max(1, min(5, $value));
+}
+
+/**
+ * Room scan "Clear phone sighting confidence": a phone seen once with at least this confidence asks for a new scan,
+ * even when "Checks in a row" is more than 1. 0 = off; default 0.6; kept within 0 to 1.
+ *
+ * @return float
+ */
+function quizaccess_tagproctoring_clear_phone_confidence(): float {
+    $raw = get_config('quizaccess_tagproctoring', 'ai_clear_phone_confidence');
+    $value = ($raw === false || $raw === '' || !is_numeric($raw))
+        ? \quizaccess_tagproctoring\local\scan_record::CLEAR_PHONE_DEFAULT : (float) $raw;
+    return max(0.0, min(1.0, $value));
+}
+
+/**
+ * Site default of "Require new room scan for each attempt" for new exams (on until an administrator unticks it).
+ *
+ * @return int 1 or 0.
+ */
+function quizaccess_tagproctoring_site_rescan_default(): int {
+    $value = get_config('quizaccess_tagproctoring', 'rescanperattempt');
+    return ($value === false || $value === '') ? 1 : (int) (bool) $value;
+}
+
+/**
+ * Minute lists of the alive signal, cleaned: minutes (from the attempt start) with a signal ('a'), with the
+ * camera on ('c') and with the screen shared ('s'). At most 24 hours (1440 minutes).
+ *
+ * @param string|null $json Stored minutes.
+ * @return array ['a' => int[], 'c' => int[], 's' => int[]]
+ */
+function quizaccess_tagproctoring_alive_minutes(?string $json): array {
+    $in = ($json !== null && $json !== '') ? json_decode($json, true) : null;
+    $out = ['a' => [], 'c' => [], 's' => []];
+    foreach (array_keys($out) as $key) {
+        if (!is_array($in) || !isset($in[$key]) || !is_array($in[$key])) {
+            continue;
+        }
+        $list = array_map('intval', array_filter($in[$key], 'is_numeric'));
+        $list = array_values(array_unique(array_filter($list, fn($m) => $m >= 0 && $m <= 1440)));
+        sort($list);
+        $out[$key] = $list;
+    }
+    return $out;
+}
+
+/**
+ * Note one alive signal of the exam monitor (build 2026121218): the minute of the attempt it came in, and whether
+ * the camera and the screen share were on. One row per attempt; never an event, so it does not use the event cap.
+ *
+ * @param stdClass $attempt Quiz attempt (id, quiz, userid, timestart).
+ * @param string $detail JSON from the browser: {"c": 0|1, "s": 0|1}.
+ * @param int $now Server time.
+ */
+function quizaccess_tagproctoring_note_alive(stdClass $attempt, string $detail, int $now): void {
+    global $DB;
+
+    $minute = (int) floor(max(0, $now - (int) $attempt->timestart) / 60);
+    if ($minute > 1440) {
+        return;
+    }
+    $flags = json_decode($detail, true);
+    $flags = is_array($flags) ? $flags : [];
+    $row = $DB->get_record('quizaccess_tagproctoring_alive', ['attemptid' => $attempt->id]);
+    $minutes = quizaccess_tagproctoring_alive_minutes($row ? $row->minutes : null);
+    $minutes['a'][] = $minute;
+    if (!empty($flags['c'])) {
+        $minutes['c'][] = $minute;
+    }
+    if (!empty($flags['s'])) {
+        $minutes['s'][] = $minute;
+    }
+    $json = json_encode(quizaccess_tagproctoring_alive_minutes(json_encode($minutes)));
+    if ($row) {
+        if ($row->minutes !== $json) {
+            $DB->update_record('quizaccess_tagproctoring_alive', (object) [
+                'id' => $row->id, 'minutes' => $json, 'timemodified' => $now,
+            ]);
+        }
+        return;
+    }
+    try {
+        $DB->insert_record('quizaccess_tagproctoring_alive', (object) [
+            'attemptid' => $attempt->id,
+            'quizid' => $attempt->quiz,
+            'userid' => $attempt->userid,
+            'minutes' => $json,
+            'timemodified' => $now,
+        ]);
+    } catch (dml_write_exception $e) {
+        // Another page of the same attempt saved the first signal at the same moment: the next signal is added.
+        debugging('Alive signal not saved: ' . $e->getMessage(), DEBUG_DEVELOPER);
+    }
+}
+
+/**
+ * Gaps in one minute list of the alive signal: runs of at least 2 minutes without a signal. A single minute
+ * without a signal (a page change, or two signals just before and just after a minute) is not a gap.
+ *
+ * @param int[] $minutes Minutes with a signal.
+ * @param int $total Minutes of the attempt.
+ * @return array[] [first minute, last minute] of each gap.
+ */
+function quizaccess_tagproctoring_alive_gaps(array $minutes, int $total): array {
+    $seen = array_flip($minutes);
+    $gaps = [];
+    $start = -1;
+    for ($m = 0; $m <= $total; $m++) {
+        $missing = $m < $total && !isset($seen[$m]);
+        if ($missing && $start < 0) {
+            $start = $m;
+        } else if (!$missing && $start >= 0) {
+            if ($m - $start >= 2) {
+                $gaps[] = [$start, $m - 1];
+            }
+            $start = -1;
+        }
+    }
+    return $gaps;
+}
+
+/**
+ * "Monitoring active" of one attempt for the report (build 2026121218): minutes of the attempt in which the
+ * exam monitor ran, with the camera on and with the screen shared, and the times of the gaps.
+ *
+ * @param string|null $json Stored minutes; '{}' for an attempt that should have sent signals but sent none;
+ *        null when the attempt is not judged (started before the alive signal existed, or the signal is off).
+ * @param int $timestart Attempt start.
+ * @param int $timefinish Attempt end (0 = still in progress).
+ * @param int $now Server time.
+ * @return array|null ['on', 'total', 'cam', 'screen' => minutes, 'gaps' => [[from, to] timestamps]]
+ */
+function quizaccess_tagproctoring_alive_summary(?string $json, int $timestart, int $timefinish, int $now): ?array {
+    if ($json === null || $json === '' || $timestart <= 0) {
+        return null;
+    }
+    $minutes = quizaccess_tagproctoring_alive_minutes($json);
+    $end = $timefinish > 0 ? $timefinish : $now;
+    $total = max(1, (int) ceil(max(0, $end - $timestart) / 60));
+    $out = ['on' => 0, 'total' => $total, 'cam' => 0, 'screen' => 0, 'gaps' => []];
+    foreach (['a' => 'on', 'c' => 'cam', 's' => 'screen'] as $key => $name) {
+        $missing = 0;
+        foreach (quizaccess_tagproctoring_alive_gaps($minutes[$key], $total) as $gap) {
+            $missing += $gap[1] - $gap[0] + 1;
+        }
+        $out[$name] = $total - $missing;
+    }
+    foreach (quizaccess_tagproctoring_alive_gaps($minutes['a'], $total) as $gap) {
+        $out['gaps'][] = [$timestart + $gap[0] * 60, min($end, $timestart + ($gap[1] + 1) * 60)];
+    }
+    return $out;
+}
+
+/**
+ * Classify an endpoint without DNS resolution.
+ * @param string $endpoint Endpoint URL.
+ * @return bool True for external hosts.
+ */
+function quizaccess_tagproctoring_aireview_is_external(string $endpoint): bool {
+    $host = strtolower(trim((string) parse_url($endpoint, PHP_URL_HOST), '[]'));
+    if ($host === 'localhost') {
+        return false;
+    }
+    if (!filter_var($host, FILTER_VALIDATE_IP)) {
+        return true;
+    }
+    return (bool) filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE);
+}
+
+/**
+ * Return the notice only when AI review is active.
+ * @return string Student notice.
+ */
+function quizaccess_tagproctoring_aireview_studentnotice(): string {
+    if (quizaccess_tagproctoring_aireview_config() === null) {
+        return '';
+    }
+    $notice = trim((string) get_config('quizaccess_tagproctoring', 'aireview_studentnotice'));
+    return $notice !== '' ? $notice : get_string('aireview_studentnotice_default', 'quizaccess_tagproctoring');
+}
+
+/**
+ * Return the configured AI review client options, or null when disabled.
+ *
+ * @return array|null Client options.
+ */
+function quizaccess_tagproctoring_aireview_config(): ?array {
+    $plugin = 'quizaccess_tagproctoring';
+    if (!get_config($plugin, 'aireview_enabled')) {
+        return null;
+    }
+    $endpoint = rtrim(trim((string) get_config($plugin, 'aireview_endpoint')), '/');
+    $parts = parse_url($endpoint);
+    if (
+        !filter_var($endpoint, FILTER_VALIDATE_URL) || !$parts ||
+            !in_array(strtolower($parts['scheme'] ?? ''), ['http', 'https'], true) ||
+            isset($parts['user']) || isset($parts['pass']) || isset($parts['query']) || isset($parts['fragment'])
+    ) {
+        return null;
+    }
+    $external = quizaccess_tagproctoring_aireview_is_external($endpoint);
+    if ($external && !get_config($plugin, 'aireview_external_ack')) {
+        return null;
+    }
+    $api = get_config($plugin, 'aireview_api');
+    $model = trim((string) get_config($plugin, 'aireview_model'));
+    $maxframes = (int) get_config($plugin, 'aireview_maxframes');
+    $timeout = (int) get_config($plugin, 'aireview_timeout');
+    return [
+        'api' => $api === 'openai' ? 'openai' : 'ollama',
+        'endpoint' => $endpoint,
+        'external' => $external,
+        'model' => $model !== '' ? $model : 'gemma4:12b',
+        'apikey' => (string) get_config($plugin, 'aireview_apikey'),
+        'maxframes' => $maxframes > 0 ? $maxframes : 20,
+        'timeout' => $timeout > 0 ? $timeout : 120,
+        'ffmpeg' => trim((string) get_config($plugin, 'aireview_ffmpeg')),
+    ];
 }

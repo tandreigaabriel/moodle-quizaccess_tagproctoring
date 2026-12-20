@@ -105,4 +105,28 @@ final class request_guard_test extends \advanced_testcase {
             }
         }
     }
+    /**
+     * An attempt cannot be routed through a quiz in another course.
+     * @covers \quizaccess_tagproctoring\local\request_guard::quiz_module
+     */
+    public function test_attempt_quiz_rejects_other_course_module(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $course = $this->getDataGenerator()->create_course();
+        $othercourse = $this->getDataGenerator()->create_course();
+        $quiz = $this->getDataGenerator()->create_module('quiz', ['course' => $course->id]);
+        $other = $this->getDataGenerator()->create_module('quiz', ['course' => $othercourse->id]);
+        $user = $this->getDataGenerator()->create_user();
+        $context = \context_module::instance($quiz->cmid);
+        $usage = \question_engine::make_questions_usage_by_activity('mod_quiz', $context);
+        $usage->set_preferred_behaviour('deferredfeedback');
+        \question_engine::save_questions_usage_by_activity($usage);
+        $id = $DB->insert_record('quiz_attempts', (object) [
+            'quiz' => $quiz->id, 'userid' => $user->id, 'attempt' => 1,
+            'uniqueid' => $usage->get_id(), 'layout' => '', 'state' => 'finished',
+        ]);
+        $attempt = $DB->get_record('quiz_attempts', ['id' => $id], '*', MUST_EXIST);
+        $this->expectException(\moodle_exception::class);
+        request_guard::quiz_module((int) $attempt->quiz, $other->cmid);
+    }
 }

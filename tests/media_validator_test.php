@@ -39,12 +39,16 @@ final class media_validator_test extends \advanced_testcase {
     public function test_valid_images(): void {
         $this->resetAfterTest();
         $image = imagecreatetruecolor(2, 2);
-        foreach (['imagejpeg', 'imagepng'] as $encoder) {
+        foreach (['imagejpeg' => 'jpg', 'imagepng' => 'png'] as $encoder => $extension) {
             $path = tempnam(make_request_directory(), 'media');
             $encoder($image, $path);
-            media_validator::validate_image(['tmp_name' => $path, 'error' => UPLOAD_ERR_OK]);
+            $this->assertSame($extension, media_validator::validate_image(['tmp_name' => $path, 'error' => UPLOAD_ERR_OK]));
             $this->assertGreaterThan(0, filesize($path));
         }
+        $this->assertSame('image/jpeg', media_validator::mime_type('jpg'));
+        $this->assertSame('image/png', media_validator::mime_type('png'));
+        $this->assertSame('video/webm', media_validator::mime_type('webm'));
+        $this->assertSame('video/mp4', media_validator::mime_type('mp4'));
         imagedestroy($image);
     }
 

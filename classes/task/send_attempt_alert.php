@@ -73,7 +73,7 @@ class send_attempt_alert extends \core\task\adhoc_task {
         }
 
         $context    = \context_module::instance($cmid);
-        $recipients = $this->get_alert_recipients($context);
+        $recipients = \quizaccess_tagproctoring\local\alert_recipients::get($context);
 
         if (empty($recipients)) {
             return;
@@ -113,53 +113,6 @@ class send_attempt_alert extends \core\task\adhoc_task {
         foreach ($recipients as $recipient) {
             email_to_user($recipient, $noreply, $subject, $body);
         }
-    }
-
-    /**
-     * Get configured alert recipients, falling back to quiz teachers.
-     *
-     * @param \context $context Quiz module context.
-     * @return array Recipient records suitable for email_to_user().
-     */
-    private function get_alert_recipients(\context $context): array {
-        $configured = trim((string) get_config('quizaccess_tagproctoring', 'emailrecipients'));
-
-        if ($configured !== '') {
-            $emails     = preg_split('/[\s,;]+/', $configured, -1, PREG_SPLIT_NO_EMPTY);
-            $recipients = [];
-
-            foreach (array_unique($emails) as $email) {
-                $email = trim($email);
-                if (!validate_email($email)) {
-                    continue;
-                }
-
-                $recipient                  = new \stdClass();
-                $recipient->id              = -99;
-                $recipient->email           = $email;
-                $recipient->firstname       = get_string('pluginname', 'quizaccess_tagproctoring');
-                $recipient->lastname        = get_string('email_recipient_lastname', 'quizaccess_tagproctoring');
-                $recipient->firstnamephonetic = '';
-                $recipient->lastnamephonetic  = '';
-                $recipient->middlename        = '';
-                $recipient->alternatename     = '';
-                $recipient->mailformat        = FORMAT_PLAIN;
-                $recipient->maildisplay       = 1;
-                $recipient->lang              = current_language();
-                $recipient->deleted           = 0;
-                $recipient->suspended         = 0;
-                $recipients[]               = $recipient;
-            }
-
-            return $recipients;
-        }
-
-        return get_users_by_capability(
-            $context,
-            'quizaccess/tagproctoring:viewreport',
-            'u.*',
-            'u.lastname ASC'
-        );
     }
 
     /**

@@ -50,6 +50,7 @@ class log_event extends external_api {
             'attemptid' => new external_value(PARAM_INT, 'Quiz attempt ID'),
             'eventtype' => new external_value(PARAM_ALPHANUMEXT, 'Event type identifier'),
             'detail'    => new external_value(PARAM_TEXT, 'Optional detail string', VALUE_DEFAULT, ''),
+            'eventtime' => new external_value(PARAM_INT, 'Browser event time on the server clock, 0 = now', VALUE_DEFAULT, 0),
         ]);
     }
 
@@ -60,9 +61,16 @@ class log_event extends external_api {
      * @param  int    $attemptid Quiz attempt ID
      * @param  string $eventtype Short event-type token
      * @param  string $detail    Optional free-text detail
-     * @return array  ['status' => 'ok', 'stored' => bool, 'reason' => '' | 'duplicate' | 'cap' | 'repeat']
+     * @param  int    $eventtime When the browser saw the event, on the server clock (seconds); 0 = now
+     * @return array  ['status' => 'ok', 'stored' => bool, 'reason' => '' | 'duplicate' | 'cap' | 'repeat', 'servertime' => ms]
      */
-    public static function execute(int $cmid, int $attemptid, string $eventtype, string $detail = ''): array {
+    public static function execute(
+        int $cmid,
+        int $attemptid,
+        string $eventtype,
+        string $detail = '',
+        int $eventtime = 0
+    ): array {
         global $DB, $USER;
 
         // Validate and clean parameters.
@@ -71,12 +79,16 @@ class log_event extends external_api {
             'attemptid' => $attemptid,
             'eventtype' => $eventtype,
             'detail'    => $detail,
+            'eventtime' => $eventtime,
         ] = self::validate_parameters(self::execute_parameters(), [
             'cmid'      => $cmid,
             'attemptid' => $attemptid,
             'eventtype' => $eventtype,
             'detail'    => $detail,
+            'eventtime' => $eventtime,
         ]);
+        // Server clock in milliseconds, sent back so the browser can stamp later events on this clock.
+        $servertime = (int) round(microtime(true) * 1000);
 
         // Resolve context and check capability.
         $cm = get_coursemodule_from_id('quiz', $cmid, 0, false, MUST_EXIST);
@@ -85,12 +97,18 @@ class log_event extends external_api {
         require_capability('mod/quiz:attempt', $context);
 
         // Ensure the attempt belongs to the current user.
-        $DB->get_record('quiz_attempts', [
+        $attempt = $DB->get_record('quiz_attempts', [
             'id'     => $attemptid,
             'userid' => $USER->id,
             'quiz' => $cm->instance,
             'state' => 'inprogress',
         ], '*', MUST_EXIST);
+
+        // Alive signal of the exam monitor (build 2026121218): noted per minute of the attempt, never an event.
+        if ($eventtype === 'alive') {
+            quizaccess_tagproctoring_note_alive($attempt, $detail, time());
+            return ['status' => 'ok', 'stored' => false, 'reason' => 'alive', 'servertime' => $servertime];
+        }
 
         // Deduplicate: only log one screenshare event per attempt.
         if ($eventtype === 'screenshare') {
@@ -100,7 +118,7 @@ class log_event extends external_api {
                 'eventtype' => 'screenshare',
                 ])
             ) {
-                return ['status' => 'ok', 'stored' => false, 'reason' => 'duplicate'];
+                return ['status' => 'ok', 'stored' => false, 'reason' => 'duplicate', 'servertime' => $servertime];
             }
         }
 
@@ -110,7 +128,7 @@ class log_event extends external_api {
         // its event.
         $maxevents = quizaccess_tagproctoring_event_cap((int) $cm->instance);
         if ($DB->count_records('quizaccess_tagproctoring_events', ['attemptid' => $attemptid]) >= $maxevents) {
-            return ['status' => 'ok', 'stored' => false, 'reason' => 'cap'];
+            return ['status' => 'ok', 'stored' => false, 'reason' => 'cap', 'servertime' => $servertime];
         }
 
         $now = time();
@@ -121,19 +139,19 @@ class log_event extends external_api {
             [$attemptid, $eventtype]
         );
         if ($lastsameevent && ($now - (int) $lastsameevent) < quizaccess_tagproctoring_timing('event_dedupe_seconds')) {
-            return ['status' => 'ok', 'stored' => false, 'reason' => 'repeat'];
+            return ['status' => 'ok', 'stored' => false, 'reason' => 'repeat', 'servertime' => $servertime];
         }
 
         $DB->insert_record('quizaccess_tagproctoring_events', (object) [
             'quizid'      => $cm->instance,
             'userid'      => $USER->id,
             'attemptid'   => $attemptid,
-            'timecreated' => $now,
+            'timecreated' => quizaccess_tagproctoring_event_time($eventtime, $now),
             'eventtype'   => $eventtype,
             'detail'      => $detail,
         ]);
 
-        return ['status' => 'ok', 'stored' => true, 'reason' => ''];
+        return ['status' => 'ok', 'stored' => true, 'reason' => '', 'servertime' => $servertime];
     }
 
     /**
@@ -146,6 +164,7 @@ class log_event extends external_api {
             'status' => new external_value(PARAM_TEXT, 'ok'),
             'stored' => new external_value(PARAM_BOOL, 'Whether the event was stored (false: duplicate, cap or repeat)'),
             'reason' => new external_value(PARAM_ALPHA, 'Why it was not stored, empty when stored'),
+            'servertime' => new external_value(PARAM_INT, 'Server time in milliseconds', VALUE_OPTIONAL),
         ]);
     }
 }

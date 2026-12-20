@@ -68,6 +68,11 @@ $text = get_string('screenshots_attemptinfo', 'quizaccess_tagproctoring', [
 
 echo html_writer::tag('p', $text);
 
+$aipanel = \quizaccess_tagproctoring\output\aireview_panel::for_attempt($attemptid);
+if ($aipanel !== null) {
+    echo $OUTPUT->render_from_template('quizaccess_tagproctoring/aireview_panel', $aipanel);
+}
+
 // Events summary.
 if ($events) {
     echo html_writer::tag('h5', get_string('screenshots_events_heading', 'quizaccess_tagproctoring'), ['class' => 'mt-4']);

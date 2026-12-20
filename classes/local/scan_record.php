@@ -201,28 +201,14 @@ class scan_record {
     }
 
     /**
-     * Earlier room scans of a student on a quiz, oldest first.
-     *
-     * @param int $quizid Quiz id.
-     * @param int $userid Student id.
-     * @return \stdClass[]
-     */
-    public static function earlier_roomscans(int $quizid, int $userid): array {
-        global $DB;
-        return array_values($DB->get_records(
-            'quizaccess_tagproctoring_scanhist',
-            ['quizid' => $quizid, 'userid' => $userid],
-            'timecreated ASC, id ASC'
-        ));
-    }
-
-    /**
      * Whether the student may record or replace readiness evidence (room scan, selfie, ID photo) now.
      *
      * Evidence can only be (re)recorded while the readiness check is required: no record yet, an
      * incomplete record, a teacher-granted new check (needs_rescan), or - when the quiz asks for a new
-     * room scan before every attempt - while no attempt is in progress. A complete check that has been
-     * used for an attempt is locked, so a student cannot overwrite flagged evidence afterwards.
+     * room scan before every attempt - while no attempt is in progress. A complete check stays open until
+     * it is used for an attempt (a room scan redo asked for by the plugin must be accepted); once used it is
+     * locked, so a student cannot overwrite flagged evidence afterwards. The same holds for a check taken to
+     * continue an attempt that was already open.
      *
      * @param int $quizid Quiz id.
      * @param int $userid Student id.
@@ -240,15 +226,29 @@ class scan_record {
         $settings = $DB->get_record('quizaccess_tagproctoring_settings', ['quizid' => $quizid]);
         $roomscanrequired = self::room_scan_required($settings);
         $complete = (!$roomscanrequired || (string) $scan->filename !== '')
-            && (string) $scan->selfie_filename !== '' && (string) $scan->idphoto_filename !== '';
+            && (string) $scan->selfie_filename !== ''
+            && ((string) $scan->idphoto_filename !== '' || !self::id_photo_required($quizid));
         if (!$complete) {
+            return true;
+        }
+        $openbefore = $DB->record_exists_select(
+            'quiz_attempts',
+            'quiz = :quiz AND userid = :userid AND state = :state AND timestart < :taken',
+            ['quiz' => $quizid, 'userid' => $userid, 'state' => 'inprogress', 'taken' => (int) $scan->timecreated]
+        );
+        if ((int) $scan->attemptid === 0 && $openbefore) {
+            // The attempt was already open when this check was taken (e.g. proctoring was switched on later), and
+            // the check has not been used to continue it yet: a room scan redo asked for by the plugin is accepted.
             return true;
         }
         if ($settings && !empty($settings->rescanperattempt)) {
             // A fresh check is taken before every attempt: allowed until the next attempt starts.
             return !$DB->record_exists('quiz_attempts', ['quiz' => $quizid, 'userid' => $userid, 'state' => 'inprogress']);
         }
-        return false;
+        // One check for the quiz: it stays open until it is used for an attempt, so a room scan redo asked
+        // for by the plugin (e.g. a phone seen) is accepted. Earlier room scans are kept in the history.
+        return (int) $scan->attemptid === 0
+            && !$DB->record_exists('quiz_attempts', ['quiz' => $quizid, 'userid' => $userid]);
     }
 
     /**
@@ -270,6 +270,25 @@ class scan_record {
             $update->attemptid = $attemptid;
         }
         $DB->update_record('quizaccess_tagproctoring_scan', $update);
+    }
+
+    /**
+     * The student is on the attempt page: evidence that belongs to no attempt yet is locked to this one.
+     *
+     * Covers a student who finished the check while continuing an open attempt and then reloaded the page
+     * instead of pressing start, so the quiz never reported the check as passed.
+     *
+     * @param int $quizid Quiz id.
+     * @param int $userid Student id.
+     * @param int $attemptid Attempt id.
+     */
+    public static function link_unused(int $quizid, int $userid, int $attemptid): void {
+        global $DB;
+        $unused = ['quizid' => $quizid, 'userid' => $userid, 'attemptid' => 0, 'needs_rescan' => 0];
+        $open = ['id' => $attemptid, 'quiz' => $quizid, 'userid' => $userid, 'state' => 'inprogress'];
+        if ($DB->record_exists('quizaccess_tagproctoring_scan', $unused) && $DB->record_exists('quiz_attempts', $open)) {
+            self::mark_used($quizid, $userid, $attemptid);
+        }
     }
 
     /**
@@ -352,6 +371,267 @@ class scan_record {
             }
         }
         return $parts ? json_encode($parts) : null;
+    }
+
+    /** Default confidence (0-1) above which ONE sighting of a phone in the room scan counts. */
+    public const CLEAR_PHONE_DEFAULT = 0.6;
+
+    /** Takes in which a clear single phone sighting asks for a new scan; later takes are accepted and flagged. */
+    public const CLEAR_PHONE_MAX_REDO = 2;
+
+    /**
+     * Decide whether a room scan must be redone and whether it is suspicious.
+     *
+     * An object seen in at least $mindetections checks always asks for a new scan (as before). One clear
+     * sighting of a phone (confidence >= $clearphone) also asks for a new scan in the first
+     * CLEAR_PHONE_MAX_REDO takes; after that the scan is accepted but marked suspicious, so a student
+     * is never stuck by a misdetection and the reviewer still checks it.
+     *
+     * @param array $counts class => number of checks it was seen in
+     * @param array $best class => best confidence (0-1)
+     * @param int $take Number of this take (1 = first upload in this wizard)
+     * @param int $mindetections Minimum checks before an object counts
+     * @param string[] $flaggedclasses Classes that count
+     * @param float $clearphone Confidence for a clear phone sighting (0 = off)
+     * @return array ['flagged' => string[], 'suspicious' => int, 'redo' => bool, 'clearphone' => int (score %, 0 = none)]
+     */
+    public static function judge_scan(
+        array $counts,
+        array $best,
+        int $take,
+        int $mindetections,
+        array $flaggedclasses,
+        float $clearphone
+    ): array {
+        $flagged = [];
+        $redo = false;
+        foreach ($flaggedclasses as $cls) {
+            if (!empty($counts[$cls]) && (int) $counts[$cls] >= $mindetections) {
+                $flagged[] = $cls;
+                $redo = true;
+            }
+        }
+        $clear = 0;
+        $phone = 'cell phone';
+        $score = isset($best[$phone]) && is_numeric($best[$phone]) ? (float) $best[$phone] : 0.0;
+        $phonewatched = in_array($phone, $flaggedclasses, true) && !in_array($phone, $flagged, true);
+        $clearsighting = $clearphone > 0 && $clearphone <= 1 && !empty($counts[$phone]) && $score >= $clearphone;
+        if ($phonewatched && $clearsighting) {
+            $flagged[] = $phone;
+            $clear = (int) round(min(1, $score) * 100);
+            if ($take <= self::CLEAR_PHONE_MAX_REDO) {
+                $redo = true;
+            }
+        }
+        return ['flagged' => $flagged, 'suspicious' => $flagged ? 1 : 0, 'redo' => $redo, 'clearphone' => $clear];
+    }
+
+    /**
+     * Objects of a stored scan to show the teacher: those seen in at least $mindetections checks, plus a
+     * clear phone sighting ("clear_phone"). Keys starting with "_" are notes (e.g. the phone score), not objects.
+     *
+     * @param string|null $json Stored scan_objects.
+     * @param int $mindetections Minimum checks.
+     * @return array class => count
+     */
+    public static function shown_objects(?string $json, int $mindetections): array {
+        $objects = $json ? json_decode($json, true) : null;
+        if (!is_array($objects)) {
+            return [];
+        }
+        $shown = [];
+        foreach ($objects as $cls => $count) {
+            $cls = (string) $cls;
+            if ($cls === '' || $cls[0] === '_') {
+                continue;
+            }
+            if (in_array($cls, ['clear_phone', 'earlier_phone'], true) ? (int) $count > 0 : (int) $count >= $mindetections) {
+                $shown[$cls] = (int) $count;
+            }
+        }
+        $notturned = self::camera_not_turned($objects['_detector'] ?? null);
+        if ($notturned) {
+            // Number of parts (desk, under the desk) where the camera seemed to stay on the student.
+            $shown['camera_not_turned'] = count($notturned);
+        }
+        if (self::room_not_shown($objects['_detector'] ?? null)) {
+            // The camera hardly moved in the room part (build 2026121216): shown to the reviewer, no points.
+            $shown['room_not_shown'] = 1;
+        }
+        if (!empty($objects['_detector']['rot'])) {
+            // The camera picture was sideways and the checks turned it upright (build 2026121218). Information.
+            $shown['camera_sideways'] = 1;
+        }
+        if (self::not_checked($objects['_detector'] ?? null)) {
+            // The room check did not run (build 2026121212): shown to the reviewer, no points.
+            $shown['scan_not_checked'] = 1;
+        }
+        return $shown;
+    }
+
+    /**
+     * Whether the room check looked at (almost) nothing in this scan, because it did not start on the student's
+     * computer (build 2026121212): fewer than 3 checks in the whole scan. Scans saved before the detector record
+     * existed are not judged.
+     *
+     * @param mixed $stats Clean detector record (see clean_scan_stats), or anything else.
+     * @return bool
+     */
+    public static function not_checked($stats): bool {
+        if (!is_array($stats) || !isset($stats['checks']) || !is_array($stats['checks'])) {
+            return false;
+        }
+        return array_sum(array_map('intval', $stats['checks'])) < 3;
+    }
+
+    /**
+     * Whether the camera hardly moved in the room part of the scan (build 2026121216): less than the site minimum
+     * that applied when the scan was recorded, in picture widths. Scans without the measure are not judged.
+     *
+     * @param mixed $stats Clean detector record (see clean_scan_stats), or anything else.
+     * @return bool
+     */
+    public static function room_not_shown($stats): bool {
+        if (!is_array($stats) || !isset($stats['roomturn'], $stats['roommin'])) {
+            return false;
+        }
+        return (int) $stats['roommin'] > 0 && (float) $stats['roomturn'] < (int) $stats['roommin'];
+    }
+
+    /**
+     * Clean the detector record sent with a room scan (scan_stats): what the detector did per part.
+     *
+     * @param string $raw JSON from the browser.
+     * @return array|null Clean record, or null when missing or invalid.
+     */
+    public static function clean_scan_stats(string $raw): ?array {
+        $in = $raw !== '' ? json_decode($raw, true) : null;
+        if (!is_array($in)) {
+            return null;
+        }
+        $out = ['checks' => [], 'face' => []];
+        foreach (['checks', 'face'] as $group) {
+            foreach (['room', 'desk', 'under'] as $part) {
+                $n = $in[$group][$part] ?? 0;
+                $out[$group][$part] = is_numeric($n) ? max(0, min(1000, (int) $n)) : 0;
+            }
+        }
+        $phone = $in['phone'] ?? 0;
+        $out['phone'] = is_numeric($phone) ? max(0.0, min(1.0, round((float) $phone, 2))) : 0.0;
+        $ready = $in['ready'] ?? -1;
+        $out['ready'] = is_numeric($ready) ? max(-1.0, min(600.0, round((float) $ready, 1))) : -1.0;
+        // Object model used in the browser (1.0.22: YOLO11n, COCO-SSD only as a fallback).
+        $model = $in['model'] ?? '';
+        $out['model'] = in_array($model, ['yolo11n', 'coco-ssd', 'none'], true) ? $model : 'unknown';
+        // Seconds the camera moved too fast (build 2026121211).
+        $fast = $in['fast'] ?? 0;
+        $out['fast'] = is_numeric($fast) ? max(0.0, min(600.0, round((float) $fast, 1))) : 0.0;
+        // Picture widths the camera moved in the room part, and the site minimum then (build 2026121216).
+        if (isset($in['roomturn'], $in['roommin']) && is_numeric($in['roomturn']) && is_numeric($in['roommin'])) {
+            $out['roomturn'] = max(0.0, min(1000.0, round((float) $in['roomturn'], 1)));
+            // 10 = QUIZACCESS_TAGPROCTORING_MAX_ROOM_TURN (lib.php may not be loaded here).
+            $out['roommin'] = max(0, min(10, (int) $in['roommin']));
+        }
+        // Degrees the camera picture was turned for the checks (build 2026121218: a sideways camera).
+        if (isset($in['rot']) && is_numeric($in['rot'])) {
+            $out['rot'] = in_array((int) $in['rot'], [90, 270], true) ? (int) $in['rot'] : 0;
+        }
+        return $out;
+    }
+
+    /**
+     * Parts of the room scan (room, desk, under the desk) where the student's face was seen in most checks,
+     * which means the camera was not turned there.
+     *
+     * A part counts when the face was in at least 60% of at least 2 of its checks. When the face was in at
+     * least 80% of at least 4 checks of the whole scan, a part with a single check counts too (a short scan
+     * with the camera on the student: Andrei's TEST attempt 271, 11 s, 7 checks, face in all 7).
+     *
+     * @param mixed $stats Clean detector record (see clean_scan_stats), or anything else.
+     * @return string[] Part names, e.g. ['desk', 'under'].
+     */
+    public static function camera_not_turned($stats): array {
+        if (!is_array($stats) || !isset($stats['checks'], $stats['face'])) {
+            return [];
+        }
+        $parts = [];
+        $allchecks = 0;
+        $allfaces = 0;
+        foreach (['room', 'desk', 'under'] as $part) {
+            $allchecks += (int) ($stats['checks'][$part] ?? 0);
+            $allfaces += min((int) ($stats['face'][$part] ?? 0), (int) ($stats['checks'][$part] ?? 0));
+        }
+        $wholescan = $allchecks >= 4 && $allfaces >= 0.8 * $allchecks;
+        foreach (['room', 'desk', 'under'] as $part) {
+            $checks = (int) ($stats['checks'][$part] ?? 0);
+            $faces = (int) ($stats['face'][$part] ?? 0);
+            if (($checks >= 2 && $faces >= 0.6 * $checks) || ($wholescan && $checks === 1)) {
+                $parts[] = $part;
+            }
+        }
+        return $parts;
+    }
+
+    /**
+     * Phone in a stored room scan: the best score in % for a clear sighting, 1 when it was only counted
+     * often enough, 0 when there was none.
+     *
+     * @param string|null $json Stored scan_objects.
+     * @param int $mindetections Minimum checks for a counted object.
+     * @return int
+     */
+    public static function phone_in_scan(?string $json, int $mindetections): int {
+        $objects = $json ? json_decode($json, true) : null;
+        if (!is_array($objects)) {
+            return 0;
+        }
+        if (!empty($objects['clear_phone'])) {
+            return max(1, min(100, (int) ($objects['_phone_score'] ?? 1)));
+        }
+        return (int) ($objects['cell phone'] ?? 0) >= max(1, $mindetections) ? 1 : 0;
+    }
+
+    /**
+     * Phone in an earlier room scan of the same check (scans replaced in the last 6 hours and not yet used
+     * by an attempt). Such an attempt is rated at least Needs Review, even when the last scan is clean.
+     *
+     * @param int $quizid Quiz id.
+     * @param int $userid Student id.
+     * @param int $mindetections Minimum checks for a counted object.
+     * @return int Best phone score in % (1 = counted only), 0 = none.
+     */
+    public static function earlier_phone(int $quizid, int $userid, int $mindetections): int {
+        global $DB;
+        $rows = $DB->get_records_select(
+            'quizaccess_tagproctoring_scanhist',
+            'quizid = ? AND userid = ? AND attemptid = 0 AND timereplaced >= ?',
+            [$quizid, $userid, time() - 6 * HOURSECS],
+            '',
+            'id, scan_objects'
+        );
+        $best = 0;
+        foreach ($rows as $row) {
+            $best = max($best, self::phone_in_scan($row->scan_objects, $mindetections));
+        }
+        return $best;
+    }
+
+    /**
+     * Whether the quiz asks for a photo of an ID document.
+     *
+     * The site master switch wins when it is off; otherwise the per-quiz setting decides (on unless switched off).
+     *
+     * @param int $quizid Quiz id.
+     * @return bool
+     */
+    public static function id_photo_required(int $quizid): bool {
+        global $DB;
+        $site = get_config('quizaccess_tagproctoring', 'requireidphoto');
+        if ($site !== false && !(int) $site) {
+            return false;
+        }
+        $value = $DB->get_field('quizaccess_tagproctoring_settings', 'requireidphoto', ['quizid' => $quizid]);
+        return $value === false || $value === null || (int) $value === 1;
     }
 
     /**
