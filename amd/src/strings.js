@@ -25,6 +25,8 @@ define(['core/str'], function(Str) {
     var cache = {};
     var pending;
     var keys = [
+        "aireview_panel_title",
+        "aireview_status_checking",
         "grades_status_notreviewed",
         "mmr_overridden",
         "monitor_away_fullscreen_now",

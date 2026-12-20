@@ -51,13 +51,12 @@ try {
     $context = context_module::instance($cm->id, MUST_EXIST);
     require_capability('quizaccess/tagproctoring:manage', $context);
 
-    $scan = $DB->get_record(
-        'quizaccess_tagproctoring_scan',
-        ['quizid' => $attempt->quiz, 'userid' => $attempt->userid]
-    );
+    // The verdict belongs to the check of this attempt, which may have been replaced by a newer one.
+    $scan = \quizaccess_tagproctoring\local\scan_record::for_attempt($attempt);
 
     if ($scan) {
-        $DB->update_record('quizaccess_tagproctoring_scan', (object) [
+        $table = $scan->earlier ? 'quizaccess_tagproctoring_scanhist' : 'quizaccess_tagproctoring_scan';
+        $DB->update_record($table, (object) [
             'id'                 => $scan->id,
             'face_match_verified' => ($value === -1) ? null : $value,
             'face_match_distance' => null,

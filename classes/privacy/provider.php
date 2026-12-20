@@ -84,6 +84,8 @@ class provider implements
                 'scan_objects'    => 'privacy:metadata:quizaccess_tagproctoring_scan:scan_objects',
                 'scan_suspicious' => 'privacy:metadata:quizaccess_tagproctoring_scan:scan_suspicious',
                 'scan_parts'      => 'privacy:metadata:quizaccess_tagproctoring_scan:scan_parts',
+                'face_match_verified' => 'privacy:metadata:quizaccess_tagproctoring_scan:face_match_verified',
+                'face_match_distance' => 'privacy:metadata:quizaccess_tagproctoring_scan:face_match_distance',
             ],
             'privacy:metadata:quizaccess_tagproctoring_scanhist'
         );

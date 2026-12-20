@@ -142,6 +142,11 @@ final class observer_test extends \advanced_testcase {
                 'timecreated' => time(), 'eventtype' => 'tabswitch', 'detail' => '',
             ]);
         }
+        foreach ($attempts as $attemptid) {
+            $DB->insert_record('quizaccess_tagproctoring_alive', (object) [
+                'quizid' => $quiz->id, 'userid' => $user->id, 'attemptid' => $attemptid, 'minutes' => '{}',
+            ]);
+        }
         $scanid = $DB->insert_record('quizaccess_tagproctoring_scan', (object) [
             'quizid' => $quiz->id, 'userid' => $user->id, 'attemptid' => 0, 'timecreated' => time(),
             'filename' => 'roomscan.webm', 'needs_rescan' => 0,
@@ -153,6 +158,7 @@ final class observer_test extends \advanced_testcase {
         foreach ([$attempts[0] => false, $attempts[1] => true] as $attemptid => $exists) {
             $this->assertSame($exists, $DB->record_exists('quizaccess_tagproctoring_screenshots', ['attemptid' => $attemptid]));
             $this->assertSame($exists, $DB->record_exists('quizaccess_tagproctoring_events', ['attemptid' => $attemptid]));
+            $this->assertSame($exists, $DB->record_exists('quizaccess_tagproctoring_alive', ['attemptid' => $attemptid]));
             $this->assertSame($exists, $fs->file_exists(
                 $context->id,
                 'quizaccess_tagproctoring',

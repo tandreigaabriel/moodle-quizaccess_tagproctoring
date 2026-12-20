@@ -146,8 +146,11 @@ class aireview_summary {
                 if ($row->status !== 'done') {
                     continue;
                 }
-                $people = max($people, (int) $row->people);
-                $faces = max($faces, (int) $row->faces);
+                if ($row->source !== 'idphoto') {
+                    // An ID photo shows the card and often the student holding it: that is not a second person.
+                    $people = max($people, (int) $row->people);
+                    $faces = max($faces, (int) $row->faces);
+                }
                 // Screen captures normally show no face, so only an empty selfie is worth reporting.
                 $zero = $zero || ($row->source === 'selfie' && $row->faces !== null && (int) $row->faces === 0);
                 foreach (json_decode($row->objects ?? '[]', true) ?: [] as $object) {

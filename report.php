@@ -141,6 +141,8 @@ $earlierbyuser = [];
 foreach ($DB->get_records('quizaccess_tagproctoring_scanhist', ['quizid' => $quiz->id], 'timecreated ASC, id ASC') as $old) {
     $earlierbyuser[$old->userid][] = $old;
 }
+// The check that belongs to each attempt: a newer scan does not change the status of an earlier attempt.
+$checks = \quizaccess_tagproctoring\local\scan_record::for_attempts((int) $quiz->id, $attempts);
 
 $overridesbyattempt = [];
 $reviewedbyattempt  = [];
@@ -170,6 +172,9 @@ if ($attemptids) {
 }
 $alivesince = (int) get_config('quizaccess_tagproctoring', 'alivesince');
 $aliveon = quizaccess_tagproctoring_timing('alive_seconds') > 0;
+
+// State of the AI review, for the button on each attempt.
+$aistates = \quizaccess_tagproctoring\local\aireview_runs::states((int) $quiz->id, array_values($attemptids));
 
 $setoverrideurl  = (new moodle_url('/mod/quiz/accessrule/tagproctoring/set_override.php'))->out(false);
 $deleteshotsurl  = (new moodle_url('/mod/quiz/accessrule/tagproctoring/delete_screenshots.php'))->out(false);
@@ -220,14 +225,14 @@ foreach ($attempts as $attempt) {
 
     $events = $eventsbyattempt[$attempt->id] ?? [];
     $shots  = $shotsbyattempt[$attempt->id] ?? [];
-    $scan   = $scansbyuser[$uid] ?? null;
+    $latest = $scansbyuser[$uid] ?? null;
+    $scan   = $checks[(int) $attempt->id] ?? null;
 
     $eventcounts = [];
     foreach ($events as $e) {
         $eventcounts[$e->eventtype] = ($eventcounts[$e->eventtype] ?? 0) + 1;
     }
-    $scansuspicious = $scan && !empty($scan->scan_suspicious);
-    $facematch      = ($scan && isset($scan->face_match_verified)) ? (int) $scan->face_match_verified : null;
+    [$scansuspicious, $facematch] = \quizaccess_tagproctoring\local\scan_record::verdict($scan);
     $risk           = quizaccess_tagproctoring_calculate_attempt_risk($eventcounts, $scansuspicious, $facematch);
     $risklevel      = $riskmap[$risk['risk']] ?? 'valid';
 
@@ -263,6 +268,14 @@ foreach ($attempts as $attempt) {
 
     $earlierjs = [];
     foreach ($earlierbyuser[$uid] ?? [] as $old) {
+        // Scans taken before this attempt's own scan; a practice exam keeps no video.
+        if (
+            !\quizaccess_tagproctoring\local\scan_record::is_stored_file($old->filename)
+            || ($scan && $old->filename === $scan->filename)
+            || (int) $old->timecreated > (int) ($scan ? $scan->timecreated : $attempt->timefinish)
+        ) {
+            continue;
+        }
         $oldobjects = \quizaccess_tagproctoring\local\scan_record::shown_objects($old->scan_objects, $mindetections);
         $earlierjs[] = [
             'video_url' => quizaccess_tagproctoring_pluginfile_url($context, 'roomscan', $uid, $old->filename),
@@ -303,7 +316,10 @@ foreach ($attempts as $attempt) {
         'suspicious'          => !empty($scan->scan_suspicious),
         'face_match_verified' => isset($scan->face_match_verified) ? (int) $scan->face_match_verified : null,
         'face_match_distance' => isset($scan->face_match_distance) ? (float) $scan->face_match_distance : null,
-        'needs_rescan'        => !empty($scan->needs_rescan),
+        'needs_rescan'        => !empty($latest->needs_rescan),
+        // Attempts that share a check share its identity verdict; photos are kept only for the latest check.
+        'check'               => (!empty($scan->earlier) ? 'earlier' : 'latest') . (int) ($scan->id ?? 0),
+        'photos_replaced'     => !empty($scan->earlier),
         'parts'               => \quizaccess_tagproctoring\local\scan_record::scan_parts($scan->scan_parts ?? null),
         'earlier'             => $earlierjs,
         ];
@@ -335,6 +351,7 @@ foreach ($attempts as $attempt) {
         (int) $attempt->timefinish,
         time()
     ),
+    'ai'             => $aistates[(int) $attempt->id] ?? null,
     'review_url' => (new moodle_url('/mod/quiz/review.php', ['attempt' => $attempt->id]))->out(),
     'scan' => $scanjs,
     'events' => $eventlist,
@@ -345,14 +362,19 @@ foreach ($attempts as $attempt) {
 $studentslist = array_values($studentsdata);
 
 // Compute summary counts for the stats panel.
-$stathigh = $statreview = $statvalid = 0;
+$stathigh = $statreview = $statvalid = $statchecking = 0;
 foreach ($studentslist as $s) {
     foreach ($s['attempts'] as $a) {
         $eff = $a['override_valid'] ? 'valid' : $a['risk_level'];
+        if ($eff === 'valid' && !$a['override_valid']) {
+            $eff = ['review' => 'review', 'checking' => 'checking'][$a['ai']['effect'] ?? ''] ?? 'valid';
+        }
         if ($eff === 'invalid') {
             $stathigh++;
         } else if ($eff === 'review') {
             $statreview++;
+        } else if ($eff === 'checking') {
+            $statchecking++;
         } else {
             $statvalid++;
         }
@@ -369,6 +391,7 @@ echo quizaccess_tagproctoring_json_config('report', [
         'setReviewedUrl'  => $setreviewedurl,
         'setIdentityUrl'  => $setidentityurl,
         'grantRescanUrl'  => $grantrescanurl,
+        'aiReviewUrl'     => (new moodle_url('/mod/quiz/accessrule/tagproctoring/aireview.php'))->out(false),
         'sesskey'         => $reportsesskey,
         'quizid'          => (int) $quiz->id,
         'timings'         => ['report_shot_match_seconds' => quizaccess_tagproctoring_timing('report_shot_match_seconds')],
@@ -394,6 +417,7 @@ $templatectx = [
     'stathigh'      => $stathigh,
     'statreview'    => $statreview,
     'statvalid'     => $statvalid,
+    'statchecking'  => $statchecking,
     'csvexporturl'  => $csvexporturl,
     'paperallowed'  => quizaccess_tagproctoring_paper_allowed((int) $quiz->id),
 ];

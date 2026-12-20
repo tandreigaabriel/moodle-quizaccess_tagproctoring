@@ -1540,7 +1540,7 @@
     align-items: center;
     justify-content: center;
     font-size: 10px;
-    color: #9ca3af;
+    color: #4b5563;
     text-align: center;
     line-height: 1.3;
 }
@@ -3795,4 +3795,79 @@ body .tagrep-flags-left .tagrep-scan-parts button.tagrep-scan-part:focus-visible
 }
 .tagrep-scan-earlier {
     padding: 4px 14px 14px;
+}
+
+/* AI review window of the report */
+.tagrep-ai-grid {
+    list-style: none;
+    margin: 12px 0 16px;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 12px;
+}
+.tagrep-ai-picture {
+    height: 100%;
+    border: 1px solid #d9dde4;
+    border-radius: 8px;
+    padding: 10px;
+    font-size: 14px;
+}
+.tagrep-ai-picture img {
+    display: block;
+    width: 100%;
+    height: 130px;
+    object-fit: contain;
+    background: #f6f5f1;
+    border-radius: 5px;
+    margin-bottom: 8px;
+}
+.tagrep-ai-source {
+    color: #55627a;
+    margin-bottom: 4px;
+}
+.tagrep-stat.tagrep-bc-hide {
+    display: none;
+}
+.tagrep-ai-seen,
+.tagrep-ai-state {
+    display: inline-block;
+    border-radius: 10px;
+    padding: 1px 8px;
+    font-weight: 600;
+    background: #eef0f3;
+    color: #26334a;
+}
+.tagrep-ai-seen {
+    margin: 0 4px 4px 0;
+    background: #fef3c7;
+    color: #78350f;
+}
+.tagrep-ai-state--findings {
+    background: #fef3c7;
+    color: #78350f;
+}
+.tagrep-ai-state--clear {
+    background: #dcfce7;
+    color: #14532d;
+}
+.tagrep-ai-state--failed {
+    background: #fee2e2;
+    color: #7f1d1d;
+}
+.tagrep-ai-text {
+    overflow-wrap: anywhere;
+}
+.tagrep-ai-others summary {
+    cursor: pointer;
+    font-weight: 600;
+}
+.tagrep-ai-note {
+    color: #55627a;
+    margin-top: 14px;
+}
+.tagrep-ai-start {
+    border-top: 1px solid #d9dde4;
+    margin-top: 14px;
+    padding-top: 14px;
 }

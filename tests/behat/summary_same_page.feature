@@ -46,6 +46,7 @@ Feature: The attempt summary opens inside the exam page
     When I click on "False" "radio" in the "First question" "question"
     And I press "Finish attempt ..."
     And I press "Submit all and finish"
-    And I click on "Submit all and finish" "button" in the "Submit all your answers and finish?" "dialogue"
+    Then the open dialogue should be below the proctoring bar
+    When I click on "Submit all and finish" "button" in the "Submit all your answers and finish?" "dialogue"
     Then I should see "Finished"
     And the answer of "student1" on "Exam 1" should be "False"

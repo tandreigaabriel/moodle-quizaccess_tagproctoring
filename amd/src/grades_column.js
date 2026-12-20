@@ -102,13 +102,14 @@ define(['quizaccess_tagproctoring/strings', 'core/templates', 'core/notification
             })
             .then(function(data) {
                 // Same words and colours as the Proctoring Report (Invalid / Needs Review / Valid).
-                var colors = {high: '#dc2626', medium: '#b45309', low: '#15803d'};
-                var icons = {high: '⚠', medium: '⚠', low: '✓'};
+                var colors = {high: '#dc2626', medium: '#b45309', low: '#15803d', checking: '#6b7280'};
+                var icons = {high: '⚠', medium: '⚠', low: '✓', checking: '⏳'};
                 var strings = cfg.strings || {};
                 var labels = {
                     high:   strings.high || I18n.get('ui_high_risk'),
                     medium: strings.medium || I18n.get('ui_medium'),
                     low:    strings.low || I18n.get('ui_clean'),
+                    checking: I18n.get('aireview_status_checking'),
                 };
 
                 Object.keys(rowmap).forEach(function(attemptid) {

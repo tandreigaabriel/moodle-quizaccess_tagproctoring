@@ -121,6 +121,8 @@ class scan_record {
         if (!in_array($area, ['selfie', 'idphoto'], true)) {
             throw new \coding_exception('Unsupported image area');
         }
+        // The first photo of a new check: the check used for the previous attempt is kept with its verdict.
+        self::keep_used_check($quizid, $userid);
         self::upsert($quizid, $userid, [
             $area . '_filename' => $filename,
             'face_match_verified' => null,
@@ -176,7 +178,13 @@ class scan_record {
     public static function keep_earlier_roomscan(int $quizid, int $userid): bool {
         global $DB;
         $scan = $DB->get_record('quizaccess_tagproctoring_scan', ['quizid' => $quizid, 'userid' => $userid]);
-        if (!$scan || !self::is_stored_file($scan->filename)) {
+        if (!$scan) {
+            return false;
+        }
+        if ((int) $scan->attemptid > 0) {
+            return self::keep_used_check($quizid, $userid);
+        }
+        if (!self::is_stored_file($scan->filename)) {
             return false;
         }
         if (
@@ -186,9 +194,41 @@ class scan_record {
         ) {
             return false;
         }
+        self::insert_earlier($scan);
+        return true;
+    }
+
+    /**
+     * A part of a check that was used for an attempt is about to be replaced: keep what decides the status of
+     * that attempt (room scan result and identity verdict). The row then belongs to the new check, not used yet.
+     *
+     * @param int $quizid Quiz id.
+     * @param int $userid Student id.
+     * @return bool True when the used check was kept.
+     */
+    public static function keep_used_check(int $quizid, int $userid): bool {
+        global $DB;
+        $transaction = $DB->start_delegated_transaction();
+        $scan = $DB->get_record('quizaccess_tagproctoring_scan', ['quizid' => $quizid, 'userid' => $userid]);
+        $used = $scan && (int) $scan->attemptid > 0;
+        if ($used) {
+            self::insert_earlier($scan);
+            $DB->set_field('quizaccess_tagproctoring_scan', 'attemptid', 0, ['id' => $scan->id]);
+        }
+        $transaction->allow_commit();
+        return $used;
+    }
+
+    /**
+     * Copy a current check to the history.
+     *
+     * @param \stdClass $scan Row of the current check.
+     */
+    private static function insert_earlier(\stdClass $scan): void {
+        global $DB;
         $DB->insert_record('quizaccess_tagproctoring_scanhist', (object) [
-            'quizid' => $quizid,
-            'userid' => $userid,
+            'quizid' => (int) $scan->quizid,
+            'userid' => (int) $scan->userid,
             'attemptid' => (int) $scan->attemptid,
             'timecreated' => (int) $scan->timecreated,
             'timereplaced' => time(),
@@ -196,8 +236,93 @@ class scan_record {
             'scan_objects' => $scan->scan_objects,
             'scan_suspicious' => (int) $scan->scan_suspicious,
             'scan_parts' => $scan->scan_parts ?? null,
+            'face_match_verified' => $scan->face_match_verified ?? null,
+            'face_match_distance' => $scan->face_match_distance ?? null,
         ]);
-        return true;
+    }
+
+    /**
+     * The check that belongs to each attempt: room scan result and identity verdict.
+     *
+     * There is one current check per student and quiz. A check may be used for several attempts; when it is replaced
+     * it is kept with the last attempt it was used for. A check recorded after an attempt ended is never used for it.
+     *
+     * Each returned row has "earlier" = true when it comes from the history (its photos are no longer stored).
+     *
+     * @param int $quizid Quiz id.
+     * @param array $attempts Attempts of this quiz: id, userid, timefinish.
+     * @return array Attempt id => check row, only for attempts that have one.
+     */
+    public static function for_attempts(int $quizid, array $attempts): array {
+        global $DB;
+        if (!$attempts) {
+            return [];
+        }
+        $where = ['quizid' => $quizid];
+        $users = array_unique(array_map(static fn($attempt) => (int) $attempt->userid, $attempts));
+        if (count($users) === 1) {
+            $where['userid'] = reset($users);
+        }
+        $current = [];
+        foreach ($DB->get_records('quizaccess_tagproctoring_scan', $where) as $row) {
+            $row->earlier = false;
+            $current[(int) $row->userid] = $row;
+        }
+        $earlier = [];
+        foreach ($DB->get_records('quizaccess_tagproctoring_scanhist', $where, 'attemptid ASC, id DESC') as $row) {
+            if ((int) $row->attemptid > 0) {
+                $row->earlier = true;
+                $earlier[(int) $row->userid][] = $row;
+            }
+        }
+        $checks = [];
+        foreach ($attempts as $attempt) {
+            $attemptid = (int) $attempt->id;
+            $userid = (int) $attempt->userid;
+            $now = $current[$userid] ?? null;
+            if ($now && (int) $now->attemptid === $attemptid) {
+                $checks[$attemptid] = $now;
+                continue;
+            }
+            $candidates = array_filter(
+                $earlier[$userid] ?? [],
+                static fn($row) => (int) $row->attemptid >= $attemptid
+            );
+            if ($now) {
+                $candidates[] = $now;
+            }
+            foreach ($candidates as $row) {
+                $ended = (int) ($attempt->timefinish ?? 0);
+                if ((int) $row->attemptid === $attemptid || $ended === 0 || (int) $row->timecreated <= $ended) {
+                    $checks[$attemptid] = $row;
+                    break;
+                }
+            }
+        }
+        return $checks;
+    }
+
+    /**
+     * The check that belongs to one attempt.
+     *
+     * @param \stdClass $attempt Attempt: id, quiz, userid, timefinish.
+     * @return \stdClass|null Check row, see for_attempts().
+     */
+    public static function for_attempt(\stdClass $attempt): ?\stdClass {
+        return self::for_attempts((int) $attempt->quiz, [$attempt])[(int) $attempt->id] ?? null;
+    }
+
+    /**
+     * Whether a check was flagged, and its identity verdict, as the risk calculation expects them.
+     *
+     * @param \stdClass|null $check Check row of an attempt.
+     * @return array [bool suspicious, int|null identity verdict]
+     */
+    public static function verdict(?\stdClass $check): array {
+        return [
+            $check && !empty($check->scan_suspicious),
+            isset($check->face_match_verified) ? (int) $check->face_match_verified : null,
+        ];
     }
 
     /**
@@ -602,10 +727,17 @@ class scan_record {
      */
     public static function earlier_phone(int $quizid, int $userid, int $mindetections): int {
         global $DB;
+        // Scans kept before the last used check belong to an earlier attempt, which they already marked.
+        $lastused = (int) $DB->get_field_select(
+            'quizaccess_tagproctoring_scanhist',
+            'MAX(id)',
+            'quizid = ? AND userid = ? AND attemptid > 0',
+            [$quizid, $userid]
+        );
         $rows = $DB->get_records_select(
             'quizaccess_tagproctoring_scanhist',
-            'quizid = ? AND userid = ? AND attemptid = 0 AND timereplaced >= ?',
-            [$quizid, $userid, time() - 6 * HOURSECS],
+            'quizid = ? AND userid = ? AND attemptid = 0 AND timereplaced >= ? AND id > ?',
+            [$quizid, $userid, time() - 6 * HOURSECS, $lastused],
             '',
             'id, scan_objects'
         );

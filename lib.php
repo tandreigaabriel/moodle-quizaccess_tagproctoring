@@ -608,22 +608,11 @@ function quizaccess_tagproctoring_grades_status(int $quizid): array {
             ($eventcountsbyattempt[$e->attemptid][$e->eventtype] ?? 0) + 1;
     }
 
-    // Get scan suspicious flag per userid for this quiz.
-    $scans = $DB->get_records(
-        'quizaccess_tagproctoring_scan',
-        ['quizid' => $quizid],
-        '',
-        'userid, scan_suspicious, face_match_verified'
-    );
-    $suspiciousbyuser = [];
-    $facematchbyuser = [];
-    foreach ($scans as $s) {
-        $suspiciousbyuser[(int) $s->userid] = !empty($s->scan_suspicious);
-        $facematchbyuser[(int) $s->userid] = isset($s->face_match_verified) ? (int) $s->face_match_verified : null;
-    }
-
     // Get all attempts (all states) for this quiz to cover what the grades report shows.
-    $attempts = $DB->get_records('quiz_attempts', ['quiz' => $quizid], '', 'id, userid');
+    $attempts = $DB->get_records('quiz_attempts', ['quiz' => $quizid], '', 'id, quiz, userid, timefinish');
+
+    // Each attempt is rated by its own room scan and identity check, not by a newer one.
+    $checks = \quizaccess_tagproctoring\local\scan_record::for_attempts($quizid, $attempts);
 
     // Teacher decisions ("Mark as Valid" in the Proctoring Report) win over the automatic risk,
     // so the Grades page shows the same verdict as the report.
@@ -644,14 +633,21 @@ function quizaccess_tagproctoring_grades_status(int $quizid): array {
         }
     }
 
+    // What the AI review saw counts here as it does in the report.
+    $aistates = \quizaccess_tagproctoring\local\aireview_runs::states($quizid, array_keys($attempts));
+
     $result = [];
     foreach ($attempts as $attempt) {
         $eventcounts = $eventcountsbyattempt[$attempt->id] ?? [];
-        $scansuspicious = $suspiciousbyuser[(int) $attempt->userid] ?? false;
+        [$scansuspicious, $facematch] = \quizaccess_tagproctoring\local\scan_record::verdict($checks[(int) $attempt->id] ?? null);
         $result[(string) $attempt->id] = quizaccess_tagproctoring_calculate_attempt_risk(
             $eventcounts,
             $scansuspicious,
-            $facematchbyuser[(int) $attempt->userid] ?? null
+            $facematch
+        );
+        $result[(string) $attempt->id]['risk'] = \quizaccess_tagproctoring\local\aireview_runs::combine(
+            $result[(string) $attempt->id]['risk'],
+            $aistates[(int) $attempt->id]['effect'] ?? ''
         );
         $result[(string) $attempt->id]['reviewed'] = !empty($reviewed[(int) $attempt->id]);
         if (!empty($overrides[(int) $attempt->id])) {

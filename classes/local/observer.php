@@ -42,7 +42,7 @@ class observer {
         global $CFG, $DB;
         require_once($CFG->dirroot . '/mod/quiz/accessrule/tagproctoring/lib.php');
         if (
-            quizaccess_tagproctoring_aireview_config() !== null
+            quizaccess_tagproctoring_aireview_config() !== null && aireview_runs::automatic()
                 && ($attempt = $DB->get_record('quiz_attempts', ['id' => $event->objectid]))
                 && $DB->record_exists('quizaccess_tagproctoring_settings', ['quizid' => $attempt->quiz, 'enabled' => 1])
                 && !scan_record::is_practice((int) $attempt->quiz)
@@ -125,7 +125,7 @@ class observer {
         foreach ($DB->get_records('quizaccess_tagproctoring_screenshots', ['attemptid' => $attemptid]) as $shot) {
             screenshot_cleanup::delete($shot, $store);
         }
-        foreach (['events', 'overrides', 'time'] as $table) {
+        foreach (['events', 'overrides', 'time', 'alive'] as $table) {
             $DB->delete_records('quizaccess_tagproctoring_' . $table, ['attemptid' => $attemptid]);
         }
         $DB->delete_records('quizaccess_tagproctoring_aireview', ['attemptid' => (int) $event->objectid]);

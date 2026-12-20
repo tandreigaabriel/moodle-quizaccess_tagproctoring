@@ -55,7 +55,7 @@ final class upgrade_test extends \advanced_testcase {
             }
             $this->assertSame($expected, get_config($plg, 'storage_backend'));
             $this->assertFalse(get_config($plg, 's3_enabled'));
-            $this->assertSame('2026121411', get_config($plg, 'version'));
+            $this->assertSame('2026122004', get_config($plg, 'version'));
         }
     }
     /**

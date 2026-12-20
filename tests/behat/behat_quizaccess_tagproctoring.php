@@ -282,6 +282,92 @@ class behat_quizaccess_tagproctoring extends behat_base {
     }
 
     /**
+     * Store a flagged room scan for a student.
+     *
+     * @Given /^the room scan of "(?P<user>[^"]*)" on "(?P<quiz>[^"]*)" is suspicious$/
+     * @param string $user Student username.
+     * @param string $quiz Quiz name.
+     */
+    public function the_room_scan_is_suspicious(string $user, string $quiz): void {
+        global $DB;
+        $DB->insert_record('quizaccess_tagproctoring_scan', (object) [
+            'quizid' => (int) $DB->get_field('quiz', 'id', ['name' => $quiz], MUST_EXIST),
+            'userid' => (int) $DB->get_field('user', 'id', ['username' => $user], MUST_EXIST),
+            'attemptid' => 0, 'timecreated' => time() - HOURSECS, 'filename' => '', 'scan_suspicious' => 1,
+        ]);
+    }
+
+    /**
+     * Add a second finished attempt with its own clean room scan; the first attempt had a phone in its room scan.
+     *
+     * @Given /^"(?P<user>[^"]*)" had a phone in the first room scan on "(?P<quiz>[^"]*)" and a clean scan for a second attempt$/
+     * @param string $user Student username.
+     * @param string $quiz Quiz name.
+     */
+    public function phone_first_then_clean_second(string $user, string $quiz): void {
+        global $DB;
+        $userid = (int) $DB->get_field('user', 'id', ['username' => $user], MUST_EXIST);
+        $quizid = (int) $DB->get_field('quiz', 'id', ['name' => $quiz], MUST_EXIST);
+        $first = $DB->get_record('quiz_attempts', ['quiz' => $quizid, 'userid' => $userid, 'attempt' => 1], '*', MUST_EXIST);
+        $record = \quizaccess_tagproctoring\local\scan_record::class;
+        $record::upsert($quizid, $userid, ['attemptid' => (int) $first->id, 'timecreated' => time() - DAYSECS,
+            'filename' => 'first.webm', 'selfie_filename' => 'first.jpg', 'scan_suspicious' => 1,
+            'scan_objects' => '{"cell phone":5}']);
+        $record::save_image($quizid, $userid, 'selfie', 'second.jpg');
+        $record::keep_earlier_roomscan($quizid, $userid);
+        $usage = \question_engine::make_questions_usage_by_activity(
+            'mod_quiz',
+            \context_module::instance(get_coursemodule_from_instance('quiz', $quizid)->id)
+        );
+        $usage->set_preferred_behaviour('deferredfeedback');
+        \question_engine::save_questions_usage_by_activity($usage);
+        $second = $DB->insert_record('quiz_attempts', (object) [
+            'quiz' => $quizid, 'userid' => $userid, 'attempt' => 2, 'uniqueid' => $usage->get_id(),
+            'layout' => '', 'state' => 'finished', 'timestart' => time() + 60, 'timefinish' => time() + 120,
+        ]);
+        $record::upsert($quizid, $userid, ['attemptid' => $second, 'timecreated' => time() + 30,
+            'filename' => 'second.webm', 'scan_suspicious' => 0, 'scan_objects' => '']);
+    }
+
+    /**
+     * Replace the AI review of a student's latest attempt (no AI service is called).
+     *
+     * @Given /^the AI review of "(?P<user>[^"]*)" on "(?P<quiz>[^"]*)" is "(?P<status>[^"]*)" with pictures:$/
+     * @Given /^the AI review of "(?P<user>[^"]*)" on "(?P<quiz>[^"]*)" is "(?P<status>[^"]*)"$/
+     * @param string $user Student username.
+     * @param string $quiz Quiz name.
+     * @param string $status Status of the review: queued, running, done or failed.
+     * @param \Behat\Gherkin\Node\TableNode|null $pictures Columns: source, sourceref, status, people, faces, objects.
+     */
+    public function the_ai_review_is(
+        string $user,
+        string $quiz,
+        string $status,
+        ?\Behat\Gherkin\Node\TableNode $pictures = null
+    ): void {
+        global $DB;
+        $userid = (int) $DB->get_field('user', 'id', ['username' => $user], MUST_EXIST);
+        $quizid = (int) $DB->get_field('quiz', 'id', ['name' => $quiz], MUST_EXIST);
+        $attempts = $DB->get_records('quiz_attempts', ['quiz' => $quizid, 'userid' => $userid], 'attempt DESC', 'id', 0, 1);
+        if (!$attempts) {
+            throw new ExpectationException("No attempt of $user on $quiz.", $this->getSession());
+        }
+        $attemptid = (int) reset($attempts)->id;
+        $base = ['quizid' => $quizid, 'userid' => $userid, 'attemptid' => $attemptid, 'timecreated' => time()];
+        $DB->delete_records('quizaccess_tagproctoring_aireview', ['attemptid' => $attemptid]);
+        $DB->insert_record('quizaccess_tagproctoring_aireview', (object) ($base + [
+            'source' => 'run', 'sourceref' => '', 'status' => $status,
+        ]));
+        foreach ($pictures ? $pictures->getHash() : [] as $row) {
+            $objects = array_values(array_filter(explode(',', $row['objects'])));
+            $found = ['objects' => json_encode($objects)];
+            $DB->insert_record('quizaccess_tagproctoring_aireview', (object) ($found + $row + $base + [
+                'faceturned' => 0, 'note' => '',
+            ]));
+        }
+    }
+
+    /**
      * Open the evidence page of a student's latest attempt.
      *
      * @Given /^I open the proctoring evidence of "(?P<username>[^"]*)" on "(?P<quizname>[^"]*)"$/
@@ -342,6 +428,22 @@ class behat_quizaccess_tagproctoring extends behat_base {
     public function the_proctored_exam_page_should_still_be_open(): void {
         if (!$this->getSession()->evaluateScript('return window.tagproctoringSamePage === true;')) {
             throw new ExpectationException('The exam page was loaded again.', $this->getSession());
+        }
+    }
+
+    /**
+     * An open dialogue is fully visible: its top edge is below the monitoring bar.
+     *
+     * @Then /^the open dialogue should be below the proctoring bar$/
+     */
+    public function the_open_dialogue_should_be_below_the_proctoring_bar(): void {
+        $below = "(function() {" .
+            "var bar = document.getElementById('tagproctor-statusbar');" .
+            "var box = document.querySelector('.modal.show .modal-content');" .
+            "return !!bar && bar.offsetHeight > 0 && !!box &&" .
+            " box.getBoundingClientRect().top >= bar.getBoundingClientRect().bottom; })()";
+        if (!$this->getSession()->wait(5000, $below)) {
+            throw new ExpectationException('The proctoring bar covers the dialogue.', $this->getSession());
         }
     }
 
