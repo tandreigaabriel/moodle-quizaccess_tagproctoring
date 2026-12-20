@@ -36,11 +36,9 @@ class aireview_compare {
     public static function for_attempt(int $attemptid): array {
         global $DB;
         $attempt = $DB->get_record('quiz_attempts', ['id' => $attemptid], '*', MUST_EXIST);
-        $scan = $DB->get_record('quizaccess_tagproctoring_scan', [
-            'quizid' => $attempt->quiz, 'userid' => $attempt->userid,
-        ]);
+        $scan = scan_record::for_attempt($attempt);
         $scanflags = [];
-        if ($scan && (int) $scan->attemptid === $attemptid) {
+        if ($scan) {
             $objects = json_decode($scan->scan_objects ?? '', true);
             if (is_array($objects)) {
                 foreach ($objects as $label => $count) {

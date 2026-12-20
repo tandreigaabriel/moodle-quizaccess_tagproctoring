@@ -218,21 +218,9 @@ class aireview_attempt extends \core\task\adhoc_task {
      */
     public static function scan_for_attempt(int $quizid, int $userid, int $attemptid): ?\stdClass {
         global $DB;
-        $owner = ['quizid' => $quizid, 'userid' => $userid];
-        $scan = $DB->get_record('quizaccess_tagproctoring_scan', $owner) ?: null;
-        if ($scan && (int) $scan->attemptid === $attemptid) {
-            return $scan;
-        }
-        $earlier = $DB->get_records_select(
-            'quizaccess_tagproctoring_scanhist',
-            'quizid = :quizid AND userid = :userid AND attemptid >= :attemptid',
-            $owner + ['attemptid' => $attemptid],
-            'attemptid ASC, id DESC',
-            '*',
-            0,
-            1
-        );
-        return $earlier ? reset($earlier) : $scan;
+        $timefinish = (int) $DB->get_field('quiz_attempts', 'timefinish', ['id' => $attemptid]);
+        return scan_record::for_attempt((object) ['id' => $attemptid, 'quiz' => $quizid, 'userid' => $userid,
+            'timefinish' => $timefinish]);
     }
 
     /**

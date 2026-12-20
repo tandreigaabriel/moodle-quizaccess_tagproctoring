@@ -134,7 +134,7 @@ For numeric tuning and limits below, empty means the default and 0 means zero wh
 | Flagged object types        | One COCO-SSD class per line that triggers a suspicious flag             |
 | Minimum detections          | Intervals (~1 s) an object must be seen in before it counts (default: 3)|
 | Face-turn sensitivity       | Nose offset / eye distance above which the head counts as turned (0.30)|
-| Timings and limits          | Face check interval (3 s), face away after (9 s), face turned after (9 s), second person after (6 s), face alert cooldown (30 s), DevTools check interval (10 s), DevTools size threshold (default 160 px; cannot be disabled via the threshold), second-screen capture wait (300 s), same event repeat window (5 s), screen capture width (960 px; range 320–1920), webcam capture width (480 px; range 160–1920), JPEG quality (55; range 1–100), max event screenshots per attempt (0 = Max event logs), max event logs per exam hour (200), max periodic screenshots per exam hour (120) — for quizzes with a time limit the caps become max(absolute, per hour x hours) |
+| Timings and limits          | Face check interval (3 s), face away after (9 s), face turned after (9 s), second person after (6 s), face alert cooldown (30 s), DevTools check interval (10 s), DevTools size threshold (default 160 px; cannot be disabled via the threshold), second-screen capture wait (300 s), same event repeat window (5 s), screen capture width (1920 px; range 320–1920), webcam capture width (480 px; range 160–1920), JPEG quality (55; range 1–100), max event screenshots per attempt (0 = Max event logs), max event logs per exam hour (200), max periodic screenshots per exam hour (120) — for quizzes with a time limit the caps become max(absolute, per hour x hours) |
 | Risk weights | Multiple faces (40), no face (20), face away (20), face turn (10), capability warning (20), face-match mismatch (40), face-match unknown (10); zero disables the respective contribution. High-event weights apply once; face turn and capability warning apply per event up to three. |
 | High risk threshold         | Risk score at or above which an attempt is marked High (default: 50)    |
 | Medium risk threshold       | Score at or above which an attempt is marked Needs Review (default: 20) |
@@ -280,7 +280,7 @@ Site administration → Plugins → Activity modules → Quiz → TAG Proctoring
 | Event screenshot cap | `max_event_screenshots` | 0 | 0–100000 | Absolute cap; zero uses event cap |
 | Events per hour | `maxevents_per_hour` | 200 | 0–100000 | Time-based event cap |
 | Screenshots per hour | `maxscreenshots_per_hour` | 120 | 0–3600 | Time-based periodic cap |
-| Screen capture width | `screenshot_width` | 960 | 320–1920 pixels | Capture width |
+| Screen capture width | `screenshot_width` | 1920 | 320–1920 pixels | Capture width |
 | Webcam capture width | `webcam_width` | 480 | 160–1920 pixels | Capture width |
 | JPEG quality | `screenshot_quality` | 55 | 1–100 percent | Capture quality |
 | Developer tools size threshold (pixels) | `devtools_size_threshold` | 160 | 1–5000 | Window size difference above which developer tools may be open |

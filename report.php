@@ -141,6 +141,8 @@ $earlierbyuser = [];
 foreach ($DB->get_records('quizaccess_tagproctoring_scanhist', ['quizid' => $quiz->id], 'timecreated ASC, id ASC') as $old) {
     $earlierbyuser[$old->userid][] = $old;
 }
+// The check that belongs to each attempt: a newer scan does not change the status of an earlier attempt.
+$checks = \quizaccess_tagproctoring\local\scan_record::for_attempts((int) $quiz->id, $attempts);
 
 $overridesbyattempt = [];
 $reviewedbyattempt  = [];
@@ -223,14 +225,14 @@ foreach ($attempts as $attempt) {
 
     $events = $eventsbyattempt[$attempt->id] ?? [];
     $shots  = $shotsbyattempt[$attempt->id] ?? [];
-    $scan   = $scansbyuser[$uid] ?? null;
+    $latest = $scansbyuser[$uid] ?? null;
+    $scan   = $checks[(int) $attempt->id] ?? null;
 
     $eventcounts = [];
     foreach ($events as $e) {
         $eventcounts[$e->eventtype] = ($eventcounts[$e->eventtype] ?? 0) + 1;
     }
-    $scansuspicious = $scan && !empty($scan->scan_suspicious);
-    $facematch      = ($scan && isset($scan->face_match_verified)) ? (int) $scan->face_match_verified : null;
+    [$scansuspicious, $facematch] = \quizaccess_tagproctoring\local\scan_record::verdict($scan);
     $risk           = quizaccess_tagproctoring_calculate_attempt_risk($eventcounts, $scansuspicious, $facematch);
     $risklevel      = $riskmap[$risk['risk']] ?? 'valid';
 
@@ -266,6 +268,14 @@ foreach ($attempts as $attempt) {
 
     $earlierjs = [];
     foreach ($earlierbyuser[$uid] ?? [] as $old) {
+        // Scans taken before this attempt's own scan; a practice exam keeps no video.
+        if (
+            !\quizaccess_tagproctoring\local\scan_record::is_stored_file($old->filename)
+            || ($scan && $old->filename === $scan->filename)
+            || (int) $old->timecreated > (int) ($scan ? $scan->timecreated : $attempt->timefinish)
+        ) {
+            continue;
+        }
         $oldobjects = \quizaccess_tagproctoring\local\scan_record::shown_objects($old->scan_objects, $mindetections);
         $earlierjs[] = [
             'video_url' => quizaccess_tagproctoring_pluginfile_url($context, 'roomscan', $uid, $old->filename),
@@ -306,7 +316,10 @@ foreach ($attempts as $attempt) {
         'suspicious'          => !empty($scan->scan_suspicious),
         'face_match_verified' => isset($scan->face_match_verified) ? (int) $scan->face_match_verified : null,
         'face_match_distance' => isset($scan->face_match_distance) ? (float) $scan->face_match_distance : null,
-        'needs_rescan'        => !empty($scan->needs_rescan),
+        'needs_rescan'        => !empty($latest->needs_rescan),
+        // Attempts that share a check share its identity verdict; photos are kept only for the latest check.
+        'check'               => (!empty($scan->earlier) ? 'earlier' : 'latest') . (int) ($scan->id ?? 0),
+        'photos_replaced'     => !empty($scan->earlier),
         'parts'               => \quizaccess_tagproctoring\local\scan_record::scan_parts($scan->scan_parts ?? null),
         'earlier'             => $earlierjs,
         ];

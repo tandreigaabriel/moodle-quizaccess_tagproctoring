@@ -30,8 +30,11 @@ namespace quizaccess_tagproctoring\local;
 class aireview_runs {
     /** @var int Seconds after which a review that never finished can be started again. */
     private const STALE_SECONDS = HOURSECS;
-    /** @var string[] Objects that send an attempt to the teacher. A laptop may be the exam computer, so it is only shown. */
-    private const REVIEW_OBJECTS = ['phone', 'tablet', 'book'];
+    /**
+     * @var string[] Objects that can send an attempt to the teacher, with their name in the "Flagged object types" setting.
+     * A laptop may be the exam computer, so it is only shown.
+     */
+    private const REVIEW_OBJECTS = ['phone' => 'cell phone', 'tablet' => 'tablet', 'book' => 'book'];
 
     /**
      * Whether an AI service is connected and this quiz keeps pictures to analyse.
@@ -76,6 +79,21 @@ class aireview_runs {
     }
 
     /**
+     * Objects that send an attempt to the teacher: those the administrator left in "Flagged object types", the same
+     * list the room scan uses (an empty setting means the default list, as there).
+     *
+     * @return string[]
+     */
+    private static function review_objects(): array {
+        $listed = trim((string) get_config('quizaccess_tagproctoring', 'ai_flagged_objects'));
+        if ($listed === '') {
+            return array_keys(self::REVIEW_OBJECTS);
+        }
+        $listed = array_map('trim', explode("\n", \core_text::strtolower($listed)));
+        return array_keys(array_intersect(self::REVIEW_OBJECTS, $listed));
+    }
+
+    /**
      * What the AI saw that sends the attempt to the teacher, in plain words.
      *
      * @param \stdClass[] $rows AI review rows of the attempt.
@@ -92,10 +110,22 @@ class aireview_runs {
             $objects = array_merge($objects, self::objects($row));
         }
         $reasons = $people > 1 ? [get_string('aireview_find_people', 'quizaccess_tagproctoring', $people)] : [];
-        foreach (array_intersect(self::REVIEW_OBJECTS, $objects) as $object) {
+        foreach (array_intersect(self::review_objects(), $objects) as $object) {
             $reasons[] = get_string('aireview_object_' . $object, 'quizaccess_tagproctoring');
         }
         return $reasons;
+    }
+
+    /**
+     * Whether a review is waiting or running. One that stopped without an answer (for example, the server was
+     * restarted) counts as failed after a while, so it can be started again.
+     *
+     * @param \stdClass $run The "run" row of the attempt.
+     * @return bool
+     */
+    private static function in_progress(\stdClass $run): bool {
+        return in_array($run->status, ['queued', 'running'], true)
+            && (int) $run->timecreated >= time() - self::STALE_SECONDS;
     }
 
     /**
@@ -118,10 +148,7 @@ class aireview_runs {
                 $done += (int) ($row->status === 'done');
             }
         }
-        if (
-            $run && in_array($run->status, ['queued', 'running'], true)
-                && (int) $run->timecreated >= time() - self::STALE_SECONDS
-        ) {
+        if ($run && self::in_progress($run)) {
             return ['effect' => 'checking', 'note' => get_string('aireview_status_checking', $component)];
         }
         if ($reasons = self::reasons($rows)) {
@@ -196,10 +223,10 @@ class aireview_runs {
         if (!$rows) {
             return ['state' => 'none', 'label' => get_string('aireview_state_none', $component)];
         }
-        if ($run && in_array($run->status, ['queued', 'running'], true)) {
+        if ($run && self::in_progress($run)) {
             return ['state' => 'pending', 'label' => get_string('aireview_status_pending', $component)];
         }
-        if (($run && $run->status === 'failed') || !$done) {
+        if (($run && $run->status !== 'done') || !$done) {
             return ['state' => 'failed', 'label' => get_string('aireview_status_error', $component)];
         }
         return $findings
@@ -245,8 +272,7 @@ class aireview_runs {
             return false;
         }
         $run = $DB->get_record('quizaccess_tagproctoring_aireview', ['attemptid' => $attempt->id, 'source' => 'run']);
-        return !$run || !in_array($run->status, ['queued', 'running'], true)
-            || (int) $run->timecreated < time() - self::STALE_SECONDS;
+        return !$run || !self::in_progress($run);
     }
 
     /**

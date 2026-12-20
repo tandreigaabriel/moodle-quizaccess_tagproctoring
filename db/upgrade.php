@@ -507,5 +507,21 @@ function xmldb_quizaccess_tagproctoring_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026121411, 'quizaccess', 'tagproctoring');
     }
 
+    // 1.0.12: an earlier check keeps its identity verdict, so each attempt is rated by its own check.
+    if ($oldversion < 2026122004) {
+        $table = new xmldb_table('quizaccess_tagproctoring_scanhist');
+        foreach (
+            [
+            new xmldb_field('face_match_verified', XMLDB_TYPE_INTEGER, '2', null, null, null, null, 'scan_parts'),
+            new xmldb_field('face_match_distance', XMLDB_TYPE_NUMBER, '5, 3', null, null, null, null, 'face_match_verified'),
+            ] as $field
+        ) {
+            if (!$dbman->field_exists($table, $field)) {
+                $dbman->add_field($table, $field);
+            }
+        }
+        upgrade_plugin_savepoint(true, 2026122004, 'quizaccess', 'tagproctoring');
+    }
+
     return true;
 }

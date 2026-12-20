@@ -88,6 +88,19 @@ Feature: The AI review changes the status of an attempt
     And I press "View Sessions"
     And I should see "2 to check"
 
+  Scenario: A book counts only while it is in the list of flagged objects
+    Given the AI review of "student1" on "Quiz" is "done" with pictures:
+      | source | sourceref | status | people | faces | objects |
+      | selfie | s.jpg     | done   | 1      | 1     | book    |
+    And I am on the "Quiz" "quiz activity" page logged in as "teacher1"
+    And I follow "Proctoring Report"
+    And I should see "Needs Review" in the "Sam Student" "table_row"
+    When the following config values are set as admin:
+      | ai_flagged_objects | cell phone | quizaccess_tagproctoring |
+    And I reload the page
+    Then I should see "Valid" in the "Sam Student" "table_row"
+    And I should see "0" in the "#tagrep-stat-review" "css_element"
+
   Scenario: The AI never lowers a high risk
     Given the proctoring monitor logged "screenshare" for "student1" on "Quiz"
     And the AI review of "student1" on "Quiz" is "done" with pictures:

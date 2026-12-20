@@ -619,7 +619,9 @@ function(Str, Templates, Notification, I18n, Modal, ModalEvents) {
                 badge: riskBadge(effectiveRisk(a), a.override_valid ? I18n.get('mmr_overridden') : ''),
                 summary: buildSummary(a), scan: scan,
                 identity: scan ? {color: idColor, label: idLabel,
-                    verify: fmv !== 1, fail: fmv !== 0, clear: fmv === 1 || fmv === 0} : null,
+                    verify: fmv !== 1 && !scan.photos_replaced,
+                    fail: fmv !== 0 && !scan.photos_replaced,
+                    clear: fmv === 1 || fmv === 0} : null,
                 info: [infoRow(S.reportInforowStart, fmtDateTime(a.timestart)),
                     infoRow(S.reportInforowEnd, fmtDateTime(a.timefinish)),
                     infoRow(S.reportInforowDuration, fmtDuration(a.timestart, a.timefinish)),
@@ -1431,8 +1433,11 @@ function(Str, Templates, Notification, I18n, Modal, ModalEvents) {
                     var newVal = (value === -1) ? null : value;
                     DATA.forEach(function(s) {
                         if (s.userid === uid) {
+                            var changed = s.attempts.find(function(a) {
+                                return a.id === attemptId;
+                            });
                             s.attempts.forEach(function(a) {
-                                if (a.scan) {
+                                if (a.scan && changed && changed.scan && a.scan.check === changed.scan.check) {
                                     // eslint-disable-next-line camelcase -- name used by the PHP side.
                                     a.scan.face_match_verified = newVal;
                                 }

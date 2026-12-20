@@ -60,9 +60,10 @@ class send_attempt_alert extends \core\task\adhoc_task {
         }
 
         // Get scan data.
-        $scan           = $DB->get_record('quizaccess_tagproctoring_scan', ['quizid' => $quizid, 'userid' => $userid]);
-        $scansuspicious = $scan && !empty($scan->scan_suspicious);
-        $facematch      = ($scan && isset($scan->face_match_verified)) ? (int) $scan->face_match_verified : null;
+        $attempt = $DB->get_record('quiz_attempts', ['id' => $attemptid], 'id, quiz, userid, attempt, timefinish');
+        [$scansuspicious, $facematch] = \quizaccess_tagproctoring\local\scan_record::verdict(
+            $attempt ? \quizaccess_tagproctoring\local\scan_record::for_attempt($attempt) : null
+        );
 
         require_once($CFG->dirroot . '/mod/quiz/accessrule/tagproctoring/lib.php');
         $risk = quizaccess_tagproctoring_calculate_attempt_risk($eventcounts, $scansuspicious, $facematch);
@@ -81,7 +82,6 @@ class send_attempt_alert extends \core\task\adhoc_task {
 
         $student = $DB->get_record('user', ['id' => $userid]);
         $quiz    = $DB->get_record('quiz', ['id' => $quizid], 'id, name');
-        $attempt = $DB->get_record('quiz_attempts', ['id' => $attemptid], 'id, attempt');
 
         if (!$student || !$quiz) {
             return;

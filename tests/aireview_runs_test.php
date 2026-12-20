@@ -224,6 +224,7 @@ final class aireview_runs_test extends \advanced_testcase {
         return [
             'phone in the room scan' => [['source' => 'scanframe', 'objects' => '["phone"]'], 'review', 'Phone'],
             'tablet on the camera' => [$cam + ['objects' => '["tablet"]'], 'review', 'Tablet'],
+            'tablet in the selfie' => [['source' => 'selfie', 'faces' => 1, 'objects' => '["tablet"]'], 'review', 'Tablet'],
             'book in the selfie' => [['source' => 'selfie', 'faces' => 1, 'objects' => '["book"]'], 'review', 'Book'],
             'second person' => [$cam + ['people' => 2, 'faces' => 1], 'review', 'People: 2'],
             'second face' => [$cam + ['people' => 1, 'faces' => 2], 'review', 'People: 2'],
@@ -254,10 +255,36 @@ final class aireview_runs_test extends \advanced_testcase {
     }
 
     /**
+     * Objects count only while the administrator keeps them in "Flagged object types"; another person always counts.
+     */
+    public function test_effect_follows_the_flagged_objects(): void {
+        $seen = fn(array $row) => aireview_runs::reasons([
+            (object) ($row + ['source' => 'selfie', 'status' => 'done', 'people' => 1, 'faces' => 1, 'objects' => '[]']),
+        ]);
+        $all = ['objects' => '["phone","tablet","book","laptop"]'];
+        set_config('ai_flagged_objects', "Cell phone\r\ntablet \r\nlaptop", 'quizaccess_tagproctoring');
+        $this->assertSame(['Phone', 'Tablet'], $seen($all));
+        set_config('ai_flagged_objects', "cell phone\nbook", 'quizaccess_tagproctoring');
+        $this->assertSame(['Phone', 'Book'], $seen($all));
+        set_config('ai_flagged_objects', 'remote', 'quizaccess_tagproctoring');
+        $this->assertSame([], $seen($all));
+        $this->assertSame(['People: 2'], $seen(['people' => 2]));
+        set_config('ai_flagged_objects', '', 'quizaccess_tagproctoring');
+        $this->assertSame(['Phone', 'Tablet', 'Book'], $seen($all));
+    }
+
+    /**
      * The face on an ID photo is not something to check.
      */
     public function test_idphoto_is_not_a_second_person(): void {
-        $row = (object) ['source' => 'idphoto', 'status' => 'done', 'people' => 2, 'faces' => 2, 'objects' => '[]', 'faceturned' => 0];
+        $row = (object) [
+            'source' => 'idphoto',
+            'status' => 'done',
+            'people' => 2,
+            'faces' => 2,
+            'objects' => '[]',
+            'faceturned' => 0,
+        ];
         $this->assertFalse(aireview_runs::is_finding($row));
         $row->objects = '["phone"]';
         $this->assertTrue(aireview_runs::is_finding($row));
@@ -278,6 +305,9 @@ final class aireview_runs_test extends \advanced_testcase {
         // Moodle cron does not run: the attempt is not left in "checking".
         $DB->set_field('quizaccess_tagproctoring_aireview', 'timecreated', time() - 2 * HOURSECS);
         $this->assertSame(['effect' => '', 'note' => $unchecked], $effect());
+        $this->assertSame('failed', aireview_runs::state(
+            $DB->get_records('quizaccess_tagproctoring_aireview', ['attemptid' => $this->attempt->id], 'id')
+        )['state']);
         $DB->set_field('quizaccess_tagproctoring_aireview', 'status', 'failed');
         $this->assertSame(['effect' => '', 'note' => $unchecked], $effect());
         $DB->set_field('quizaccess_tagproctoring_aireview', 'status', 'done');

@@ -293,8 +293,40 @@ class behat_quizaccess_tagproctoring extends behat_base {
         $DB->insert_record('quizaccess_tagproctoring_scan', (object) [
             'quizid' => (int) $DB->get_field('quiz', 'id', ['name' => $quiz], MUST_EXIST),
             'userid' => (int) $DB->get_field('user', 'id', ['username' => $user], MUST_EXIST),
-            'attemptid' => 0, 'timecreated' => time(), 'filename' => '', 'scan_suspicious' => 1,
+            'attemptid' => 0, 'timecreated' => time() - HOURSECS, 'filename' => '', 'scan_suspicious' => 1,
         ]);
+    }
+
+    /**
+     * Add a second finished attempt with its own clean room scan; the first attempt had a phone in its room scan.
+     *
+     * @Given /^"(?P<user>[^"]*)" had a phone in the first room scan on "(?P<quiz>[^"]*)" and a clean scan for a second attempt$/
+     * @param string $user Student username.
+     * @param string $quiz Quiz name.
+     */
+    public function phone_first_then_clean_second(string $user, string $quiz): void {
+        global $DB;
+        $userid = (int) $DB->get_field('user', 'id', ['username' => $user], MUST_EXIST);
+        $quizid = (int) $DB->get_field('quiz', 'id', ['name' => $quiz], MUST_EXIST);
+        $first = $DB->get_record('quiz_attempts', ['quiz' => $quizid, 'userid' => $userid, 'attempt' => 1], '*', MUST_EXIST);
+        $record = \quizaccess_tagproctoring\local\scan_record::class;
+        $record::upsert($quizid, $userid, ['attemptid' => (int) $first->id, 'timecreated' => time() - DAYSECS,
+            'filename' => 'first.webm', 'selfie_filename' => 'first.jpg', 'scan_suspicious' => 1,
+            'scan_objects' => '{"cell phone":5}']);
+        $record::save_image($quizid, $userid, 'selfie', 'second.jpg');
+        $record::keep_earlier_roomscan($quizid, $userid);
+        $usage = \question_engine::make_questions_usage_by_activity(
+            'mod_quiz',
+            \context_module::instance(get_coursemodule_from_instance('quiz', $quizid)->id)
+        );
+        $usage->set_preferred_behaviour('deferredfeedback');
+        \question_engine::save_questions_usage_by_activity($usage);
+        $second = $DB->insert_record('quiz_attempts', (object) [
+            'quiz' => $quizid, 'userid' => $userid, 'attempt' => 2, 'uniqueid' => $usage->get_id(),
+            'layout' => '', 'state' => 'finished', 'timestart' => time() + 60, 'timefinish' => time() + 120,
+        ]);
+        $record::upsert($quizid, $userid, ['attemptid' => $second, 'timecreated' => time() + 30,
+            'filename' => 'second.webm', 'scan_suspicious' => 0, 'scan_objects' => '']);
     }
 
     /**
@@ -328,7 +360,8 @@ class behat_quizaccess_tagproctoring extends behat_base {
         ]));
         foreach ($pictures ? $pictures->getHash() : [] as $row) {
             $objects = array_values(array_filter(explode(',', $row['objects'])));
-            $DB->insert_record('quizaccess_tagproctoring_aireview', (object) (['objects' => json_encode($objects)] + $row + $base + [
+            $found = ['objects' => json_encode($objects)];
+            $DB->insert_record('quizaccess_tagproctoring_aireview', (object) ($found + $row + $base + [
                 'faceturned' => 0, 'note' => '',
             ]));
         }

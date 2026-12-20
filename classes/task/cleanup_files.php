@@ -65,7 +65,7 @@ class cleanup_files extends \core\task\scheduled_task
                 $orphancount++;
             }
         }
-        foreach (['events', 'overrides', 'time'] as $table) {
+        foreach (['events', 'overrides', 'time', 'alive'] as $table) {
             $DB->delete_records_select(
                 'quizaccess_tagproctoring_' . $table,
                 'attemptid > 0 AND attemptid NOT IN (SELECT id FROM {quiz_attempts})'
@@ -130,11 +130,12 @@ class cleanup_files extends \core\task\scheduled_task
             ['cutoff' => $cutoff]
         );
         foreach ($earlier as $old) {
-            if ($store) {
+            $stored = \quizaccess_tagproctoring\local\scan_record::is_stored_file($old->filename);
+            if ($store && $stored) {
                 $store->delete($store->object_key((int) $old->quizid, (int) $old->userid, 'roomscan', $old->filename));
             }
             $cm = get_coursemodule_from_instance('quiz', $old->quizid, 0, false, IGNORE_MISSING);
-            if ($cm) {
+            if ($cm && $stored) {
                 $context = \context_module::instance($cm->id);
                 $file = $fs->get_file($context->id, 'quizaccess_tagproctoring', 'roomscan', $old->userid, '/', $old->filename);
                 if ($file) {

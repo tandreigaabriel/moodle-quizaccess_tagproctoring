@@ -6,17 +6,21 @@
 
 - Teacher report: each attempt has an "AI review" button when an AI service is connected. It opens the pictures to check first, with what the AI saw in plain words, and links to the moment in the room scan video.
 - Teachers who can manage proctoring can start the AI review of an attempt, or run it again, from the same window.
-- The status of an attempt takes the AI review into account: "AI checking…" while it runs, and "Needs Review" instead of "Valid" when the camera shows a phone, a tablet, a book or another person, with the reason next to it. The AI never lowers a status, never marks an attempt high risk, and "Mark as Valid" always wins. The Grades page follows the same rule.
+- The status of an attempt takes the AI review into account: "AI checking…" while it runs, and "Needs Review" instead of "Valid" when the camera shows another person, a phone, a tablet or a book, with the reason next to it. Phone, tablet and book count only while they are in the existing "Flagged object types" setting. The AI never lowers a status, never marks an attempt high risk, and "Mark as Valid" always wins. The Grades page follows the same rule.
 - New setting "When to run the AI review": automatically after each attempt (default, as before) or only when a teacher asks.
 - The report says when the AI did not check an attempt, or checked only some of its pictures.
 
 ### Fixed
 
 - AI review results could only be opened by typing the address of the evidence page; the report now leads to them.
+- The status of an earlier attempt no longer changes when the student does a new room scan or photo check for another attempt. The report, the Grades page, the alert email and the identity buttons use the check that belongs to each attempt, and the report shows its own room scan video. Photos are kept only for the latest check, and the report says so on earlier attempts.
 - AI review of an earlier attempt uses the room scan of that attempt, not a newer one recorded for a later attempt.
 - AI review: the face on an ID photo no longer counts as a second person.
 - AI review: running it again while the AI service is down no longer deletes the earlier results.
 - Teacher report: after "Delete events" the status still counts a suspicious room scan or a failed photo check (it showed "Valid" until the page was loaded again).
+- AI review: a review that stopped without an answer no longer shows as in progress for ever; after one hour it can be started again and the report says the pictures were not checked.
+- Deleting an attempt also deletes its monitoring minutes when evidence is kept without a time limit.
+- README and the translated setting texts give the real default screen capture width (1920 pixels).
 - Teacher report: the totals at the top and the search stay correct after a change.
 
 ## 1.0.11 — 2026-12-20

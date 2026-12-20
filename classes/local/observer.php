@@ -125,7 +125,7 @@ class observer {
         foreach ($DB->get_records('quizaccess_tagproctoring_screenshots', ['attemptid' => $attemptid]) as $shot) {
             screenshot_cleanup::delete($shot, $store);
         }
-        foreach (['events', 'overrides', 'time'] as $table) {
+        foreach (['events', 'overrides', 'time', 'alive'] as $table) {
             $DB->delete_records('quizaccess_tagproctoring_' . $table, ['attemptid' => $attemptid]);
         }
         $DB->delete_records('quizaccess_tagproctoring_aireview', ['attemptid' => (int) $event->objectid]);
