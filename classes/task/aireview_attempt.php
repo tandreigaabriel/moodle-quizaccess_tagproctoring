@@ -65,7 +65,7 @@ class aireview_attempt extends \core\task\adhoc_task {
             $userid = (int) $attempt->userid;
             $cm = get_coursemodule_from_instance('quiz', $quizid, 0, false, MUST_EXIST);
             $context = \context_module::instance($cm->id);
-            $scan = $DB->get_record('quizaccess_tagproctoring_scan', ['quizid' => $quizid, 'userid' => $userid]);
+            $scan = self::scan_for_attempt($quizid, $userid, $attemptid);
             $items = [];
             foreach ($config['external'] ? ['selfie'] : ['selfie', 'idphoto'] as $area) {
                 $filename = $scan->{$area . '_filename'} ?? '';
@@ -199,6 +199,36 @@ class aireview_attempt extends \core\task\adhoc_task {
      */
     public static function frame_timestamp(int $index): int {
         return $index * 2;
+    }
+
+    /**
+     * Room scan and identity photos used for an attempt.
+     *
+     * A student who did the readiness check again has a newer scan. Its selfie and ID photo belong to the later
+     * attempt, so for an earlier attempt only the room scan that was kept is returned.
+     *
+     * @param int $quizid Quiz ID.
+     * @param int $userid Student ID.
+     * @param int $attemptid Attempt ID.
+     * @return \stdClass|null Scan record.
+     */
+    public static function scan_for_attempt(int $quizid, int $userid, int $attemptid): ?\stdClass {
+        global $DB;
+        $owner = ['quizid' => $quizid, 'userid' => $userid];
+        $scan = $DB->get_record('quizaccess_tagproctoring_scan', $owner) ?: null;
+        if ($scan && (int) $scan->attemptid === $attemptid) {
+            return $scan;
+        }
+        $earlier = $DB->get_records_select(
+            'quizaccess_tagproctoring_scanhist',
+            'quizid = :quizid AND userid = :userid AND attemptid >= :attemptid',
+            $owner + ['attemptid' => $attemptid],
+            'attemptid ASC, id DESC',
+            '*',
+            0,
+            1
+        );
+        return $earlier ? reset($earlier) : $scan;
     }
 
     /**

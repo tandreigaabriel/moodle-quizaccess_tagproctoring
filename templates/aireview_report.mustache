@@ -1,0 +1,64 @@
+{{!
+    This file is part of Moodle - https://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
+    @package    quizaccess_tagproctoring
+    @copyright  2026 TAG Digital Solutions Ltd <https://tandreig.com>
+    @author     Andrei Toma
+    @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+}}
+{{!
+    @template quizaccess_tagproctoring/aireview_report
+
+    AI review of one attempt, in a window of the proctoring report.
+
+    Example context (json):
+    {
+        "pending": false, "none": false, "failed": false, "clear": false, "running": "", "cronhint": false,
+        "time": "Analysed on Sunday, 20 December 2026, 12:00", "errors": "",
+        "hasfindings": true, "findingsheading": "Pictures to check (1)",
+        "findings": [{"source": "Scan frame", "seen": ["Phone"], "note": "A phone on the desk", "imageurl": "",
+                      "videourl": "https://example.com/scan.webm#t=12", "moment": "0:12"}],
+        "hasothers": false, "othersheading": "", "others": [],
+        "canstart": true, "startlabel": "Run again", "startdesc": "The AI looks at up to 20 pictures."
+    }
+}}
+<div class="tagrep-ai">
+    {{#pending}}
+    <p role="status">{{running}}</p>
+    {{#cronhint}}<div class="alert alert-warning">{{#str}} aireview_cronhint, quizaccess_tagproctoring {{/str}}</div>{{/cronhint}}
+    {{/pending}}
+    {{#none}}<p>{{#str}} aireview_none_desc, quizaccess_tagproctoring {{/str}}</p>{{/none}}
+    {{#failed}}<div class="alert alert-danger">{{#str}} aireview_failed, quizaccess_tagproctoring {{/str}}</div>{{/failed}}
+    {{#errors}}<div class="alert alert-warning">{{errors}}</div>{{/errors}}
+    {{#clear}}<p><strong>{{#str}} aireview_clear_desc, quizaccess_tagproctoring {{/str}}</strong></p>{{/clear}}
+    {{#hasfindings}}
+    <h5>{{findingsheading}}</h5>
+    <ul class="tagrep-ai-grid">{{#findings}}<li>{{> quizaccess_tagproctoring/aireview_picture}}</li>{{/findings}}</ul>
+    {{/hasfindings}}
+    {{#hasothers}}
+    <details class="tagrep-ai-others"><summary>{{othersheading}}</summary>
+        <ul class="tagrep-ai-grid">{{#others}}<li>{{> quizaccess_tagproctoring/aireview_picture}}</li>{{/others}}</ul>
+    </details>
+    {{/hasothers}}
+    {{^none}}{{^pending}}<p class="tagrep-ai-note">{{#str}} aireview_disclaimer, quizaccess_tagproctoring {{/str}} {{time}}</p>{{/pending}}{{/none}}
+    {{#canstart}}
+    <div class="tagrep-ai-start">
+        <p>{{startdesc}}</p>
+        <p>{{#str}} aireview_start_notice, quizaccess_tagproctoring {{/str}}</p>
+        <button type="button" class="tagrep-btn tagrep-btn--primary" data-action="aireview-start">{{startlabel}}</button>
+    </div>
+    {{/canstart}}
+</div>

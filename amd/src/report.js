@@ -22,8 +22,9 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-define("quizaccess_tagproctoring/report", ['core/str', 'core/templates', 'core/notification', 'quizaccess_tagproctoring/strings'],
-function(Str, Templates, Notification, I18n) {
+define("quizaccess_tagproctoring/report", ['core/str', 'core/templates', 'core/notification', 'quizaccess_tagproctoring/strings',
+    'core/modal', 'core/modal_events'],
+function(Str, Templates, Notification, I18n, Modal, ModalEvents) {
     'use strict';
 
     // Populated by init().
@@ -599,7 +600,7 @@ function(Str, Templates, Notification, I18n) {
                     infoRow(S.reportInforowEvidence, a.screenshots.length)].concat(a.alive
                     ? [infoRow(I18n.get('report_inforow_alive'), aliveText(a.alive))] : []),
                 flags: a.events.length > 0 || (scan && scan.suspicious),
-                override: a.override_valid, reviewed: a.reviewed, reviewurl: a.review_url,
+                ai: a.ai, override: a.override_valid, reviewed: a.reviewed, reviewurl: a.review_url,
                 events: a.events.length, screenshots: a.screenshots.length,
                 deletescan: scan && (scan.video_url || scan.selfie_url),
                 deleteurl: CFG2.deleteScanBase + '&userid=' + student.userid
@@ -1427,6 +1428,95 @@ function(Str, Templates, Notification, I18n) {
     }
 
     /**
+     * Ask the server for the AI review of an attempt, optionally starting it first.
+     *
+     * @param {number} attemptId Attempt ID.
+     * @param {string} action    "view" or "start".
+     * @returns {Promise<Object>} Server answer.
+     */
+    function requestAi(attemptId, action) {
+        var fd = new FormData();
+        fd.append('attemptid', attemptId);
+        fd.append('action', action);
+        fd.append('sesskey', CFG2.sesskey);
+        return fetch(CFG2.aiReviewUrl, {method: 'POST', body: fd, credentials: 'same-origin'}).then(function(r) {
+            return r.json();
+        }).then(function(data) {
+            if (data.status !== 'ok') {
+                throw new Error(data.message);
+            }
+            return data;
+        });
+    }
+
+    /**
+     * Keep the state shown on the attempt's button in step with the window.
+     *
+     * @param {number} uid       User ID.
+     * @param {number} attemptId Attempt ID.
+     * @param {Object} ai        State and label.
+     */
+    function updateAiState(uid, attemptId, ai) {
+        DATA.forEach(function(s) {
+            s.attempts.forEach(function(a) {
+                if (s.userid === uid && a.id === attemptId && (!a.ai || a.ai.label !== ai.label)) {
+                    a.ai = ai;
+                    if (currentStudent && currentStudent.userid === uid) {
+                        renderSessions(currentStudent);
+                    }
+                }
+            });
+        });
+    }
+
+    /**
+     * Open the AI review window of an attempt. It refreshes itself while the review is running.
+     *
+     * @param {number} uid       User ID.
+     * @param {number} attemptId Attempt ID.
+     */
+    function tagRepOpenAi(uid, attemptId) {
+        var ModalClass = Modal.default || Modal;
+        var timer = null;
+        var closed = false;
+        ModalClass.create({title: I18n.get('aireview_panel_title'), body: '', large: true, removeOnClose: true, show: true})
+            .then(function(modal) {
+                /**
+                 * Load the window contents.
+                 *
+                 * @param {string} action "view" or "start".
+                 */
+                var load = function(action) {
+                    requestAi(attemptId, action).then(function(data) {
+                        updateAiState(uid, attemptId, data.ai);
+                        if (closed) {
+                            return;
+                        }
+                        modal.setBody(data.html);
+                        if (data.ai.state === 'pending') {
+                            timer = setTimeout(load, 10000, 'view');
+                        }
+                        return;
+                    }).catch(function() {
+                        if (!closed) {
+                            showError(I18n.get('report_unknown_error'));
+                        }
+                    });
+                };
+                modal.getRoot().on(ModalEvents.hidden, function() {
+                    closed = true;
+                    clearTimeout(timer);
+                });
+                modal.getRoot().on('click', '[data-action="aireview-start"]', function(e) {
+                    e.currentTarget.disabled = true;
+                    load('start');
+                });
+                load('view');
+                return;
+            }).catch(Notification.exception);
+    }
+
+    /**
      * Show an error in a Moodle dialogue (instead of the browser's alert box).
      *
      * @param {string} message Message text.
@@ -1482,6 +1572,7 @@ function(Str, Templates, Notification, I18n) {
             window.tagRepDeleteScreenshots = tagRepDeleteScreenshots;
             window.tagRepDeleteEvents = tagRepDeleteEvents;
             window.tagRepSetReviewed = tagRepSetReviewed;
+            window.tagRepOpenAi = tagRepOpenAi;
             window.tagRepSetIdentity = tagRepSetIdentity;
 
             var comp = 'quizaccess_tagproctoring';

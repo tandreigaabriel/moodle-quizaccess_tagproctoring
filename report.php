@@ -171,6 +171,9 @@ if ($attemptids) {
 $alivesince = (int) get_config('quizaccess_tagproctoring', 'alivesince');
 $aliveon = quizaccess_tagproctoring_timing('alive_seconds') > 0;
 
+// State of the AI review, for the button on each attempt.
+$aistates = \quizaccess_tagproctoring\local\aireview_runs::states((int) $quiz->id, array_values($attemptids));
+
 $setoverrideurl  = (new moodle_url('/mod/quiz/accessrule/tagproctoring/set_override.php'))->out(false);
 $deleteshotsurl  = (new moodle_url('/mod/quiz/accessrule/tagproctoring/delete_screenshots.php'))->out(false);
 $deleteeventsurl = (new moodle_url('/mod/quiz/accessrule/tagproctoring/delete_events.php'))->out(false);
@@ -335,6 +338,7 @@ foreach ($attempts as $attempt) {
         (int) $attempt->timefinish,
         time()
     ),
+    'ai'             => $aistates[(int) $attempt->id] ?? null,
     'review_url' => (new moodle_url('/mod/quiz/review.php', ['attempt' => $attempt->id]))->out(),
     'scan' => $scanjs,
     'events' => $eventlist,
@@ -369,6 +373,7 @@ echo quizaccess_tagproctoring_json_config('report', [
         'setReviewedUrl'  => $setreviewedurl,
         'setIdentityUrl'  => $setidentityurl,
         'grantRescanUrl'  => $grantrescanurl,
+        'aiReviewUrl'     => (new moodle_url('/mod/quiz/accessrule/tagproctoring/aireview.php'))->out(false),
         'sesskey'         => $reportsesskey,
         'quizid'          => (int) $quiz->id,
         'timings'         => ['report_shot_match_seconds' => quizaccess_tagproctoring_timing('report_shot_match_seconds')],

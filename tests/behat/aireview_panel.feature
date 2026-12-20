@@ -44,3 +44,39 @@ Feature: AI review suggestions on the evidence page
     Given I log in as "teacher1"
     When I open the proctoring evidence of "student1" on "Quiz"
     Then I should not see "AI review (suggestions)"
+
+  @javascript
+  Scenario: A teacher opens the AI results from the proctoring report
+    Given the AI review of "student1" on "Quiz" saw a "phone" with the note "<b>phone</b> on the desk"
+    And I am on the "Quiz" "quiz activity" page logged in as "teacher1"
+    And I follow "Proctoring Report"
+    And I press "View Sessions"
+    When I click on "AI review" "button"
+    Then I should see "Pictures to check (1)" in the "AI review (suggestions)" "dialogue"
+    And I should see "Phone" in the "AI review (suggestions)" "dialogue"
+    And I should see "<b>phone</b> on the desk" in the "AI review (suggestions)" "dialogue"
+    # No AI service is connected any more: the results stay, but nothing can be started.
+    And "Run again" "button" should not exist
+
+  @javascript
+  Scenario: A teacher starts the AI review of an attempt that was not analysed
+    Given the following config values are set as admin:
+      | aireview_enabled  | 1                      | quizaccess_tagproctoring |
+      | aireview_endpoint | http://127.0.0.1:11434 | quizaccess_tagproctoring |
+    And I am on the "Quiz" "quiz activity" page logged in as "teacher1"
+    And I follow "Proctoring Report"
+    And I press "View Sessions"
+    And I should see "Not analysed yet"
+    When I click on "AI review" "button"
+    And I click on "Start AI review" "button" in the "AI review (suggestions)" "dialogue"
+    Then I should see "This window updates by itself" in the "AI review (suggestions)" "dialogue"
+    And I click on "Close" "button" in the "AI review (suggestions)" "dialogue"
+    And I should see "In progress"
+
+  @javascript
+  Scenario: Without an AI service the report has no AI button
+    Given I am on the "Quiz" "quiz activity" page logged in as "teacher1"
+    And I follow "Proctoring Report"
+    When I press "View Sessions"
+    Then I should see "Teacher review"
+    And "AI review" "button" should not exist

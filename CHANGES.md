@@ -1,5 +1,17 @@
 # Changes
 
+## 1.0.12 — 2026-12-20
+
+### Added
+
+- Teacher report: each attempt has an "AI review" button when an AI service is connected. It opens the pictures to check first, with what the AI saw in plain words, and links to the moment in the room scan video.
+- Teachers who can manage proctoring can start the AI review of an attempt, or run it again, from the same window. The automatic review after submission is unchanged.
+
+### Fixed
+
+- AI review results could only be opened by typing the address of the evidence page; the report now leads to them.
+- AI review of an earlier attempt uses the room scan of that attempt, not a newer one recorded for a later attempt.
+
 ## 1.0.11 — 2026-12-20
 
 - AI review never sends ID photos to external services. External services require administrator confirmation of a data agreement and student notification.

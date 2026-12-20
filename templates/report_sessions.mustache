@@ -48,6 +48,7 @@
                 }
             ],
             "objects": [],
+            "ai": {"state": "findings", "label": "2 to check"},
             "reviewurl": "https://example.com"
         }
     ]
@@ -83,6 +84,7 @@
             </div>
             <div class="tagrep-session-actions">
                 {{#flags}}<button class="tagrep-btn tagrep-btn--danger" onclick="tagRepOpenFlags({{userid}},{{id}})">{{#str}} report_action_view_flags, quizaccess_tagproctoring {{/str}}</button>{{/flags}}
+                {{#ai}}<button type="button" class="tagrep-btn tagrep-btn--outline" onclick="tagRepOpenAi({{userid}},{{id}})">{{#str}} aireview_button, quizaccess_tagproctoring {{/str}} <span class="tagrep-ai-state tagrep-ai-state--{{state}}">{{label}}</span></button>{{/ai}}
                 <a href="{{reviewurl}}" target="_blank" rel="noopener" class="tagrep-btn tagrep-btn--outline">{{#str}} report_action_quiz_results, quizaccess_tagproctoring {{/str}}</a>
             </div>
             <div class="tagrep-session-deletes">
