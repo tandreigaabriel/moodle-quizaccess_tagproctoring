@@ -14,6 +14,7 @@
 
 - AI review results could only be opened by typing the address of the evidence page; the report now leads to them.
 - The status of an earlier attempt no longer changes when the student does a new room scan or photo check for another attempt. The report, the Grades page, the alert email and the identity buttons use the check that belongs to each attempt, and the report shows its own room scan video. Photos are kept only for the latest check, and the report says so on earlier attempts.
+- A phone seen in a room scan that had to be recorded again marks only the attempt it was recorded for, not another attempt started within six hours.
 - AI review of an earlier attempt uses the room scan of that attempt, not a newer one recorded for a later attempt.
 - AI review: the face on an ID photo no longer counts as a second person.
 - AI review: running it again while the AI service is down no longer deletes the earlier results.

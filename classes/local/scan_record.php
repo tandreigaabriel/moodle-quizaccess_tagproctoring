@@ -727,10 +727,17 @@ class scan_record {
      */
     public static function earlier_phone(int $quizid, int $userid, int $mindetections): int {
         global $DB;
+        // Scans kept before the last used check belong to an earlier attempt, which they already marked.
+        $lastused = (int) $DB->get_field_select(
+            'quizaccess_tagproctoring_scanhist',
+            'MAX(id)',
+            'quizid = ? AND userid = ? AND attemptid > 0',
+            [$quizid, $userid]
+        );
         $rows = $DB->get_records_select(
             'quizaccess_tagproctoring_scanhist',
-            'quizid = ? AND userid = ? AND attemptid = 0 AND timereplaced >= ?',
-            [$quizid, $userid, time() - 6 * HOURSECS],
+            'quizid = ? AND userid = ? AND attemptid = 0 AND timereplaced >= ? AND id > ?',
+            [$quizid, $userid, time() - 6 * HOURSECS, $lastused],
             '',
             'id, scan_objects'
         );

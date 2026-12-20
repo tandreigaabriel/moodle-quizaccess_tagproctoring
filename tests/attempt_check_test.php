@@ -192,4 +192,29 @@ final class attempt_check_test extends \advanced_testcase {
         $this->assertSame(['low', 'medium'], array_map([$this, 'risk'], [$first, $other]));
         $this->user = $sam;
     }
+
+    /**
+     * A phone in a scan that had to be recorded again marks the attempt it was recorded for, not the next one.
+     */
+    public function test_phone_in_a_redone_scan_does_not_reach_the_next_attempt(): void {
+        global $DB;
+        $quizid = (int) $this->quiz->id;
+        $userid = (int) $this->user->id;
+
+        // Phone seen, scan recorded again: the phone still counts for this attempt.
+        $this->roomscan(1, true);
+        $this->roomscan(1, false);
+        $this->assertGreaterThan(0, scan_record::earlier_phone($quizid, $userid, 3));
+        $first = $this->attempt(1);
+        $DB->set_field('quizaccess_tagproctoring_scan', 'attemptid', $first, ['quizid' => $quizid, 'userid' => $userid]);
+
+        // A clean check for the next attempt, minutes later.
+        $this->roomscan(2, false);
+        $this->assertSame(0, scan_record::earlier_phone($quizid, $userid, 3));
+
+        // A phone in the new check itself still counts.
+        $this->roomscan(3, true);
+        $this->roomscan(4, false);
+        $this->assertGreaterThan(0, scan_record::earlier_phone($quizid, $userid, 3));
+    }
 }
