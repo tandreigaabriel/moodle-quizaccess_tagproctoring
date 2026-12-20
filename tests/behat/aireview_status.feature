@@ -135,6 +135,8 @@ Feature: The AI review changes the status of an attempt
     When the AI review of "student1" on "Quiz" is "done" with pictures:
       | source | sourceref | status | people | faces | objects |
       | selfie | s.jpg     | done   | 1      | 1     | book    |
+    # The window asks for news every 10 seconds, as long as the step below waits.
+    And I wait "6" seconds
     And I wait until "Pictures to check (1)" "text" exists
     And I click on "Close" "button" in the "AI review (suggestions)" "dialogue"
     Then I should see "Needs Review" in the ".tagrep-session-hd" "css_element"
