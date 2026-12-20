@@ -371,7 +371,7 @@ function(Ajax, I18n, Templates, Notification, AiExtensions, Summary) {
         el.className = 'tagproctor-blocker tagproctor-blocker-row';
         el.style.cssText = [
             'position:fixed;top:0;left:0;right:0;bottom:0;z-index:10000;',
-            'background:rgba(var(--tp-accent-dk-rgb),.97);font-family:sans-serif;'
+            'background:rgb(var(--tp-accent-dk-rgb));font-family:sans-serif;'
         ].join('');
         document.body.appendChild(el);
         renderInto('monitor_sharestop', OS, el).then(function() {
@@ -1167,7 +1167,7 @@ function(Ajax, I18n, Templates, Notification, AiExtensions, Summary) {
         // Under the full-screen panel (999999), so "Return to Full Screen" stays on top and clickable.
         overlay.style.cssText = [
             'position:fixed;inset:0;z-index:999997',
-            'background:rgba(var(--tp-accent-dk-rgb),.97)',
+            'background:rgb(var(--tp-accent-dk-rgb))',
             'color:#fff',
             'font-family:sans-serif',
             'text-align:center',
@@ -1421,7 +1421,7 @@ function(Ajax, I18n, Templates, Notification, AiExtensions, Summary) {
         overlay.className = 'tagproctor-blocker';
         overlay.style.cssText = [
             'position:fixed;inset:0;z-index:1000000',
-            'background:rgba(var(--tp-accent-dk-rgb),.97)',
+            'background:rgb(var(--tp-accent-dk-rgb))',
             'color:#fff',
             'font-family:sans-serif',
             'text-align:center',
@@ -1548,7 +1548,7 @@ function(Ajax, I18n, Templates, Notification, AiExtensions, Summary) {
         overlay.className = 'tagproctor-blocker';
         overlay.style.cssText = [
             'position:fixed;inset:0;z-index:1000000',
-            'background:rgba(var(--tp-accent-dk-rgb),.97)',
+            'background:rgb(var(--tp-accent-dk-rgb))',
             'color:#fff',
             'font-family:sans-serif',
             'text-align:center',
@@ -2306,7 +2306,7 @@ function(Ajax, I18n, Templates, Notification, AiExtensions, Summary) {
         overlay.className = 'tagproctor-blocker';
         overlay.style.cssText = [
             'position:fixed;inset:0;z-index:999999',
-            'background:rgba(var(--tp-accent-dk-rgb),.97)',
+            'background:rgb(var(--tp-accent-dk-rgb))',
             'color:#fff',
             'font-family:sans-serif',
             'text-align:center',
@@ -2554,7 +2554,7 @@ function(Ajax, I18n, Templates, Notification, AiExtensions, Summary) {
         overlay.className = 'tagproctor-blocker';
         overlay.style.cssText = [
             'position:fixed;inset:0;z-index:1000001',
-            'background:rgba(var(--tp-accent-dk-rgb),.97)',
+            'background:rgb(var(--tp-accent-dk-rgb))',
             'color:#fff;font-family:sans-serif;text-align:center;padding:32px'
         ].join(';');
         renderInto('monitor_message', {title: title, message: msg, subtitle: sub}, overlay)
