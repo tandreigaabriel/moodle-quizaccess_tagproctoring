@@ -5,6 +5,8 @@
 **PHP:** 8.1+  
 **License:** GNU GPL v3 or later
 
+**Guide with screenshots** (installation, settings, what the student sees, how to read each report): [proctoring.tandreig.com/guide](https://proctoring.tandreig.com/guide)
+
 ## Overview
 
 TAG Proctoring is a quiz access rule plugin for Moodle that enables lightweight browser-based exam proctoring. Before a student can start a quiz attempt, they are guided through rules, a selfie, a photo ID, a room scan and screen sharing, in that order. During the attempt, the plugin monitors for suspicious behaviour and captures periodic screenshots from both the webcam and the shared screen. Instructors review proctoring data through a dedicated report page with per-attempt risk scores, evidence carousels, and manual override controls.
