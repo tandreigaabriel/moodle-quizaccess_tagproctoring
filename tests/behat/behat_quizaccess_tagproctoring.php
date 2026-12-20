@@ -432,6 +432,22 @@ class behat_quizaccess_tagproctoring extends behat_base {
     }
 
     /**
+     * An open dialogue is fully visible: its top edge is below the monitoring bar.
+     *
+     * @Then /^the open dialogue should be below the proctoring bar$/
+     */
+    public function the_open_dialogue_should_be_below_the_proctoring_bar(): void {
+        $below = "(function() {" .
+            "var bar = document.getElementById('tagproctor-statusbar');" .
+            "var box = document.querySelector('.modal.show .modal-content');" .
+            "return !!bar && bar.offsetHeight > 0 && !!box &&" .
+            " box.getBoundingClientRect().top >= bar.getBoundingClientRect().bottom; })()";
+        if (!$this->getSession()->wait(5000, $below)) {
+            throw new ExpectationException('The proctoring bar covers the dialogue.', $this->getSession());
+        }
+    }
+
+    /**
      * Check the submitted answer to the first question.
      *
      * @Then /^the answer of "(?P<username>[^"]*)" on "(?P<quizname>[^"]*)" should be "(?P<answer>[^"]*)"$/

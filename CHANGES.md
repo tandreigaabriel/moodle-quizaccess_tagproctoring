@@ -21,6 +21,7 @@
 - Teacher report: after "Delete events" the status still counts a suspicious room scan or a failed photo check (it showed "Valid" until the page was loaded again).
 - AI review: a review that stopped without an answer no longer shows as in progress for ever; after one hour it can be started again and the report says the pictures were not checked.
 - Deleting an attempt also deletes its monitoring minutes when evidence is kept without a time limit.
+- During the exam, Moodle dialogs such as "Submit all and finish" open below the monitoring bar instead of partly under it.
 - README and the translated setting texts give the real default screen capture width (1920 pixels).
 - Teacher report: the totals at the top and the search stay correct after a change.
 

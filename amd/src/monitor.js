@@ -1260,7 +1260,9 @@ function(Ajax, I18n, Templates, Notification, AiExtensions, Summary) {
             '@keyframes tp-sb-pulse{0%,100%{box-shadow:0 0 0 0 rgba(var(--tp-accent-lt-rgb),.5)}',
             '50%{box-shadow:0 0 0 4px rgba(var(--tp-accent-lt-rgb),0)}}',
             '#tagproctor-statusbar .tp-sb-timer{font-size:13px;color:#c3cde0;',
-            'font-variant-numeric:tabular-nums}'
+            'font-variant-numeric:tabular-nums}',
+            // Moodle dialogs (for example "Submit all and finish") open below the bar, not under it.
+            'body .modal{top:44px;height:calc(100% - 44px)}'
         ].join('');
         document.head.appendChild(style);
 
