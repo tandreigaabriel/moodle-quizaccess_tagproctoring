@@ -359,6 +359,8 @@ final class aireview_runs_test extends \advanced_testcase {
      */
     public function test_automatic_or_manual(): void {
         global $DB;
+        // The observer runs after the commit; on PostgreSQL the test itself is a transaction.
+        $this->preventResetByRollback();
         $this->connect();
         $DB->delete_records('quizaccess_tagproctoring_settings', ['quizid' => $this->quiz->id]);
         $DB->insert_record('quizaccess_tagproctoring_settings', (object) ['quizid' => $this->quiz->id, 'enabled' => 1]);
